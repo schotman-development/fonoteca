@@ -343,6 +343,67 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
     }
 
     /// <summary>
+    /// <c>setRating</c> is the account's own stars on a song, an album or an
+    /// artist, shown back as <c>userRating</c> and ordered by <c>highest</c>.
+    /// </summary>
+    [Fact]
+    public async Task StarsAreSetChangedClearedAndTheAccountsAlone()
+    {
+        using var client = _factory!.CreateClient();
+
+        async Task<JsonElement> Answer(string route, string credentials = Credentials) =>
+            JsonDocument.Parse(await client.GetStringAsync(new Uri($"/rest/{route}{(route.Contains('?', StringComparison.Ordinal) ? "&" : "?")}{credentials}&f=json", UriKind.Relative), Token))
+                .RootElement.GetProperty("subsonic-response").Clone();
+
+        async Task<List<JsonElement>> Highest() =>
+            (await Answer("getAlbumList2.view?type=highest")).GetProperty("albumList2").TryGetProperty("album", out var rows) ? [.. rows.EnumerateArray()] : [];
+
+        static int? Stars(JsonElement element) => element.TryGetProperty("userRating", out var stars) ? stars.GetInt32() : null;
+
+        var album = (await Answer("getAlbumList2.view")).GetProperty("albumList2").GetProperty("album").EnumerateArray().Single();
+        var albumId = album.GetProperty("id").GetString();
+        var artistId = album.GetProperty("artistId").GetString();
+        var song = $"tr-{_filed.Value:N}";
+
+        Assert.Null(Stars(album));
+        Assert.Empty(await Highest());
+
+        foreach (var id in new[] { song, albumId, artistId })
+        {
+            Assert.Equal("ok", (await Answer($"setRating.view?id={id}&rating=4")).GetProperty("status").GetString());
+        }
+
+        Assert.Equal(4, Stars((await Answer($"getSong.view?id={song}")).GetProperty("song")));
+        Assert.Equal(4, Stars((await Answer($"getAlbum.view?id={albumId}")).GetProperty("album")));
+        Assert.Equal(4, Stars((await Answer("getArtists.view")).GetProperty("artists").GetProperty("index").EnumerateArray().SelectMany(index => index.GetProperty("artist").EnumerateArray()).Single(artist => artist.GetProperty("id").GetString() == artistId)));
+
+        // Changed in place, and the album shelf follows.
+        Assert.Equal("ok", (await Answer($"setRating.view?id={albumId}&rating=2")).GetProperty("status").GetString());
+        Assert.Equal(2, Stars(Assert.Single(await Highest())));
+
+        // Refused, and nothing changed by the refusal.
+        Assert.Equal(0, (await Answer($"setRating.view?id={song}&rating=6")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(10, (await Answer($"setRating.view?id={song}")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(70, (await Answer($"setRating.view?id=tr-{Guid.CreateVersion7():N}&rating=3")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(4, Stars((await Answer($"getSong.view?id={song}")).GetProperty("song")));
+
+        // Somebody else sees none of it, and without the comment role may give none.
+        Assert.Equal("ok", (await Answer("createUser.view?username=you&password=a-test-passphrase&email=you@example.org")).GetProperty("status").GetString());
+        const string you = "u=you&p=a-test-passphrase&v=1.16.1&c=test";
+        Assert.Null(Stars((await Answer($"getSong.view?id={song}", you)).GetProperty("song")));
+        Assert.Equal(50, (await Answer($"setRating.view?id={song}&rating=1", you)).GetProperty("error").GetProperty("code").GetInt32());
+
+        // Zero takes it away.
+        foreach (var id in new[] { song, albumId, artistId })
+        {
+            Assert.Equal("ok", (await Answer($"setRating.view?id={id}&rating=0")).GetProperty("status").GetString());
+        }
+
+        Assert.Null(Stars((await Answer($"getSong.view?id={song}")).GetProperty("song")));
+        Assert.Empty(await Highest());
+    }
+
+    /// <summary>
     /// A song carries what the probe pass measured, and streams with ranges.
     /// </summary>
     /// <remarks>
@@ -511,6 +572,53 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
 
         Assert.Equal(promised, cut.Content.Headers.ContentLength);
         Assert.Equal(promised, (await cut.Content.ReadAsByteArrayAsync(Token)).Length);
+    }
+
+    /// <summary>
+    /// The transcoding extension: a decision for a client that cannot play FLAC,
+    /// the stream it names, and a refusal of parameters nobody gave.
+    /// </summary>
+    [Fact]
+    public async Task ADecisionNamesATranscodeThatGetTranscodeStreamSends()
+    {
+        var tone = await ToneAsync();
+        using var client = _factory!.CreateClient();
+
+        using var body = new StringContent(
+            """{"name":"test","directPlayProfiles":[{"containers":["mp3"],"audioCodecs":["mp3"],"protocols":["http"]}],"transcodingProfiles":[{"container":"ogg","audioCodec":"opus","protocol":"http"}],"maxTranscodingAudioBitrate":64000}""",
+            Encoding.UTF8,
+            "application/json");
+
+        using var response = await client.PostAsync(new Uri($"/rest/getTranscodeDecision.view?{Credentials}&f=json&mediaId={tone}&mediaType=song", UriKind.Relative), body, Token);
+        var decision = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token)).RootElement
+            .GetProperty("subsonic-response")
+            .GetProperty("transcodeDecision");
+
+        Assert.False(decision.GetProperty("canDirectPlay").GetBoolean());
+        Assert.True(decision.GetProperty("canTranscode").GetBoolean());
+        Assert.Equal("flac", decision.GetProperty("sourceStream").GetProperty("codec").GetString());
+        Assert.Equal(64_000, decision.GetProperty("transcodeStream").GetProperty("audioBitrate").GetInt32());
+
+        var transcodeParams = decision.GetProperty("transcodeParams").GetString();
+
+        using var stream = await SongAsync(client, "getTranscodeStream", $"mediaId={tone}&transcodeParams={transcodeParams}&offset=4");
+
+        Assert.Equal("audio/ogg", stream.Content.Headers.ContentType?.MediaType);
+        Assert.InRange(Decoded(await stream.Content.ReadAsByteArrayAsync(Token)).Seconds, 1.8, 2.2);
+
+        var forged = (await JsonAsync(client, $"/rest/getTranscodeStream.view?mediaId={tone}&transcodeParams=opus-99999"))
+            .GetProperty("subsonic-response");
+
+        Assert.Equal("failed", forged.GetProperty("status").GetString());
+        Assert.Equal(10, forged.GetProperty("error").GetProperty("code").GetInt32());
+
+        var advertised = (await JsonAsync(client, "/rest/getOpenSubsonicExtensions.view"))
+            .GetProperty("subsonic-response")
+            .GetProperty("openSubsonicExtensions")
+            .EnumerateArray()
+            .Select(extension => extension.GetProperty("name").GetString());
+
+        Assert.Contains("transcoding", advertised);
     }
 
     private const string TonePath = "Somebody/Tones/01 A.flac";
@@ -1642,6 +1750,9 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
     [InlineData("getScanStatus")]
     [InlineData("search3&query=evans")]
     [InlineData("search3")]
+    [InlineData("search2&query=evans")]
+    [InlineData("getAlbumList&type=newest")]
+    [InlineData("getStarred")]
     [InlineData("getAlbumList2&type=newest")]
     [InlineData("getAlbumList2&type=random")]
     [InlineData("getAlbumList2&type=alphabeticalByArtist")]
@@ -1667,6 +1778,56 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
             route.Length == 1 ? $"/rest/{route[0]}.view" : $"/rest/{route[0]}.view?{route[1]}");
 
         Assert.Equal("ok", json.GetProperty("subsonic-response").GetProperty("status").GetString());
+    }
+
+    /// <summary>
+    /// The older methods answer what the ID3 ones do under their own names, and
+    /// an album a client reaches through <c>getAlbumList</c> opens as a directory.
+    /// </summary>
+    [Fact]
+    public async Task TheOlderMethodsAnswerWhatTheirSuccessorsDo()
+    {
+        using var client = _factory!.CreateClient();
+
+        async Task<JsonElement> Answer(string method) =>
+            (await JsonAsync(client, $"/rest/{method}")).GetProperty("subsonic-response");
+
+        static List<string?> Ids(JsonElement rows) =>
+            [.. rows.EnumerateArray().Select(row => row.GetProperty("id").GetString())];
+
+        var shelf = Ids((await Answer("getAlbumList2.view?type=newest&size=500")).GetProperty("albumList2").GetProperty("album"));
+        var legacyShelf = (await Answer("getAlbumList.view?type=newest&size=500")).GetProperty("albumList").GetProperty("album");
+
+        Assert.NotEmpty(shelf);
+        Assert.Equal(shelf, Ids(legacyShelf));
+        Assert.True(legacyShelf[0].GetProperty("isDir").GetBoolean());
+
+        var albumId = shelf[0]!;
+        var directory = (await Answer($"getMusicDirectory.view?id={albumId}")).GetProperty("directory");
+        var album = (await Answer($"getAlbum.view?id={albumId}")).GetProperty("album");
+
+        Assert.Equal(albumId, directory.GetProperty("id").GetString());
+        Assert.Equal(Ids(album.GetProperty("song")), Ids(directory.GetProperty("child")));
+
+        if (album.TryGetProperty("artistId", out var artistId))
+        {
+            Assert.Equal(artistId.GetString(), directory.GetProperty("parent").GetString());
+            Assert.Contains(albumId, Ids((await Answer($"getMusicDirectory.view?id={artistId.GetString()}")).GetProperty("directory").GetProperty("child")));
+
+            var info = (await Answer($"getArtistInfo2.view?id={artistId.GetString()}")).GetProperty("artistInfo2");
+            Assert.Equal(info.ToString().Replace("artistInfo2", "artistInfo", StringComparison.Ordinal), (await Answer($"getArtistInfo.view?id={artistId.GetString()}")).GetProperty("artistInfo").ToString());
+            Assert.Equal("ok", (await Answer($"getArtistInfo.view?id={albumId}")).GetProperty("status").GetString());
+        }
+
+        Assert.Equal(
+            (await Answer($"getAlbumInfo2.view?id={albumId}")).GetProperty("albumInfo").ToString(),
+            (await Answer($"getAlbumInfo.view?id={albumId}")).GetProperty("albumInfo").ToString());
+
+        Assert.Equal(
+            Ids((await Answer("search3.view?query=a")).GetProperty("searchResult3").GetProperty("album")),
+            Ids((await Answer("search2.view?query=a")).GetProperty("searchResult2").GetProperty("album")));
+
+        Assert.Equal(70, (await Answer("getMusicDirectory.view?id=al-00000000000000000000000000000000")).GetProperty("error").GetProperty("code").GetInt32());
     }
 
     /// <summary>
@@ -1725,7 +1886,7 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
             .EnumerateArray()
             .Select(extension => extension.GetProperty("name").GetString());
 
-        Assert.Equal(["songLyrics", "formPost", "apiKeyAuthentication", "fonotecaAlbumMotion", "fonotecaWaveform", "transcodeOffset", "fonotecaArtistBanner", "fonotecaPerformance", "fonotecaCompositions", "playlistFolders", "fonotecaTags", "fonotecaGenres", "fonotecaRadioCatalogue", "fonotecaAnalysis"], extensions);
+        Assert.Equal(["songLyrics", "formPost", "apiKeyAuthentication", "fonotecaAlbumMotion", "fonotecaWaveform", "transcodeOffset", "fonotecaArtistBanner", "fonotecaPerformance", "fonotecaCompositions", "playlistFolders", "fonotecaTags", "fonotecaGenres", "fonotecaRadioCatalogue", "fonotecaAnalysis", "indexBasedQueue", "transcoding"], extensions);
     }
 
     /// <summary>
@@ -2834,6 +2995,72 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
         Assert.Equal([filed], Entries(await QueueAsync("queue-listener")));
 
         Assert.Equal("ok", Status(await Answer("deleteUser.view?username=queue-listener")));
+    }
+
+    /// <summary>
+    /// The by-index pair reads and writes the one stored queue, and names the
+    /// song playing by its place, so a song queued twice resumes at its copy.
+    /// </summary>
+    [Fact]
+    public async Task AQueueSavedByIndexResumesAtItsPlace()
+    {
+        using var client = _factory!.CreateClient();
+
+        async Task<JsonElement> Answer(string route)
+        {
+            var separator = route.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+            using var response = await client.GetAsync(
+                new Uri($"/rest/{route}{separator}u=me&p={Password}&v=1.16.1&c=test&f=json", UriKind.Relative),
+                Token);
+
+            return JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token)).RootElement.GetProperty("subsonic-response").Clone();
+        }
+
+        async Task<JsonElement> ByIndexAsync() => (await Answer("getPlayQueueByIndex.view")).GetProperty("playQueueByIndex");
+
+        var filed = $"tr-{_filed.Value:N}";
+        var scanned = $"tr-{_scanned.Value:N}";
+        var lost = $"tr-{Guid.CreateVersion7():N}";
+
+        Assert.Contains(
+            (await Answer("getOpenSubsonicExtensions.view")).GetProperty("openSubsonicExtensions").EnumerateArray().Select(extension => extension.GetProperty("name").GetString()),
+            name => name == "indexBasedQueue");
+
+        // Nothing saved: the year-1 shape, no currentIndex.
+        var unsaved = await ByIndexAsync();
+        Assert.False(unsaved.TryGetProperty("currentIndex", out _));
+        Assert.False(unsaved.TryGetProperty("entry", out _));
+        Assert.Equal(string.Empty, unsaved.GetProperty("changedBy").GetString());
+
+        // A song queued twice resumes at the second copy, which the id form cannot say.
+        Assert.Equal("ok", (await Answer($"savePlayQueueByIndex.view?id={filed}&id={scanned}&id={filed}&currentIndex=2&position=1500")).GetProperty("status").GetString());
+        var saved = await ByIndexAsync();
+        Assert.Equal(2, saved.GetProperty("currentIndex").GetInt32());
+        Assert.Equal(1_500, saved.GetProperty("position").GetInt64());
+        Assert.Equal(3, saved.GetProperty("entry").GetArrayLength());
+
+        // Both forms read the one row.
+        Assert.Equal(filed, (await Answer("getPlayQueue.view")).GetProperty("playQueue").GetProperty("current").GetString());
+
+        // Out of range or missing is error 10 and changes nothing.
+        Assert.Equal(10, (await Answer($"savePlayQueueByIndex.view?id={filed}&currentIndex=-1")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(10, (await Answer($"savePlayQueueByIndex.view?id={filed}&currentIndex=1")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(10, (await Answer($"savePlayQueueByIndex.view?id={filed}")).GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(2, (await ByIndexAsync()).GetProperty("currentIndex").GetInt32());
+
+        // A lost song before the current one shifts the served place down by one.
+        Assert.Equal("ok", (await Answer($"savePlayQueueByIndex.view?id={lost}&id={filed}&id={scanned}&currentIndex=2")).GetProperty("status").GetString());
+        var shifted = await ByIndexAsync();
+        Assert.Equal(1, shifted.GetProperty("currentIndex").GetInt32());
+        Assert.Equal(2, shifted.GetProperty("entry").GetArrayLength());
+
+        // A save by id is read by index.
+        Assert.Equal("ok", (await Answer($"savePlayQueue.view?id={filed}&id={scanned}&current={scanned}")).GetProperty("status").GetString());
+        Assert.Equal(1, (await ByIndexAsync()).GetProperty("currentIndex").GetInt32());
+
+        // No song clears it.
+        Assert.Equal("ok", (await Answer("savePlayQueueByIndex.view")).GetProperty("status").GetString());
+        Assert.False((await ByIndexAsync()).TryGetProperty("entry", out _));
     }
 
     private async Task<JsonElement> BillEvansAsync(HttpClient client) =>

@@ -1,5 +1,6 @@
 using Fonoteca.Api.Library;
 using Fonoteca.Data;
+using Fonoteca.Domain.Catalogue;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fonoteca.Api.Subsonic;
@@ -105,6 +106,10 @@ public static partial class SubsonicEndpoints
         CancellationToken cancellationToken)
     {
         var id = Text(http, "id");
+
+        if (SubsonicIds.AsAlbum(id) is { } albumId) return await AlbumDirectoryAsync(albumId, db, cancellationToken).ConfigureAwait(false);
+        if (SubsonicIds.AsArtist(id) is { } artistId) return await ArtistDirectoryAsync(artistId, db, cancellationToken).ConfigureAwait(false);
+
         var path = SubsonicIds.AsPath(id);
 
         if (path is null) return SubsonicResult.Error(70, "No such directory.");
@@ -142,6 +147,52 @@ public static partial class SubsonicEndpoints
             directory.Attr("name", NameOf(listing.Path));
 
             directory.Children("child", children, WriteChild);
+        });
+    }
+
+    /// <summary>
+    /// An album as a directory, for the clients that walk down from
+    /// <c>getAlbumList</c>: its songs, which name the album as their parent.
+    /// </summary>
+    private static async Task<IResult> AlbumDirectoryAsync(
+        ReleaseGroupId albumId,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var albums = await AlbumsAsync(db, artist: null, cancellationToken, albumId).ConfigureAwait(false);
+
+        if (albums.Count == 0) return SubsonicResult.Error(70, "No such directory.");
+
+        var album = albums[0];
+        var songs = await SongsAsync(db, albumId, cancellationToken).ConfigureAwait(false);
+
+        return SubsonicResult.Ok("directory", directory =>
+        {
+            directory.Attr("id", SubsonicIds.Album(album.Id));
+            directory.Attr("parent", album.ArtistId is { } artist ? SubsonicIds.Artist(artist) : null);
+            directory.Attr("name", album.Name);
+            directory.Children("child", songs, WriteSong);
+        });
+    }
+
+    /// <summary>An artist as a directory: the albums <c>getArtist</c> lists.</summary>
+    private static async Task<IResult> ArtistDirectoryAsync(
+        ArtistId artistId,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var albums = await AlbumsAsync(db, artistId, cancellationToken).ConfigureAwait(false);
+
+        var name = (await ArtistsOfAsync(db, albums, cancellationToken, [artistId]).ConfigureAwait(false))
+            .FirstOrDefault(row => row.Id == artistId)?.Name;
+
+        if (name is null) return SubsonicResult.Error(70, "No such directory.");
+
+        return SubsonicResult.Ok("directory", directory =>
+        {
+            directory.Attr("id", SubsonicIds.Artist(artistId));
+            directory.Attr("name", name);
+            directory.Children("child", albums, WriteAlbumAsDirectory);
         });
     }
 

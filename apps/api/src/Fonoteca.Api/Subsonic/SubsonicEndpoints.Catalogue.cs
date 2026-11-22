@@ -76,6 +76,9 @@ public static partial class SubsonicEndpoints
         var loved = await LovedAsync(db.Loves.Where(love => love.ArtistId != null && billed.Contains(love.ArtistId.Value)), love => love.ArtistId!.Value, cancellationToken)
             .ConfigureAwait(false);
 
+        var rated = await RatedAsync(db.Ratings.Where(rating => rating.ArtistId != null && billed.Contains(rating.ArtistId.Value)), rating => rating.ArtistId!.Value, cancellationToken)
+            .ConfigureAwait(false);
+
         return described
             .Select(artist => new SubsonicArtist(
                 artist.Id,
@@ -86,7 +89,8 @@ public static partial class SubsonicEndpoints
                 counts.GetValueOrDefault(artist.Id),
                 Pictured(ArtistImageKind.Portrait, artist.Uploaded, artist.EditsJson, artist.PortraitUrl),
                 Pictured(ArtistImageKind.Banner, artist.BannerUploaded, artist.EditsJson, artist.BannerUrl),
-                loved.TryGetValue(artist.Id, out var starred) ? starred : null))
+                loved.TryGetValue(artist.Id, out var starred) ? starred : null,
+                rated.TryGetValue(artist.Id, out var stars) ? stars : null))
             .OrderBy(artist => artist.SortName ?? artist.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(artist => artist.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -179,6 +183,9 @@ public static partial class SubsonicEndpoints
         var loved = await LovedAsync(db.Loves.Where(love => love.ReleaseGroupId != null), love => love.ReleaseGroupId!.Value, cancellationToken)
             .ConfigureAwait(false);
 
+        var rated = await RatedAsync(db.Ratings.Where(rating => rating.ReleaseGroupId != null), rating => rating.ReleaseGroupId!.Value, cancellationToken)
+            .ConfigureAwait(false);
+
         var played = await PlayCounts.OfAlbumsAsync(db, cancellationToken).ConfigureAwait(false);
 
         var various = await db.Artists
@@ -221,7 +228,8 @@ public static partial class SubsonicEndpoints
                     [.. CatalogueTags.ReleaseTypesOf(row.PrimaryType, row.SecondaryTypes).Select(type => type.ToLowerInvariant())],
                     various is { } compilers && billed.Any(credit => credit.ArtistId == compilers),
                     heard.Plays,
-                    heard.Plays > 0 ? heard.Last : null);
+                    heard.Plays > 0 ? heard.Last : null,
+                    rated.TryGetValue(row.Id, out var stars) ? stars : null);
             })
             .ToList();
 
@@ -405,6 +413,10 @@ public static partial class SubsonicEndpoints
         var lovedFiles = await LovedAsync(db.Loves.Where(love => love.MediaFileId != null && ids.Contains(love.MediaFileId.Value)), love => love.MediaFileId!.Value, cancellationToken)
             .ConfigureAwait(false);
 
+        var ratedSongs = await RatedSongsAsync(db, recordings, cancellationToken).ConfigureAwait(false);
+        var ratedFiles = await RatedAsync(db.Ratings.Where(rating => rating.MediaFileId != null && ids.Contains(rating.MediaFileId.Value)), rating => rating.MediaFileId!.Value, cancellationToken)
+            .ConfigureAwait(false);
+
         var tags = await SongTagsAsync(db, recordings, ids, cancellationToken).ConfigureAwait(false);
 
         var played = await PlayCounts.OfSongsAsync(db, recordings, ids, cancellationToken).ConfigureAwait(false);
@@ -429,7 +441,9 @@ public static partial class SubsonicEndpoints
                 [.. (row.Recording is { } tagged ? tags.Songs[tagged] : tags.Files[row.Id]).Order().Select(SubsonicIds.Tag)],
                 row.Recording is { } heard
                     ? played.Recordings.GetValueOrDefault(heard)
-                    : played.Files.GetValueOrDefault(row.Id)))
+                    : played.Files.GetValueOrDefault(row.Id),
+                row.Recording is { } rated && ratedSongs.TryGetValue(rated, out var recordingStars) ? recordingStars
+                    : ratedFiles.TryGetValue(row.Id, out var fileStars) ? fileStars : null))
             .ToList();
     }
 
@@ -469,6 +483,43 @@ public static partial class SubsonicEndpoints
             .GroupBy(love => love.Recording)
             .ToDictionary(song => song.Key, song => song.Min(love => love.LovedUtc));
     }
+
+    /// <summary>
+    /// The stars of each of these songs: on its recording, or on a copy rated as
+    /// itself before it was identified; where two disagree, the newer.
+    /// </summary>
+    private static async Task<Dictionary<RecordingId, int>> RatedSongsAsync(
+        FonotecaDbContext db,
+        List<RecordingId> recordings,
+        CancellationToken cancellationToken)
+    {
+        var onRecordings = await db.Ratings
+            .AsNoTracking()
+            .Where(rating => rating.RecordingId != null && recordings.Contains(rating.RecordingId.Value))
+            .Select(rating => new { Recording = rating.RecordingId!.Value, rating.Value, rating.RatedUtc })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var onCopies = await db.MediaFiles
+            .AsNoTracking()
+            .Where(file => file.RecordingId != null && recordings.Contains(file.RecordingId.Value))
+            .SelectMany(file => db.Ratings.Where(rating => rating.MediaFileId == file.Id), (file, rating) => new { Recording = file.RecordingId!.Value, rating.Value, rating.RatedUtc })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return onRecordings
+            .Concat(onCopies)
+            .GroupBy(rating => rating.Recording)
+            .ToDictionary(song => song.Key, song => song.MaxBy(rating => rating.RatedUtc)!.Value);
+    }
+
+    /// <summary>The stars of each of these ratings, by what it rates.</summary>
+    private static async Task<Dictionary<TKey, int>> RatedAsync<TKey>(
+        IQueryable<Rating> ratings,
+        Func<Rating, TKey> key,
+        CancellationToken cancellationToken)
+        where TKey : notnull =>
+        (await ratings.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(key, rating => rating.Value);
 
     /// <summary>When each of these loves was given, by what it loves.</summary>
     private static async Task<Dictionary<TKey, DateTimeOffset>> LovedAsync<TKey>(
@@ -738,7 +789,8 @@ public static partial class SubsonicEndpoints
         (IReadOnlyList<SongContributor> Contributors, SongRecorded? Recorded) performance,
         DateTimeOffset? starred,
         IReadOnlyList<string> tagIds,
-        PlayCounts.Count played)
+        PlayCounts.Count played,
+        int? userRating)
     {
         var edits = PersonEdits.Combine(row.AlbumEdits, row.PressingEdits);
 
@@ -803,7 +855,8 @@ public static partial class SubsonicEndpoints
             starred,
             tagIds,
             played.Plays,
-            played.Plays > 0 ? played.Last : null);
+            played.Plays > 0 ? played.Last : null,
+            userRating);
     }
 
     /// <summary>The readings of the analyse pass a song states, or null where nothing was measured.</summary>

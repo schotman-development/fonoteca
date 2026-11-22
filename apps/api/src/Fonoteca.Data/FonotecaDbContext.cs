@@ -23,7 +23,7 @@ public sealed class FonotecaDbContext(DbContextOptions<FonotecaDbContext> option
     /// <summary>Whose hearts, tags, playlist folders and play queue this context sees.</summary>
     /// <remarks>
     /// Set by the Subsonic guard for the account it signed in. Every query of
-    /// <see cref="Loves"/>, <see cref="Tags"/>, <see cref="SongTags"/>,
+    /// <see cref="Loves"/>, <see cref="Ratings"/>, <see cref="Tags"/>, <see cref="SongTags"/>,
     /// <see cref="PlaylistFolders"/>, <see cref="PlaylistPlacements"/> and
     /// <see cref="PlayQueues"/> and <see cref="Plays"/> are filtered by it, so a handler cannot show one person another's by
     /// forgetting a <c>Where</c>; code that moves them for everybody
@@ -43,6 +43,7 @@ public sealed class FonotecaDbContext(DbContextOptions<FonotecaDbContext> option
     public DbSet<Artist> Artists => Set<Artist>();
     public DbSet<ArtistCredit> ArtistCredits => Set<ArtistCredit>();
     public DbSet<Love> Loves => Set<Love>();
+    public DbSet<Rating> Ratings => Set<Rating>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<SongTag> SongTags => Set<SongTag>();
     public DbSet<PlaylistFolder> PlaylistFolders => Set<PlaylistFolder>();
@@ -451,6 +452,22 @@ public sealed class FonotecaDbContext(DbContextOptions<FonotecaDbContext> option
             e.HasIndex(x => new { x.AccountId, x.ReleaseGroupId }).IsUnique().HasFilter("\"ReleaseGroupId\" IS NOT NULL");
             e.HasIndex(x => new { x.AccountId, x.ArtistId }).IsUnique().HasFilter("\"ArtistId\" IS NOT NULL");
             e.HasIndex(x => new { x.AccountId, x.WorkId }).IsUnique().HasFilter("\"WorkId\" IS NOT NULL");
+        });
+
+        builder.Entity<Rating>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasOne<Recording>().WithMany().HasForeignKey(x => x.RecordingId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<MediaFile>().WithMany().HasForeignKey(x => x.MediaFileId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ReleaseGroup>().WithMany().HasForeignKey(x => x.ReleaseGroupId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Artist>().WithMany().HasForeignKey(x => x.ArtistId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+            e.ToTable(table => table.HasCheckConstraint("CK_Ratings_Value", $"\"Value\" BETWEEN {Rating.Lowest} AND {Rating.Highest}"));
+            e.HasQueryFilter(x => x.AccountId == AccountId);
+            e.HasIndex(x => new { x.AccountId, x.RecordingId }).IsUnique().HasFilter("\"RecordingId\" IS NOT NULL");
+            e.HasIndex(x => new { x.AccountId, x.MediaFileId }).IsUnique().HasFilter("\"MediaFileId\" IS NOT NULL");
+            e.HasIndex(x => new { x.AccountId, x.ReleaseGroupId }).IsUnique().HasFilter("\"ReleaseGroupId\" IS NOT NULL");
+            e.HasIndex(x => new { x.AccountId, x.ArtistId }).IsUnique().HasFilter("\"ArtistId\" IS NOT NULL");
         });
 
         builder.Entity<Tag>(e =>

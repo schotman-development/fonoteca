@@ -139,12 +139,46 @@ public static partial class SubsonicEndpoints
     /// picture is the artist's <c>coverArt</c>, which a client fetches through
     /// <c>getCoverArt</c>.
     /// </remarks>
-    private static async Task<IResult> GetArtistInfo2(
+    private static Task<IResult> GetArtistInfo2(
+        HttpContext http,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken) =>
+        ArtistInfoAsync("artistInfo2", SubsonicIds.AsArtist(Text(http, "id")), db, cancellationToken);
+
+    /// <summary>
+    /// The older form of <see cref="GetArtistInfo2"/>: the same answer under
+    /// <c>artistInfo</c>, for an artist, an album or a song id — an album's or
+    /// a song's artist being the one billed on it.
+    /// </summary>
+    private static async Task<IResult> GetArtistInfo(
         HttpContext http,
         FonotecaDbContext db,
         CancellationToken cancellationToken)
     {
-        if (SubsonicIds.AsArtist(Text(http, "id")) is not { } artistId)
+        var id = Text(http, "id");
+        var artistId = SubsonicIds.AsArtist(id);
+
+        if (artistId is null && SubsonicIds.AsAlbum(id) is { } albumId)
+        {
+            var albums = await AlbumsAsync(db, artist: null, cancellationToken, albumId).ConfigureAwait(false);
+            artistId = albums.Count > 0 ? albums[0].ArtistId : null;
+        }
+        else if (artistId is null && SubsonicIds.AsSong(id) is { } fileId)
+        {
+            var songs = await SongsAsync(db, album: null, cancellationToken, fileId).ConfigureAwait(false);
+            artistId = songs.Count > 0 ? songs[0].ArtistId : null;
+        }
+
+        return await ArtistInfoAsync("artistInfo", artistId, db, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> ArtistInfoAsync(
+        string rootName,
+        ArtistId? requested,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (requested is not { } artistId)
         {
             return SubsonicResult.Error(70, "No such artist.");
         }
@@ -158,7 +192,7 @@ public static partial class SubsonicEndpoints
 
         if (artist is null) return SubsonicResult.Error(70, "No such artist.");
 
-        return SubsonicResult.Ok("artistInfo2", root =>
+        return SubsonicResult.Ok(rootName, root =>
         {
             root.Text("biography", Credited(artist.BiographyText, artist.BiographyUrl));
             root.Text("musicBrainzId", artist.Mbid?.ToString());
@@ -239,6 +273,34 @@ public static partial class SubsonicEndpoints
         FonotecaDbContext db,
         CancellationToken cancellationToken)
     {
+        var page = await AlbumListAsync(http, db, cancellationToken).ConfigureAwait(false);
+
+        return SubsonicResult.Ok(
+            "albumList2",
+            list => list.Children("album", page, WriteAlbum));
+    }
+
+    /// <summary>
+    /// The older form of <see cref="GetAlbumList2"/>: the same shelves, with
+    /// each album a directory a client opens through <c>getMusicDirectory</c>.
+    /// </summary>
+    private static async Task<IResult> GetAlbumList(
+        HttpContext http,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var page = await AlbumListAsync(http, db, cancellationToken).ConfigureAwait(false);
+
+        return SubsonicResult.Ok(
+            "albumList",
+            list => list.Children("album", page, WriteAlbumAsDirectory));
+    }
+
+    private static async Task<List<Album>> AlbumListAsync(
+        HttpContext http,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
         var type = Text(http, "type") ?? "alphabeticalByName";
         var size = Number(http, "size", DefaultListSize, MaxListSize);
         var offset = Number(http, "offset", 0, int.MaxValue);
@@ -273,16 +335,18 @@ public static partial class SubsonicEndpoints
                 .OrderByDescending(album => album.PlayCount)
                 .ThenByDescending(album => album.Played),
 
+            // The account's own stars, best first; unrated albums are not on it.
+            "highest" => albums
+                .Where(album => album.UserRating is not null)
+                .OrderByDescending(album => album.UserRating)
+                .ThenBy(album => album.Name, StringComparer.OrdinalIgnoreCase),
+
             "recent" => albums.Where(album => album.Played is not null).OrderByDescending(album => album.Played),
 
             _ => albums.OrderBy(album => album.Name, StringComparer.OrdinalIgnoreCase),
         };
 
-        var page = ordered.Skip(offset).Take(size).ToList();
-
-        return SubsonicResult.Ok(
-            "albumList2",
-            list => list.Children("album", page, WriteAlbum));
+        return ordered.Skip(offset).Take(size).ToList();
     }
 
     /// <summary>
@@ -448,6 +512,37 @@ public static partial class SubsonicEndpoints
         FonotecaDbContext db,
         CancellationToken cancellationToken)
     {
+        var (artists, albums, songs) = await SearchAsync(http, db, cancellationToken).ConfigureAwait(false);
+
+        return SubsonicResult.Ok("searchResult3", result =>
+        {
+            result.Children("artist", artists, WriteArtist);
+            result.Children("album", albums, WriteAlbum);
+            result.Children("song", songs, WriteSong);
+        });
+    }
+
+    /// <summary>The older form of <see cref="Search3"/>, its albums directories.</summary>
+    private static async Task<IResult> Search2(
+        HttpContext http,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var (artists, albums, songs) = await SearchAsync(http, db, cancellationToken).ConfigureAwait(false);
+
+        return SubsonicResult.Ok("searchResult2", result =>
+        {
+            result.Children("artist", artists, WriteArtist);
+            result.Children("album", albums, WriteAlbumAsDirectory);
+            result.Children("song", songs, WriteSong);
+        });
+    }
+
+    private static async Task<(List<SubsonicArtist> Artists, List<Album> Albums, IReadOnlyList<Song> Songs)> SearchAsync(
+        HttpContext http,
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
         var query = Text(http, "query")?.Trim();
         var wanted = query is null or "" or "\"\"" ? null : $"%{Escape(query)}%";
 
@@ -480,12 +575,7 @@ public static partial class SubsonicEndpoints
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return SubsonicResult.Ok("searchResult3", result =>
-        {
-            result.Children("artist", matchingArtists, WriteArtist);
-            result.Children("album", matchingAlbums, WriteAlbum);
-            result.Children("song", songs, WriteSong);
-        });
+        return (matchingArtists, matchingAlbums, songs);
     }
 
     private static IEnumerable<Album> ByYear(HttpContext http, IReadOnlyList<Album> albums)
@@ -550,6 +640,17 @@ public static partial class SubsonicEndpoints
         // served by getCoverArt the same way.
         writer.Attr("bannerArt", artist.Bannered ? SubsonicIds.Banner(artist.Id) : null);
         writer.Attr("starred", artist.Starred);
+        writer.Attr("userRating", artist.UserRating);
+    }
+
+    /// <summary>
+    /// An album as the older protocol's directory: <c>parent</c> is its artist,
+    /// which <c>getMusicDirectory</c> opens.
+    /// </summary>
+    private static void WriteAlbumAsDirectory(ISubsonicWriter writer, Album album)
+    {
+        writer.Attr("parent", album.ArtistId is { } artist ? SubsonicIds.Artist(artist) : null);
+        WriteAlbum(writer, album);
     }
 
     private static void WriteAlbum(ISubsonicWriter writer, Album album)
@@ -569,6 +670,7 @@ public static partial class SubsonicEndpoints
         writer.Attr("duration", album.Duration);
         writer.Attr("created", album.Created);
         writer.Attr("starred", album.Starred);
+        writer.Attr("userRating", album.UserRating);
         writer.Attr("playCount", album.PlayCount);
         writer.Attr("played", album.Played);
         writer.Attr("year", album.Year);
@@ -626,6 +728,7 @@ public static partial class SubsonicEndpoints
         writer.Attr("artistId", song.ArtistId is { } billed ? SubsonicIds.Artist(billed) : null);
         writer.Attr("created", song.Created);
         writer.Attr("starred", song.Starred);
+        writer.Attr("userRating", song.UserRating);
         writer.Attr("playCount", song.PlayCount);
         writer.Attr("played", song.Played);
         writer.Attr("type", "music");
@@ -754,7 +857,8 @@ internal sealed record SubsonicArtist(
     int AlbumCount,
     bool Pictured,
     bool Bannered,
-    DateTimeOffset? Starred);
+    DateTimeOffset? Starred,
+    int? UserRating);
 
 /// <summary>A release group, as an album.</summary>
 /// <param name="Added">
@@ -783,7 +887,8 @@ internal sealed record Album(
     IReadOnlyList<string> ReleaseTypes,
     bool IsCompilation,
     int PlayCount,
-    DateTimeOffset? Played);
+    DateTimeOffset? Played,
+    int? UserRating);
 
 /// <summary>A media file, as a song.</summary>
 /// <param name="Id">Already in its wire form: a catalogued file is <c>tr-</c>, anything else <c>fo-</c>.</param>
@@ -818,7 +923,8 @@ internal sealed record Song(
     DateTimeOffset? Starred,
     IReadOnlyList<string> TagIds,
     int PlayCount,
-    DateTimeOffset? Played);
+    DateTimeOffset? Played,
+    int? UserRating);
 
 /// <summary>One credit, by the tag write's role; an artist the catalogue has no row for has no id.</summary>
 internal sealed record SongContributor(string Role, string? SubRole, ArtistId? ArtistId, string Name, Mbid? Mbid);

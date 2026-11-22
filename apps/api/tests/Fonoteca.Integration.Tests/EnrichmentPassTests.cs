@@ -453,6 +453,13 @@ public sealed partial class EnrichmentPassTests(PostgresFixture postgres) : IAsy
                 seed.Loves.Add(new Love { Id = Guid.CreateVersion7(), RecordingId = survivor.Id, LovedUtc = decided.AddDays(1) });
             }
 
+            // So does a rating, once per account.
+            seed.Ratings.Add(new Rating { Id = Guid.CreateVersion7(), RecordingId = old.Id, AccountId = other, Value = 3, RatedUtc = decided });
+            if (survivorLoved)
+            {
+                seed.Ratings.Add(new Rating { Id = Guid.CreateVersion7(), RecordingId = survivor.Id, AccountId = other, Value = 5, RatedUtc = decided });
+            }
+
             // A listener's tag moves the same way, once per tag.
             var tag = new Tag { Id = Guid.CreateVersion7(), AccountId = other, Name = "Mine" };
             seed.Tags.Add(tag);
@@ -586,6 +593,9 @@ public sealed partial class EnrichmentPassTests(PostgresFixture postgres) : IAsy
         Assert.All(loves, love => Assert.Equal(survivorRow, love.RecordingId));
         Assert.Equal(survivorLoved ? decided.AddDays(1) : decided, loves.Single(love => love.AccountId == null).LovedUtc);
         Assert.Equal(decided, loves.Single(love => love.AccountId == other).LovedUtc);
+        var rating = Assert.Single(await db.Ratings.IgnoreQueryFilters().AsNoTracking().ToListAsync(Token));
+        Assert.Equal(survivorRow, rating.RecordingId);
+        Assert.Equal(survivorLoved ? 5 : 3, rating.Value);
         Assert.Equal(survivorRow, Assert.Single(await db.SongTags.IgnoreQueryFilters().AsNoTracking().ToListAsync(Token)).RecordingId);
         Assert.Equal(survivorRow, Assert.Single(await db.Plays.IgnoreQueryFilters().AsNoTracking().ToListAsync(Token)).RecordingId);
     }

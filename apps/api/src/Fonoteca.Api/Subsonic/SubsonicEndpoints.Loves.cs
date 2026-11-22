@@ -51,43 +51,12 @@ public static partial class SubsonicEndpoints
 
         foreach (var id in ids)
         {
-            var path = SubsonicIds.AsPath(id);
-
-            if (SubsonicIds.AsSong(id) is not null || path is not null)
-            {
-                var files = db.MediaFiles.AsNoTracking();
-                files = SubsonicIds.AsSong(id) is { } song ? files.Where(row => row.Id == song) : files.Where(row => row.Path == path);
-
-                var file = await files
-                    .Select(row => new { row.Id, row.RecordingId })
-                    .FirstOrDefaultAsync(cancellationToken)
-                    .ConfigureAwait(false);
-
-                if (file is null) return NoSuchLove();
-
-                // Loved on its recording, or on itself until it has one.
-                targets.Add(file.RecordingId is { } recording ? Target(recording: recording) : Target(file: file.Id));
-            }
-            else if (SubsonicIds.AsAlbum(id) is { } album
-                && await db.ReleaseGroups.AnyAsync(row => row.Id == album && row.Files.Any(), cancellationToken).ConfigureAwait(false))
-            {
-                targets.Add(Target(album: album));
-            }
-            else if (SubsonicIds.AsArtist(id) is { } artist
-                && await db.Artists.AnyAsync(row => row.Id == artist, cancellationToken).ConfigureAwait(false))
-            {
-                targets.Add(Target(artist: artist));
-            }
-            else if (SubsonicIds.AsWork(id) is { } work
-                && await db.Works.AnyAsync(row => row.Id == work && !(row.Type == null && row.PartsTyped), cancellationToken).ConfigureAwait(false)
-                && !(await CatalogueEndpoints.WorkParentsAsync(db, cancellationToken).ConfigureAwait(false)).ContainsKey(work))
-            {
-                targets.Add(Target(work: work));
-            }
-            else
+            if (await LoveTargetAsync(db, id, includeCompositions: true, cancellationToken).ConfigureAwait(false) is not { } target)
             {
                 return NoSuchLove();
             }
+
+            targets.Add(target);
         }
 
         var now = StoreTime.ToStorePrecision(clock.UtcNow);
@@ -146,24 +115,76 @@ public static partial class SubsonicEndpoints
                 db.ChangeTracker.Clear();
             }
         }
-
-        static Love Target(
-            RecordingId? recording = null,
-            MediaFileId? file = null,
-            ReleaseGroupId? album = null,
-            ArtistId? artist = null,
-            WorkId? work = null) =>
-            new()
-            {
-                Id = Guid.Empty,
-                RecordingId = recording,
-                MediaFileId = file,
-                ReleaseGroupId = album,
-                ArtistId = artist,
-                WorkId = work,
-                LovedUtc = default,
-            };
     }
+
+    /// <summary>
+    /// What an id names, as a <see cref="Love"/> with only its target set, or
+    /// null where it names nothing the library holds. Shared by hearts and
+    /// ratings, which are given to the same things the same way.
+    /// </summary>
+    private static async Task<Love?> LoveTargetAsync(
+        FonotecaDbContext db,
+        string id,
+        bool includeCompositions,
+        CancellationToken cancellationToken)
+    {
+        var path = SubsonicIds.AsPath(id);
+
+        if (SubsonicIds.AsSong(id) is not null || path is not null)
+        {
+            var files = db.MediaFiles.AsNoTracking();
+            files = SubsonicIds.AsSong(id) is { } song ? files.Where(row => row.Id == song) : files.Where(row => row.Path == path);
+
+            var file = await files
+                .Select(row => new { row.Id, row.RecordingId })
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (file is null) return null;
+
+            // On its recording, or on itself until it has one.
+            return file.RecordingId is { } recording ? Target(recording: recording) : Target(file: file.Id);
+        }
+
+        if (SubsonicIds.AsAlbum(id) is { } album
+            && await db.ReleaseGroups.AnyAsync(row => row.Id == album && row.Files.Any(), cancellationToken).ConfigureAwait(false))
+        {
+            return Target(album: album);
+        }
+
+        if (SubsonicIds.AsArtist(id) is { } artist
+            && await db.Artists.AnyAsync(row => row.Id == artist, cancellationToken).ConfigureAwait(false))
+        {
+            return Target(artist: artist);
+        }
+
+        if (includeCompositions
+            && SubsonicIds.AsWork(id) is { } work
+            && await db.Works.AnyAsync(row => row.Id == work && !(row.Type == null && row.PartsTyped), cancellationToken).ConfigureAwait(false)
+            && !(await CatalogueEndpoints.WorkParentsAsync(db, cancellationToken).ConfigureAwait(false)).ContainsKey(work))
+        {
+            return Target(work: work);
+        }
+
+        return null;
+    }
+
+    private static Love Target(
+        RecordingId? recording = null,
+        MediaFileId? file = null,
+        ReleaseGroupId? album = null,
+        ArtistId? artist = null,
+        WorkId? work = null) =>
+        new()
+        {
+            Id = Guid.Empty,
+            RecordingId = recording,
+            MediaFileId = file,
+            ReleaseGroupId = album,
+            ArtistId = artist,
+            WorkId = work,
+            LovedUtc = default,
+        };
 
     private static SubsonicResult NoSuchLove() => SubsonicResult.Error(70, "No such song, album, artist or composition.");
 
@@ -185,6 +206,35 @@ public static partial class SubsonicEndpoints
     /// for them.
     /// </remarks>
     private static async Task<IResult> GetStarred2(
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var (artists, albums, songs) = await StarredAsync(db, cancellationToken).ConfigureAwait(false);
+
+        return SubsonicResult.Ok("starred2", root =>
+        {
+            root.Children("artist", artists, WriteArtist);
+            root.Children("album", albums, WriteAlbum);
+            root.Children("song", songs, WriteSong);
+        });
+    }
+
+    /// <summary>The older form of <see cref="GetStarred2"/>, its albums directories.</summary>
+    private static async Task<IResult> GetStarred(
+        FonotecaDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var (artists, albums, songs) = await StarredAsync(db, cancellationToken).ConfigureAwait(false);
+
+        return SubsonicResult.Ok("starred", root =>
+        {
+            root.Children("artist", artists, WriteArtist);
+            root.Children("album", albums, WriteAlbumAsDirectory);
+            root.Children("song", songs, WriteSong);
+        });
+    }
+
+    private static async Task<(List<SubsonicArtist> Artists, List<Album> Albums, IReadOnlyList<Song> Songs)> StarredAsync(
         FonotecaDbContext db,
         CancellationToken cancellationToken)
     {
@@ -226,12 +276,10 @@ public static partial class SubsonicEndpoints
         var songs = await SongsAsync(db, db.MediaFiles.AsNoTracking().Where(file => best.Contains(file.Id)), cancellationToken)
             .ConfigureAwait(false);
 
-        return SubsonicResult.Ok("starred2", root =>
-        {
-            root.Children("artist", artists, WriteArtist);
-            root.Children("album", albums.Where(album => album.Starred is not null).OrderByDescending(album => album.Starred), WriteAlbum);
-            root.Children("song", songs, WriteSong);
-        });
+        return (
+            artists,
+            [.. albums.Where(album => album.Starred is not null).OrderByDescending(album => album.Starred)],
+            songs);
     }
 
     /// <summary>Each recording's copy a playlist would play (<see cref="PlaylistFile.Best"/>).</summary>

@@ -236,6 +236,37 @@ public sealed class ListeningTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WhatIsPlayingNowIsListedForEveryAccountUntilTheSongIsSubmitted()
+    {
+        using var client = _factory!.CreateClient();
+
+        async Task<List<JsonElement>> PlayingAsync(string credentials)
+        {
+            var playing = (await GetAsync(client, credentials, "getNowPlaying.view")).GetProperty("nowPlaying");
+
+            return playing.TryGetProperty("entry", out var entries) ? [.. entries.EnumerateArray()] : [];
+        }
+
+        Assert.Empty(await PlayingAsync(You));
+
+        await ScrobbleAsync(client, Me, $"id={Song(_allegro)}&submission=false");
+
+        var entry = Assert.Single(await PlayingAsync(You));
+        Assert.Equal((Song(_allegro), "me", 0, "test"), (entry.GetProperty("id").GetString(), entry.GetProperty("username").GetString(), entry.GetProperty("minutesAgo").GetInt32(), entry.GetProperty("playerName").GetString()));
+
+        // A newer song replaces the account's entry; submitting another song leaves it.
+        await ScrobbleAsync(client, Me, $"id={Song(_andante)}&submission=false");
+        await ScrobbleAsync(client, Me, $"id={Song(_allegro)}");
+        Assert.Equal([Song(_andante)], (await PlayingAsync(Me)).Select(playing => playing.GetProperty("id").GetString()));
+
+        await ScrobbleAsync(client, You, $"id={Song(_allegro)}&submission=false");
+        Assert.Equal(2, (await PlayingAsync(Me)).Count);
+
+        await ScrobbleAsync(client, Me, $"id={Song(_andante)}");
+        Assert.Equal(["you"], (await PlayingAsync(Me)).Select(playing => playing.GetProperty("username").GetString()));
+    }
+
+    [Fact]
     public async Task ATokenListenBrainzDoesNotKnowIsRefused()
     {
         using var refused = await _web!.PostAsJsonAsync(new Uri("/api/account/listenbrainz", UriKind.Relative), new { token = "wrong" }, Token);

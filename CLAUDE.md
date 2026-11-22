@@ -1144,7 +1144,7 @@ stdin; `accept-terms` and `set-token` exist so they fail loudly instead.
 ## Accounts
 
 ADR 0018. **The library has no owner; an account owns only its hearts, its
-tags, its playlist folders, its play queue, its plays and its API keys**, and its roles
+star ratings, its tags, its playlist folders, its play queue, its plays and its API keys**, and its roles
 say what it may do. Never scope a catalogue fact, a file or a playlist by
 account.
 
@@ -1158,7 +1158,9 @@ account.
   Subsonic method checks `May`, and the web client hides it (`useCan`).
   Integration tests sign every request in with `builder.SignedIn()`
   (`TestSignIn`, every role); a test of signing in or of Subsonic makes real
-  accounts.
+  accounts. The `comment` role is what `setRating` checks (this server has
+  no comments); `Account.Everything` includes it, the roles migration's 319
+  for accounts from before roles does not, so they are granted it by hand.
 - **The first visit makes the first account**, with every role, and claims the
   hearts from before accounts; the last admin can be neither removed nor
   demoted.
@@ -1170,7 +1172,8 @@ account.
   `FonotecaDbContext.AccountId`, set per request by the Subsonic guard; code
   that moves hearts for everybody (`CatalogueWriter`) reads past it with
   `IgnoreQueryFilters` and carries each account's hearts separately. So do
-  `Tag`, `SongTag` (through its tag), `PlaylistFolder` and
+  `Rating` (`setRating`, `userRating`, `getAlbumList2` `highest`; no average,
+  since it would show an account another's), `Tag`, `SongTag` (through its tag), `PlaylistFolder` and
   `PlaylistPlacement`: a song's tags move with its hearts
   (`CarryLovesAsync`), and a playlist's rename or delete moves or drops every
   account's place for it (`CatalogueEndpoints.PlacedAsync`). `PlayQueue` is
@@ -1183,8 +1186,9 @@ account.
   `ListenBrainzService` sends it on with the account's own ListenBrainz token
   (kept under Data Protection like the Subsonic password, set on the
   accounts page) at the second it began, so a play reported late is a listen
-  at its own time; `submission=false` goes as playing now and is kept
-  nowhere. Connecting first counts the listens ListenBrainz holds of songs
+  at its own time; `submission=false` goes as playing now and is held
+  in memory (`NowPlayingBoard`, one entry per account, shown by `getNowPlaying`
+  to every account) until the song is submitted or outlasts its length. Connecting first counts the listens ListenBrainz holds of songs
   held here, once (`ListenMatch`: recording MBID, then folded title and
   artist, refusing a name two recordings share). Woken by a scrobble, a
   connection and once per connected account at start — never swept, so a

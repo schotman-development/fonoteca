@@ -15,7 +15,8 @@ namespace Fonoteca.Api.Subsonic;
 /// </summary>
 /// <remarks>
 /// <b><c>submission=false</c> is what is playing now</b>: told to ListenBrainz,
-/// counted nowhere. <b>Otherwise each <c>id</c> is a play</b> that began at
+/// held in <see cref="NowPlayingBoard"/> for <c>getNowPlaying</c> until the
+/// song is submitted as played or outlasts its length, counted nowhere. <b>Otherwise each <c>id</c> is a play</b> that began at
 /// the <c>time</c> beside it, milliseconds since the epoch, else now; kept to
 /// the second (<see cref="Play"/>), so a play reported twice — a client's
 /// offline queue sent again — counts once. A song id for no file here, or a
@@ -28,6 +29,7 @@ public static partial class SubsonicEndpoints
         HttpContext http,
         FonotecaDbContext db,
         ListenBrainzService listenBrainz,
+        NowPlayingBoard board,
         IClock clock,
         CancellationToken cancellationToken)
     {
@@ -53,7 +55,11 @@ public static partial class SubsonicEndpoints
         {
             var playing = asked.Select(song => song.File!.Value).Where(files.ContainsKey).ToList();
 
-            if (playing.Count > 0) listenBrainz.Playing(account, playing[^1]);
+            if (playing.Count > 0)
+            {
+                listenBrainz.Playing(account, playing[^1]);
+                board.Set(account, playing[^1], Text(http, "c") ?? string.Empty, clock.UtcNow);
+            }
 
             return SubsonicResult.Ok();
         }
@@ -93,6 +99,8 @@ public static partial class SubsonicEndpoints
         {
             // The same play, reported twice at once: it is counted already.
         }
+
+        foreach (var (file, _) in plays) board.Finished(account, file.Id);
 
         listenBrainz.Wake(account);
 

@@ -1063,6 +1063,65 @@ namespace Fonoteca.Data.Migrations
                     b.ToTable("MediaFiles");
                 });
 
+            modelBuilder.Entity("Fonoteca.Domain.Catalogue.Rating", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ArtistId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("MediaFileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RecordingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReleaseGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ArtistId");
+
+                    b.HasIndex("MediaFileId");
+
+                    b.HasIndex("RecordingId");
+
+                    b.HasIndex("ReleaseGroupId");
+
+                    b.HasIndex("AccountId", "ArtistId")
+                        .IsUnique()
+                        .HasFilter("\"ArtistId\" IS NOT NULL");
+
+                    b.HasIndex("AccountId", "MediaFileId")
+                        .IsUnique()
+                        .HasFilter("\"MediaFileId\" IS NOT NULL");
+
+                    b.HasIndex("AccountId", "RecordingId")
+                        .IsUnique()
+                        .HasFilter("\"RecordingId\" IS NOT NULL");
+
+                    b.HasIndex("AccountId", "ReleaseGroupId")
+                        .IsUnique()
+                        .HasFilter("\"ReleaseGroupId\" IS NOT NULL");
+
+                    b.ToTable("Ratings", t =>
+                        {
+                            t.HasCheckConstraint("CK_Ratings_Value", "\"Value\" BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("Fonoteca.Domain.Catalogue.Recording", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2002,6 +2061,35 @@ namespace Fonoteca.Data.Migrations
                     b.Navigation("ReleaseGroup");
 
                     b.Navigation("Track");
+                });
+
+            modelBuilder.Entity("Fonoteca.Domain.Catalogue.Rating", b =>
+                {
+                    b.HasOne("Fonoteca.Data.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fonoteca.Domain.Catalogue.Artist", null)
+                        .WithMany()
+                        .HasForeignKey("ArtistId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Fonoteca.Domain.Catalogue.MediaFile", null)
+                        .WithMany()
+                        .HasForeignKey("MediaFileId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Fonoteca.Domain.Catalogue.Recording", null)
+                        .WithMany()
+                        .HasForeignKey("RecordingId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Fonoteca.Domain.Catalogue.ReleaseGroup", null)
+                        .WithMany()
+                        .HasForeignKey("ReleaseGroupId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Fonoteca.Domain.Catalogue.Recording", b =>

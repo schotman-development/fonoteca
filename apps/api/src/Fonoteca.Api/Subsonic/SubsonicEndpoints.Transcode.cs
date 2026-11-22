@@ -148,9 +148,9 @@ public static partial class SubsonicEndpoints
     /// <summary>An offset past the end of any song, which a larger one is held to.</summary>
     private static readonly TimeSpan MaxTimeOffset = TimeSpan.FromDays(1);
 
-    /// <summary><c>timeOffset</c> in seconds; anything unreadable or negative is the start.</summary>
-    private static TimeSpan TimeOffset(HttpContext http) =>
-        double.TryParse(Text(http, "timeOffset"), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+    /// <summary>The offset in seconds, <c>timeOffset</c> unless named; anything unreadable or negative is the start.</summary>
+    private static TimeSpan TimeOffset(HttpContext http, string name = "timeOffset") =>
+        double.TryParse(Text(http, name), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
         && seconds > 0
         && double.IsFinite(seconds)
             ? TimeSpan.FromSeconds(Math.Min(seconds, MaxTimeOffset.TotalSeconds))

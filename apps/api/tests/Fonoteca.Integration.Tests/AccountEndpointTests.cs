@@ -425,13 +425,13 @@ public sealed class AccountEndpointTests(PostgresFixture postgres) : IAsyncLifet
     [Fact]
     public async Task RolesBindOnTheWebAndAChangeReachesASignedInBrowser()
     {
-        // The migration gives every account from before roles this number.
-        Assert.Equal(319, (int)Account.Everything);
+        // The first account holds each role the server binds; the roles migration's 319 for older accounts predates Comment.
+        Assert.Equal(383, (int)Account.Everything);
 
         var setUp = await _factory!.SetUpAsync("me", Password, Token);
         using var me = setUp.Client;
         Assert.Equal(
-            ["Admin", "Settings", "Download", "Upload", "Playlist", "CoverArt", "Stream"],
+            ["Admin", "Settings", "Download", "Upload", "Playlist", "CoverArt", "Comment", "Stream"],
             Roles(await me.GetFromJsonAsync<JsonElement>(new Uri("/api/account", UriKind.Relative), Token)));
 
         var you = await me.AddAccountAsync("you", Password, Token);

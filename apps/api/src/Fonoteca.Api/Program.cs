@@ -275,6 +275,7 @@ builder.Services.AddLrclib(options => options.Contact = fonoteca.MusicBrainzCont
 // counted from its listens once (client issue #67). The contact is
 // MusicBrainz's, the other MetaBrainz service's.
 builder.Services.AddListenBrainz(options => options.Contact = fonoteca.MusicBrainzContact);
+builder.Services.AddSingleton<NowPlayingBoard>();
 builder.Services.AddSingleton<ListenBrainzService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ListenBrainzService>());
 

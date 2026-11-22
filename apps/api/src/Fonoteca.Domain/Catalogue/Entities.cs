@@ -2050,6 +2050,38 @@ public sealed class Love
 }
 
 /// <summary>
+/// The stars (1 to 5) a listener gave a song, an album or an artist.
+/// </summary>
+/// <remarks>
+/// Standing intent like a <see cref="Love"/>, and kept the same way: a song is
+/// rated on its recording, so every copy shows it, and on its file only where
+/// no recording is known; one row per account per thing rated, changed in
+/// place; carried with the hearts (<c>CatalogueWriter.CarryLovesAsync</c>).
+/// Only the account's own is ever read, so there is no average: the library
+/// has no owner, and a mean would show one account another's opinion.
+/// </remarks>
+public sealed class Rating
+{
+    public const int Lowest = 1;
+    public const int Highest = 5;
+
+    public required Guid Id { get; init; }
+
+    /// <summary>What is rated. Exactly one of these is set.</summary>
+    public RecordingId? RecordingId { get; set; }
+
+    public MediaFileId? MediaFileId { get; set; }
+    public ReleaseGroupId? ReleaseGroupId { get; set; }
+    public ArtistId? ArtistId { get; set; }
+
+    public required Guid AccountId { get; init; }
+
+    public required int Value { get; set; }
+
+    public required DateTimeOffset RatedUtc { get; set; }
+}
+
+/// <summary>
 /// A typed link between two entities.
 /// </summary>
 /// <remarks>

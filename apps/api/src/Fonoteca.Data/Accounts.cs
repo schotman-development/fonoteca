@@ -71,7 +71,7 @@ public sealed class Account : IdentityUser<Guid>
     /// </summary>
     public const AccountRoles Everything =
         AccountRoles.Admin | AccountRoles.Settings | AccountRoles.Download | AccountRoles.Upload
-        | AccountRoles.Playlist | AccountRoles.CoverArt | AccountRoles.Stream;
+        | AccountRoles.Playlist | AccountRoles.CoverArt | AccountRoles.Comment | AccountRoles.Stream;
 }
 
 /// <summary>
@@ -79,8 +79,8 @@ public sealed class Account : IdentityUser<Guid>
 /// </summary>
 /// <remarks>
 /// ADR 0018. Stored as one integer, so a new role is a new bit and no
-/// migration. Five name nothing this server does — comments and ratings,
-/// podcasts, jukebox, sharing, video — and are kept and reported for a client
+/// migration. Four name nothing this server does — podcasts, jukebox,
+/// sharing, video — and are kept and reported for a client
 /// to read but bind nothing. Playlist binds nothing either: "changing this
 /// role has no effect", the protocol's own words, so playlists stay everyone's.
 /// </remarks>
@@ -107,6 +107,7 @@ public enum AccountRoles
     /// <summary>Covers, artist pictures and a person's corrections to an album or artist.</summary>
     CoverArt = 1 << 5,
 
+    /// <summary>Rating songs, albums and artists (<c>setRating</c>); there are no comments.</summary>
     Comment = 1 << 6,
 
     Podcast = 1 << 7,

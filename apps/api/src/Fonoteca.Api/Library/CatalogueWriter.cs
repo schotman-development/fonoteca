@@ -142,7 +142,7 @@ internal sealed class CatalogueWriter(FonotecaDbContext db, ICollection<Mbid> ar
     }
 
     /// <summary>
-    /// A heart on a song, a listener's tag on it and their plays of it go with
+    /// A heart on a song, a rating of it, a listener's tag on it and their plays of it go with
     /// its files to the recording row that now holds them, wherever the old
     /// row is about to go: a merge, and the rows a download minted that
     /// MusicBrainz names. Saved by the caller.
@@ -174,6 +174,13 @@ internal sealed class CatalogueWriter(FonotecaDbContext db, ICollection<Mbid> ar
         foreach (var tag in await db.SongTags.IgnoreQueryFilters().Where(tag => tag.RecordingId == from).ToListAsync(cancellationToken).ConfigureAwait(false))
         {
             if (tagged.Add(tag.TagId)) tag.RecordingId = to;
+        }
+
+        var rated = await RatedByAsync(db, rating => rating.RecordingId == to, cancellationToken).ConfigureAwait(false);
+
+        foreach (var rating in await db.Ratings.IgnoreQueryFilters().Where(rating => rating.RecordingId == from).ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (rated.Add(rating.AccountId)) rating.RecordingId = to;
         }
 
         foreach (var play in await db.Plays.IgnoreQueryFilters().Where(play => play.RecordingId == from).ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -212,6 +219,17 @@ internal sealed class CatalogueWriter(FonotecaDbContext db, ICollection<Mbid> ar
         return [.. saved, .. db.Loves.Local.Where(loves.Compile()).Select(love => love.AccountId)];
     }
 
+    /// <summary>The accounts already rating what <paramref name="ratings"/> names, tracked or saved.</summary>
+    private static async Task<HashSet<Guid>> RatedByAsync(
+        FonotecaDbContext db,
+        Expression<Func<Rating, bool>> ratings,
+        CancellationToken cancellationToken)
+    {
+        var saved = await db.Ratings.IgnoreQueryFilters().Where(ratings).Select(rating => rating.AccountId).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        return [.. saved, .. db.Ratings.Local.Where(ratings.Compile()).Select(rating => rating.AccountId)];
+    }
+
     /// <summary>
     /// <see cref="CarryLovesAsync"/> and <see cref="CarryWorkLinkAsync"/> for a
     /// file leaving a recording a download minted, the one kind its move makes
@@ -245,6 +263,13 @@ internal sealed class CatalogueWriter(FonotecaDbContext db, ICollection<Mbid> ar
         foreach (var love in await db.Loves.IgnoreQueryFilters().Where(love => love.ReleaseGroupId == from).ToListAsync(cancellationToken).ConfigureAwait(false))
         {
             if (taken.Add(love.AccountId)) love.ReleaseGroupId = to;
+        }
+
+        var rated = await RatedByAsync(db, rating => rating.ReleaseGroupId == to, cancellationToken).ConfigureAwait(false);
+
+        foreach (var rating in await db.Ratings.IgnoreQueryFilters().Where(rating => rating.ReleaseGroupId == from).ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (rated.Add(rating.AccountId)) rating.ReleaseGroupId = to;
         }
 
         foreach (var play in await db.Plays.IgnoreQueryFilters().Where(play => play.ReleaseGroupId == from).ToListAsync(cancellationToken).ConfigureAwait(false))

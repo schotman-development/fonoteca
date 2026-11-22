@@ -268,14 +268,18 @@ public static partial class SubsonicEndpoints
         Map(group, "getArtists", GetArtists);
         Map(group, "getArtist", GetArtist);
         Map(group, "getAlbum", GetAlbum);
+        Map(group, "getArtistInfo", GetArtistInfo);
         Map(group, "getArtistInfo2", GetArtistInfo2);
+        Map(group, "getAlbumInfo", GetAlbumInfo2);
         Map(group, "getAlbumInfo2", GetAlbumInfo2);
         Map(group, "getTopSongs", GetTopSongs);
+        Map(group, "getAlbumList", GetAlbumList);
         Map(group, "getAlbumList2", GetAlbumList2);
         Map(group, "getSong", GetSong);
         Map(group, "getLyrics", GetLyrics);
         Map(group, "getLyricsBySongId", GetLyricsBySongId);
         Map(group, "getWaveform", GetWaveform);
+        Map(group, "search2", Search2);
         Map(group, "search3", Search3);
         Map(group, "getGenres", GetGenres);
         Map(group, "getSongsByGenre", GetSongsByGenre);
@@ -283,12 +287,18 @@ public static partial class SubsonicEndpoints
         Map(group, "getCompositions", GetCompositions);
         Map(group, "star", Star);
         Map(group, "unstar", Unstar);
+        Map(group, "setRating", SetRating);
+        Map(group, "getStarred", GetStarred);
         Map(group, "getStarred2", GetStarred2);
         Map(group, "savePlayQueue", SavePlayQueue);
         Map(group, "getPlayQueue", GetPlayQueue);
+        Map(group, "savePlayQueueByIndex", SavePlayQueueByIndex);
+        Map(group, "getPlayQueueByIndex", GetPlayQueueByIndex);
 
         Map(group, "stream", Stream);
         Map(group, "download", Download);
+        Map(group, "getTranscodeDecision", GetTranscodeDecision);
+        Map(group, "getTranscodeStream", GetTranscodeStream);
         Map(group, "getCoverArt", GetCoverArt);
         Map(group, "getAlbumMotion", GetAlbumMotion);
 
@@ -315,6 +325,7 @@ public static partial class SubsonicEndpoints
         Map(group, "updateTag", UpdateTag);
         Map(group, "deleteTag", DeleteTag);
         Map(group, "scrobble", Scrobble);
+        Map(group, "getNowPlaying", GetNowPlaying);
         Map(group, "getScanStatus", GetScanStatus);
         Map(group, "startScan", StartScan);
         Map(group, "getInternetRadioStations", GetInternetRadioStations);
@@ -388,6 +399,8 @@ public static partial class SubsonicEndpoints
     /// <c>fonotecaWaveform</c> is <c>getWaveform</c>: a song's level over time,
     /// for a seek bar.
     /// <c>transcodeOffset</c> is <c>timeOffset</c> on a transcoded stream.
+    /// <c>transcoding</c> is <c>getTranscodeDecision</c> and
+    /// <c>getTranscodeStream</c>: mp3, opus and aac, over HTTP, songs only.
     /// <c>fonotecaArtistBanner</c> is an artist's <c>bannerArt</c>, a
     /// getCoverArt id for the wide picture behind the artist page.
     /// <c>fonotecaPerformance</c> is two fields the protocol has no place for: a
@@ -417,7 +430,7 @@ public static partial class SubsonicEndpoints
     private static IResult GetOpenSubsonicExtensions() =>
         SubsonicResult.OkList(
             "openSubsonicExtensions",
-            new (string Name, int[] Versions)[] { ("songLyrics", [1]), ("formPost", [1]), ("apiKeyAuthentication", [1]), ("fonotecaAlbumMotion", [1]), ("fonotecaWaveform", [1]), ("transcodeOffset", [1]), ("fonotecaArtistBanner", [1]), ("fonotecaPerformance", [1]), ("fonotecaCompositions", [1, 2]), ("playlistFolders", [1]), ("fonotecaTags", [1]), ("fonotecaGenres", [1, 2]), ("fonotecaRadioCatalogue", [1, 2]), ("fonotecaAnalysis", [1]) },
+            new (string Name, int[] Versions)[] { ("songLyrics", [1]), ("formPost", [1]), ("apiKeyAuthentication", [1]), ("fonotecaAlbumMotion", [1]), ("fonotecaWaveform", [1]), ("transcodeOffset", [1]), ("fonotecaArtistBanner", [1]), ("fonotecaPerformance", [1]), ("fonotecaCompositions", [1, 2]), ("playlistFolders", [1]), ("fonotecaTags", [1]), ("fonotecaGenres", [1, 2]), ("fonotecaRadioCatalogue", [1, 2]), ("fonotecaAnalysis", [1]), ("indexBasedQueue", [1]), ("transcoding", [1]) },
             (writer, extension) =>
             {
                 writer.Attr("name", extension.Name);
