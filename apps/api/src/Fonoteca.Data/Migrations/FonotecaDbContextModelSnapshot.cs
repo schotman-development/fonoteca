@@ -856,6 +856,16 @@ namespace Fonoteca.Data.Migrations
                     b.Property<int>("EditionAlternatives")
                         .HasColumnType("integer");
 
+                    b.PrimitiveCollection<float[]>("Embedding")
+                        .HasColumnType("real[]");
+
+                    b.Property<DateTimeOffset?>("EmbeddingMeasuredUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EmbeddingModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<int>("EnrichmentOutcome")
                         .HasColumnType("integer");
 
@@ -1028,6 +1038,8 @@ namespace Fonoteca.Data.Migrations
 
                     b.HasIndex("ContentHash")
                         .HasFilter("\"ContentHash\" IS NOT NULL");
+
+                    b.HasIndex("EmbeddingMeasuredUtc");
 
                     b.HasIndex("Integrity");
 

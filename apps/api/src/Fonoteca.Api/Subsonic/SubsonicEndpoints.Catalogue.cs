@@ -343,7 +343,6 @@ public static partial class SubsonicEndpoints
                 file.Path,
                 file.SizeBytes,
                 file.LastModifiedUtc,
-                file.Quality,
                 file.ReleaseGroupId,
                 file.Recording != null ? file.Recording.Title : null,
                 file.Recording != null ? file.Recording.Duration : null,
@@ -362,8 +361,6 @@ public static partial class SubsonicEndpoints
                 file.Release != null ? file.Release.EditsJson : null,
                 file.ReleaseGroup != null ? file.ReleaseGroup.Genres : null,
                 file.Recording != null ? file.Recording.Genres : null,
-                file.Measurement,
-                file.TempoAndKey,
                 file.RecordingId,
                 file.Recording != null ? file.Recording.WorkId : null,
                 // No ternary on the navigation: a null one yields an empty
@@ -395,6 +392,8 @@ public static partial class SubsonicEndpoints
                     .ToList()))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        rows = await WithAudioAsync(db, rows, cancellationToken).ConfigureAwait(false);
 
         var albums = await AlbumLoudness.ForAsync(db, rows.Select(row => row.Path), cancellationToken).ConfigureAwait(false);
 
@@ -445,6 +444,29 @@ public static partial class SubsonicEndpoints
                 row.Recording is { } rated && ratedSongs.TryGetValue(rated, out var recordingStars) ? recordingStars
                     : ratedFiles.TryGetValue(row.Id, out var fileStars) ? fileStars : null))
             .ToList();
+    }
+
+    /// <summary>
+    /// The audio's own readings, asked apart from the row: a complex property in
+    /// the projection beside the credits makes EF read every column of the file,
+    /// the waveform and the embedding with them.
+    /// </summary>
+    private static async Task<List<SongRow>> WithAudioAsync(
+        FonotecaDbContext db,
+        List<SongRow> rows,
+        CancellationToken cancellationToken)
+    {
+        var ids = rows.Select(row => row.Id).ToList();
+        var audio = await db.MediaFiles
+            .AsNoTracking()
+            .Where(file => ids.Contains(file.Id))
+            .Select(file => new { file.Id, file.Quality, file.Measurement, file.TempoAndKey })
+            .ToDictionaryAsync(file => file.Id, cancellationToken)
+            .ConfigureAwait(false);
+
+        return [.. rows.Select(row => audio.GetValueOrDefault(row.Id) is { } own
+            ? row with { Quality = own.Quality, Measurement = own.Measurement, TempoAndKey = own.TempoAndKey }
+            : row)];
     }
 
     /// <summary>These files as songs, by file, as a client is shown them.</summary>
@@ -885,7 +907,6 @@ public static partial class SubsonicEndpoints
         string Path,
         long SizeBytes,
         DateTimeOffset LastModifiedUtc,
-        AudioQuality? Quality,
         ReleaseGroupId? AlbumId,
         string? RecordingTitle,
         TimeSpan? RecordingDuration,
@@ -904,13 +925,18 @@ public static partial class SubsonicEndpoints
         string? PressingEdits,
         string? AlbumGenres,
         string? RecordingGenres,
-        AudioMeasurement? Measurement,
-        TempoAndKey? TempoAndKey,
         RecordingId? Recording,
         WorkId? Work,
         List<CreditRow> AlbumCredits,
         List<CreditRow> GroupCredits,
-        List<CreditRow> RecordingCredits);
+        List<CreditRow> RecordingCredits)
+    {
+        public AudioQuality? Quality { get; init; }
+
+        public AudioMeasurement? Measurement { get; init; }
+
+        public TempoAndKey? TempoAndKey { get; init; }
+    }
 
     /// <summary>What a song's piece and movement are worded from.</summary>
     private sealed record WorkFacts(

@@ -117,6 +117,17 @@ builder.Services.AddSingleton<ITempoAndKeyMeasurer>(sp => new EssentiaTempoAndKe
     sp.GetRequiredService<FileSystemAudioFileStore>(),
     sp.GetRequiredService<IOptions<FonotecaOptions>>().Value.EssentiaPythonPath is { Length: > 0 } python ? python : "python3"));
 
+// A neural embedding of each song, in the same pass, where the model is configured.
+builder.Services.AddSingleton<IEmbeddingMeasurer>(sp =>
+{
+    var settings = sp.GetRequiredService<IOptions<FonotecaOptions>>().Value;
+
+    return new EssentiaEmbeddingMeasurer(
+        sp.GetRequiredService<FileSystemAudioFileStore>(),
+        settings.EssentiaPythonPath is { Length: > 0 } python ? python : "python3",
+        settings.EmbeddingModelPath);
+});
+
 // The audio packets' hash, which tells a file another program retagged from one
 // it replaced. Filled by the probe, compared by the scan.
 builder.Services.AddSingleton(sp => new FfmpegAudioHasher(

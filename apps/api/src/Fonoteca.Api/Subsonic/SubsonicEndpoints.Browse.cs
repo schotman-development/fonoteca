@@ -134,16 +134,18 @@ public static partial class SubsonicEndpoints
     /// sent as HTML ending in a link to it, as Last.fm's are: it is somebody
     /// else's prose under CC BY-SA and never travels without its credit.
     ///
-    /// <b>No similar artists, images or Last.fm address.</b> Nothing here says
-    /// who is like whom, and no service is asked (the owner's choice); the
-    /// picture is the artist's <c>coverArt</c>, which a client fetches through
+    /// <b>Similar artists are the ones that sound nearest</b> (<c>count</c>,
+    /// default 20): the artists whose centroid of song vectors is closest to
+    /// this one's (ADR 0022), none until the analyse pass has listened. No
+    /// service is asked. <b>No images or Last.fm address</b>: the picture is the
+    /// artist's <c>coverArt</c>, which a client fetches through
     /// <c>getCoverArt</c>.
     /// </remarks>
     private static Task<IResult> GetArtistInfo2(
         HttpContext http,
         FonotecaDbContext db,
         CancellationToken cancellationToken) =>
-        ArtistInfoAsync("artistInfo2", SubsonicIds.AsArtist(Text(http, "id")), db, cancellationToken);
+        ArtistInfoAsync("artistInfo2", SubsonicIds.AsArtist(Text(http, "id")), SimilarArtistCount(http), db, cancellationToken);
 
     /// <summary>
     /// The older form of <see cref="GetArtistInfo2"/>: the same answer under
@@ -169,12 +171,13 @@ public static partial class SubsonicEndpoints
             artistId = songs.Count > 0 ? songs[0].ArtistId : null;
         }
 
-        return await ArtistInfoAsync("artistInfo", artistId, db, cancellationToken).ConfigureAwait(false);
+        return await ArtistInfoAsync("artistInfo", artistId, SimilarArtistCount(http), db, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<IResult> ArtistInfoAsync(
         string rootName,
         ArtistId? requested,
+        int similarCount,
         FonotecaDbContext db,
         CancellationToken cancellationToken)
     {
@@ -192,12 +195,18 @@ public static partial class SubsonicEndpoints
 
         if (artist is null) return SubsonicResult.Error(70, "No such artist.");
 
+        var similar = await SimilarArtistsAsync(db, artistId, similarCount, cancellationToken).ConfigureAwait(false);
+
         return SubsonicResult.Ok(rootName, root =>
         {
             root.Text("biography", Credited(artist.BiographyText, artist.BiographyUrl));
             root.Text("musicBrainzId", artist.Mbid?.ToString());
+            root.Children("similarArtist", similar, WriteArtist);
         });
     }
+
+    private static int SimilarArtistCount(HttpContext http) =>
+        Number(http, "count", DefaultSimilarArtistsCount, MaxListSize);
 
     /// <summary>
     /// What is known about an album: its notes and MusicBrainz id.

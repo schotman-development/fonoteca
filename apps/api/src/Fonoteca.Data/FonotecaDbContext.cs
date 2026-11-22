@@ -339,6 +339,8 @@ public sealed class FonotecaDbContext(DbContextOptions<FonotecaDbContext> option
             // The measure pass's worklist.
             e.HasIndex(x => x.MeasuredUtc);
             e.HasIndex(x => x.TempoAndKeyMeasuredUtc);
+            e.HasIndex(x => x.EmbeddingMeasuredUtc);
+            e.Property(x => x.EmbeddingModel).HasMaxLength(100);
         });
 
         builder.Entity<Artist>(e =>

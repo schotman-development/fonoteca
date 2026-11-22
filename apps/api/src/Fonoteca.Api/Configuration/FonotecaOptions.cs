@@ -107,6 +107,13 @@ public sealed class FonotecaOptions : IValidatableObject
     /// </summary>
     public string EssentiaPythonPath { get; init; } = "";
 
+    /// <summary>
+    /// The Discogs-EffNet model file the analyse pass listens to each song with,
+    /// through <see cref="EssentiaPythonPath"/>. Empty leaves songs without a
+    /// similarity vector; both settings are needed to ask.
+    /// </summary>
+    public string EmbeddingModelPath { get; init; } = "";
+
     /// <summary>How many files to probe and fingerprint concurrently.</summary>
     [Range(1, 64)]
     public int ScanConcurrency { get; init; } = 4;

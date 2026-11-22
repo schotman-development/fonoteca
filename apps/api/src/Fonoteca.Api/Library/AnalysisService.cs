@@ -36,12 +36,18 @@ namespace Fonoteca.Api.Library;
 /// Essentia was configured is asked that alone. With
 /// <c>Fonoteca:EssentiaPythonPath</c> empty it is not asked at all, and a file
 /// is pending on its loudness only.
+///
+/// <b>The sonic embedding is a third</b>, the same way (<see cref="IEmbeddingMeasurer"/>,
+/// <c>EmbeddingMeasuredUtc</c>, ADR 0022), asked only where both
+/// <c>Fonoteca:EssentiaPythonPath</c> and <c>Fonoteca:EmbeddingModelPath</c>
+/// are set. A missing interpreter or model ends the pass.
 /// </remarks>
 public sealed class AnalysisService(
     LibraryWorkGate gate,
     IServiceScopeFactory scopeFactory,
     IAudioMeasurer measurer,
     ITempoAndKeyMeasurer tempoAndKey,
+    IEmbeddingMeasurer embedder,
     IAudioFileStore files,
     IHubContext<JobsHub, IJobsClient> hub,
     IHostApplicationLifetime lifetime,
@@ -64,6 +70,9 @@ public sealed class AnalysisService(
 
     private bool AsksTempoAndKey => !string.IsNullOrWhiteSpace(options.Value.EssentiaPythonPath);
 
+    private bool AsksEmbedding =>
+        AsksTempoAndKey && !string.IsNullOrWhiteSpace(options.Value.EmbeddingModelPath);
+
     public bool IsRunning => _progress is not null;
 
     public AnalysisProgress? Progress => _progress;
@@ -81,14 +90,20 @@ public sealed class AnalysisService(
         {
             var db = scope.ServiceProvider.GetRequiredService<FonotecaDbContext>();
             var tempo = AsksTempoAndKey;
+            var embedding = AsksEmbedding;
 
             var counts = await db.MediaFiles
                 .GroupBy(_ => 1)
                 .Select(g => new
                 {
                     Files = g.Count(),
-                    Pending = g.Count(f => f.MeasuredUtc == null || (tempo && f.TempoAndKeyMeasuredUtc == null)),
-                    Measured = g.Count(f => f.MeasuredUtc != null && (!tempo || f.TempoAndKeyMeasuredUtc != null) && f.Measurement != null),
+                    Pending = g.Count(f => f.MeasuredUtc == null
+                        || (tempo && f.TempoAndKeyMeasuredUtc == null)
+                        || (embedding && f.EmbeddingMeasuredUtc == null)),
+                    Measured = g.Count(f => f.MeasuredUtc != null
+                        && (!tempo || f.TempoAndKeyMeasuredUtc != null)
+                        && (!embedding || f.EmbeddingMeasuredUtc != null)
+                        && f.Measurement != null),
                 })
                 .FirstOrDefaultAsync(cancellationToken)
                 .ConfigureAwait(false);
@@ -287,10 +302,13 @@ public sealed class AnalysisService(
             {
                 var db = scope.ServiceProvider.GetRequiredService<FonotecaDbContext>();
                 var tempo = AsksTempoAndKey;
+                var embedding = AsksEmbedding;
 
                 page = await db.MediaFiles
                     .AsNoTracking()
-                    .Where(f => f.MeasuredUtc == null || (tempo && f.TempoAndKeyMeasuredUtc == null))
+                    .Where(f => f.MeasuredUtc == null
+                        || (tempo && f.TempoAndKeyMeasuredUtc == null)
+                        || (embedding && f.EmbeddingMeasuredUtc == null))
                     .OrderBy(f => f.Id)
                     .Skip(stuck)
                     .Select(f => new PendingFile(
@@ -299,7 +317,8 @@ public sealed class AnalysisService(
                         f.SizeBytes,
                         f.LastModifiedUtc,
                         f.MeasuredUtc == null,
-                        tempo && f.TempoAndKeyMeasuredUtc == null))
+                        tempo && f.TempoAndKeyMeasuredUtc == null,
+                        embedding && f.EmbeddingMeasuredUtc == null))
                     .Take(PageSize)
                     .ToListAsync(cancellationToken)
                     .ConfigureAwait(false);
@@ -326,6 +345,7 @@ public sealed class AnalysisService(
 
         MeasuredAudio? measured = null;
         TempoAndKey? heard = null;
+        float[]? embedded = null;
 
         if (file.Loudness)
         {
@@ -344,6 +364,18 @@ public sealed class AnalysisService(
             try
             {
                 heard = await tempoAndKey.MeasureAsync(path, cancellationToken).ConfigureAwait(false);
+            }
+            catch (AudioProbeFailedException cause) when (cause.IsFileFault)
+            {
+                Log.FileNotAnalysed(logger, file.Path, cause.Message);
+            }
+        }
+
+        if (file.Embedding)
+        {
+            try
+            {
+                embedded = await embedder.MeasureAsync(path, cancellationToken).ConfigureAwait(false);
             }
             catch (AudioProbeFailedException cause) when (cause.IsFileFault)
             {
@@ -382,10 +414,17 @@ public sealed class AnalysisService(
                 row.TempoAndKeyMeasuredUtc = now;
             }
 
+            if (file.Embedding)
+            {
+                row.Embedding = embedded;
+                row.EmbeddingModel = embedded is null ? null : Path.GetFileNameWithoutExtension(options.Value.EmbeddingModelPath);
+                row.EmbeddingMeasuredUtc = now;
+            }
+
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var answered = file.Loudness ? measured is not null : heard is not null;
+        var answered = file.Loudness ? measured is not null : file.Tempo ? heard is not null : embedded is not null;
         Interlocked.Increment(ref answered ? ref counts.Measured : ref counts.Unmeasurable);
     }
 
@@ -410,13 +449,15 @@ public sealed class AnalysisService(
 
     /// <param name="Loudness">ffmpeg's half is pending.</param>
     /// <param name="Tempo">Essentia's half is pending.</param>
+    /// <param name="Embedding">The neural embedding is pending.</param>
     private readonly record struct PendingFile(
         MediaFileId Id,
         string Path,
         long SizeBytes,
         DateTimeOffset LastModifiedUtc,
         bool Loudness,
-        bool Tempo);
+        bool Tempo,
+        bool Embedding);
 }
 
 public sealed record AnalysisOutcomeStatus(AnalysisStatus Status, string? JobId);

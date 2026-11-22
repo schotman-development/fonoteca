@@ -879,6 +879,22 @@ public sealed class MediaFile
 
     /// <summary>When the analyse pass last asked Essentia, answer or not. A scan that sees the audio change clears it.</summary>
     public DateTimeOffset? TempoAndKeyMeasuredUtc { get; set; }
+
+    /// <summary>
+    /// What a neural network heard in the audio, as one vector, which
+    /// <see cref="SonicSimilarity"/> compares — or null where it was not asked or could not listen.
+    /// </summary>
+    /// <remarks>
+    /// A column of its own, never in a list projection, as <see cref="Waveform"/>:
+    /// 1280 floats a row is not something a song list should read.
+    /// </remarks>
+    public float[]? Embedding { get; set; }
+
+    /// <summary>Which model made <see cref="Embedding"/>. Vectors of two models are not comparable.</summary>
+    public string? EmbeddingModel { get; set; }
+
+    /// <summary>When the analyse pass last asked for an embedding, answer or not. A scan that sees the audio change clears it.</summary>
+    public DateTimeOffset? EmbeddingMeasuredUtc { get; set; }
 }
 
 /// <summary>

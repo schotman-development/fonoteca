@@ -291,14 +291,11 @@ public static partial class SubsonicEndpoints
         var copies = await db.MediaFiles
             .AsNoTracking()
             .Where(file => file.RecordingId != null && recordings.Contains(file.RecordingId.Value))
-            .Select(file => new
-            {
-                Recording = file.RecordingId!.Value,
-                Copy = new PlaylistCopy(file.Id, file.Path, file.SizeBytes, file.Quality, file.Measurement, file.Integrity),
-            })
+            .Select(file => new { Recording = file.RecordingId!.Value, file.Id, file.Path, file.SizeBytes, file.Quality, file.Measurement, file.Integrity })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return [.. copies.GroupBy(copy => copy.Recording).Select(song => PlaylistFile.Best(song.Select(copy => copy.Copy))!.Id)];
+        return [.. copies.GroupBy(copy => copy.Recording).Select(song => PlaylistFile.Best(song.Select(copy =>
+            new PlaylistCopy(copy.Id, copy.Path, copy.SizeBytes, copy.Quality, copy.Measurement, copy.Integrity)))!.Id)];
     }
 }

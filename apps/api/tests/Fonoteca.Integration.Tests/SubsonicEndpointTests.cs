@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -17,6 +18,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Fonoteca.Integration.Tests;
 
@@ -1781,6 +1784,40 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
     }
 
     /// <summary>
+    /// A projection that names a whole file reads the embedding and the waveform
+    /// with it, some 9 KB a song, which no list of songs has any use for.
+    /// </summary>
+    [Fact]
+    public async Task NoListOfSongsReadsTheEmbeddingOrTheWaveform()
+    {
+        var commands = new CommandTexts();
+        await using var factory = _factory!.WithWebHostBuilder(builder => builder.ConfigureLogging(logging =>
+        {
+            logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information);
+            logging.AddProvider(commands);
+        }));
+        using var client = factory.CreateClient();
+
+        foreach (var route in new[]
+        {
+            "search3.view?query=evans",
+            "getSongsByGenre.view?genre=Jazz",
+            "getStarred2.view",
+            "getStarred.view",
+            "getNowPlaying.view",
+            $"getSong.view?id=tr-{_filed.Value:N}",
+        })
+        {
+            var answer = (await JsonAsync(client, $"/rest/{route}")).GetProperty("subsonic-response");
+            Assert.Equal("ok", answer.GetProperty("status").GetString());
+        }
+
+        Assert.Contains(commands.Texts, text => text.Contains("FROM \"MediaFiles\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(commands.Texts, text => text.Contains("\"Embedding\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(commands.Texts, text => text.Contains("\"Waveform\"", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// The older methods answer what the ID3 ones do under their own names, and
     /// an album a client reaches through <c>getAlbumList</c> opens as a directory.
     /// </summary>
@@ -1886,7 +1923,7 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
             .EnumerateArray()
             .Select(extension => extension.GetProperty("name").GetString());
 
-        Assert.Equal(["songLyrics", "formPost", "apiKeyAuthentication", "fonotecaAlbumMotion", "fonotecaWaveform", "transcodeOffset", "fonotecaArtistBanner", "fonotecaPerformance", "fonotecaCompositions", "playlistFolders", "fonotecaTags", "fonotecaGenres", "fonotecaRadioCatalogue", "fonotecaAnalysis", "indexBasedQueue", "transcoding"], extensions);
+        Assert.Equal(["songLyrics", "formPost", "apiKeyAuthentication", "fonotecaAlbumMotion", "fonotecaWaveform", "transcodeOffset", "fonotecaArtistBanner", "fonotecaPerformance", "fonotecaCompositions", "playlistFolders", "fonotecaTags", "fonotecaGenres", "fonotecaRadioCatalogue", "fonotecaAnalysis", "indexBasedQueue", "transcoding", "sonicSimilarity"], extensions);
     }
 
     /// <summary>
@@ -3890,5 +3927,29 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
         var absolute = Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(absolute)!);
         File.WriteAllText(absolute, content);
+    }
+
+    /// <summary>The SQL the context ran, as the logger saw it.</summary>
+    private sealed class CommandTexts : ILoggerProvider, ILogger
+    {
+        private const string CommandCategory = "Microsoft.EntityFrameworkCore.Database.Command";
+
+        private readonly ConcurrentQueue<string> _texts = new();
+
+        public IReadOnlyCollection<string> Texts => _texts;
+
+        public ILogger CreateLogger(string categoryName) => categoryName == CommandCategory ? this : NullLogger.Instance;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            _texts.Enqueue(formatter(state, exception));
+
+        public void Dispose()
+        {
+        }
     }
 }

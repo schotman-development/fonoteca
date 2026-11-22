@@ -625,6 +625,9 @@ public sealed class LibraryScanService(
                 row.MeasuredUtc = null;
                 row.TempoAndKey = null;
                 row.TempoAndKeyMeasuredUtc = null;
+                row.Embedding = null;
+                row.EmbeddingModel = null;
+                row.EmbeddingMeasuredUtc = null;
 
                 // The identification too, and for the same reason: an AcoustID
                 // describes audio, and these bytes are not the audio it was

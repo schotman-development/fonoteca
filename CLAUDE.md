@@ -215,6 +215,7 @@ A capability is a pure rule in `Domain`, an adapter, a service, an endpoint and
 | playlists | `Domain/Catalogue/PlaylistFile.cs`, `SmartRules.cs` (and its TS twin `smartRules.ts`) | `Api/Library/PlaylistFiles.cs`, `Api/Library/SmartQuery.cs`, `Api/Endpoints/CatalogueEndpoints.Playlists.cs` |
 | radio | `Domain/Catalogue/RadioStationFile.cs` | `Api/Subsonic/SubsonicEndpoints.Radio.cs` |
 | plays & ListenBrainz | `Domain/Catalogue/ListenMatch.cs` | `Api/Subsonic/SubsonicEndpoints.Scrobble.cs`, `Api/Listening/{ListenBrainzService,PlayCounts}.cs`, `Providers/ListenBrainz/` |
+| sonic similarity | `Domain/Catalogue/SonicSimilarity.cs`, `SonicScans.cs` | `Api/Library/SonicLibrary.cs`, `Api/Subsonic/SubsonicEndpoints.SonicSimilarity.cs` |
 | duplicates | `Domain/Catalogue/Duplicates.cs` | `Api/Endpoints/CatalogueEndpoints.Duplicates.cs`, trashed through `FileManagerService` |
 | MCP | — | `Api/Mcp/LibraryTools.cs` |
 
@@ -464,6 +465,15 @@ its ReplayGain and DR alone, its tempo, key and fingerprint, and a lyrics
 file's words beside it: no partial answer, no sleeve, no rename. Opus
 gets no ReplayGain (RFC 7845 wants `R128_TRACK_GAIN` there; no Opus in the
 library yet).
+
+**Sonic neighbours are ranked per request, never stored** (ADR 0022): the
+stored vectors are the answer, `SonicLibrary` reads them in four parallel
+parts (decoding a `real[]` costs more than ranking it: 100,000 vectors in
+about 2.8 s, a whole request about 3 s) and keeps only the top `count`, a
+path's steps or one centroid per artist, so half a gigabyte is never held.
+Subsonic's `getSonicSimilarTracks`, `findSonicPath`, `getSimilarSongs`,
+`getSimilarSongs2` and `similarArtist` are all this; a song with no vector
+answers an empty list, and only vectors of the target's own model compare.
 
 **Probe: two questions, one decode.** `-count_frames` decodes rather than parsing
 the header, so the run that fills `AudioQuality` is the only one that can say
