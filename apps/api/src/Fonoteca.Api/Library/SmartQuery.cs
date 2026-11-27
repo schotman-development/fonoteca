@@ -44,7 +44,7 @@ internal static partial class SmartQuery
         Guid? owner,
         CancellationToken cancellationToken)
     {
-        var owned = Owning(db, owner);
+        var owned = await OwningAsync(db, owner, cancellationToken).ConfigureAwait(false);
         var stated = await CatalogueEndpoints.StatedGenresAsync(db, cancellationToken).ConfigureAwait(false);
 
         var files = await db.MediaFiles
@@ -72,6 +72,8 @@ internal static partial class SmartQuery
                         ?? file.ReleaseGroup.Releases.Where(release => release.Status == "Official").Min(release => release.ReleasedYear)
                         ?? file.ReleaseGroup.Releases.Min(release => release.ReleasedYear),
                 file.Recording.Duration,
+                Disc = (int?)file.Track!.DiscNumber,
+                Position = (int?)file.Track!.Position,
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -93,6 +95,8 @@ internal static partial class SmartQuery
                     row.Album,
                     row.Year,
                     best.Quality?.Duration ?? row.Duration,
+                    row.Disc,
+                    row.Position,
                     group.Select(file => file.Id.Value.ToString("N")).Max(StringComparer.Ordinal)!);
             })
             .ToList();
@@ -117,23 +121,55 @@ internal static partial class SmartQuery
             _ => await ByFieldAsync(db, songs, criteria.SortField!.Value, reverse, owned, cancellationToken).ConfigureAwait(false),
         };
 
-        var all = ordered.ThenBy(song => song.Copy.Path, StringComparer.Ordinal);
+        var all = ordered
+            .ThenBy(song => song.Album, plain)
+            .ThenBy(song => song.Disc)
+            .ThenBy(song => song.Position)
+            .ThenBy(song => song.Copy.Id.Value.ToString("N"), StringComparer.Ordinal);
 
         return [.. criteria.Limit is { } limit ? all.Take(limit) : all];
     }
 
     /// <summary>One account's hearts, plays and tags, past the context's own filter: the playlist's owner, not whoever is asking.</summary>
-    internal sealed record Owned(IQueryable<Love> Loves, IQueryable<Play> Plays, IQueryable<SongTag> SongTags);
+    /// <param name="TagFamilies">Each of the account's tags with its own name and its ancestors', since a song under "Cool" in "Jazz" is a song tagged "Jazz".</param>
+    internal sealed record Owned(
+        IQueryable<Love> Loves,
+        IQueryable<Play> Plays,
+        IQueryable<SongTag> SongTags,
+        IQueryable<Rating> Ratings,
+        IReadOnlyDictionary<Guid, string[]> TagFamilies);
 
     /// <remarks>An owner of nobody is the empty id, which no account has.</remarks>
-    internal static Owned Owning(FonotecaDbContext db, Guid? owner)
+    internal static async Task<Owned> OwningAsync(FonotecaDbContext db, Guid? owner, CancellationToken cancellationToken)
     {
         var account = owner ?? Guid.Empty;
+
+        var tags = await db.Tags
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(tag => tag.AccountId == account)
+            .ToDictionaryAsync(tag => tag.Id, cancellationToken)
+            .ConfigureAwait(false);
 
         return new Owned(
             db.Loves.IgnoreQueryFilters().Where(love => love.AccountId == account),
             db.Plays.IgnoreQueryFilters().Where(play => play.AccountId == account),
-            db.SongTags.IgnoreQueryFilters().Where(songTag => songTag.Tag!.AccountId == account));
+            db.SongTags.IgnoreQueryFilters().Where(songTag => songTag.Tag!.AccountId == account),
+            db.Ratings.IgnoreQueryFilters().Where(rating => rating.AccountId == account),
+            tags.ToDictionary(tag => tag.Key, tag => FamilyOf(tag.Value, tags)));
+    }
+
+    /// <remarks>A tag's parents are followed at most as far as there are tags, so a loop in the data ends.</remarks>
+    private static string[] FamilyOf(Tag tag, Dictionary<Guid, Tag> tags)
+    {
+        var names = new List<string>();
+
+        for (Tag? at = tag; at is not null && names.Count <= tags.Count; at = at.ParentId is { } parent ? tags.GetValueOrDefault(parent) : null)
+        {
+            names.Add(at.Name);
+        }
+
+        return [.. names];
     }
 
     /// <summary>A condition, or a group folded from its rules; an empty group matches every file.</summary>
@@ -156,10 +192,12 @@ internal static partial class SmartQuery
         {
             SmartFieldKind.Text when field == SmartField.Genre && op is not (SmartOperator.IsEmpty or SmartOperator.IsNotEmpty) =>
                 Genre(op, rule.Value?.Trim() ?? string.Empty, stated),
+            SmartFieldKind.Text when field == SmartField.Tag => Tagged(op, rule.Value?.Trim() ?? string.Empty, owned),
+            SmartFieldKind.Text when field == SmartField.Format => Format(op, rule.Value?.Trim() ?? string.Empty),
             SmartFieldKind.Text => Text(Sources(field, owned), op, rule.Value?.Trim() ?? string.Empty),
             SmartFieldKind.Number => Number(field, op, SmartRules.Number(rule.Value), SmartRules.Number(rule.To), owned),
             SmartFieldKind.Flag => Flag(field, op == SmartOperator.IsTrue, owned),
-            _ => Since(field, op, (int)SmartRules.Number(rule.Value)!.Value, now, owned),
+            _ => Dated(field, rule, now, owned),
         };
     }
 
@@ -268,6 +306,9 @@ internal static partial class SmartQuery
         SmartField.Key => [One(file => file.TempoAndKey!.Key), One(file => file.TempoAndKey!.Key + " " + file.TempoAndKey.Scale)],
         SmartField.Path => [One(file => file.Path)],
         SmartField.Codec => [One(file => file.Quality!.Codec)],
+
+        // Only for ordering: a condition on the format is Format(), which asks the extension.
+        SmartField.Format => [One(file => file.Quality!.Codec)],
         _ => throw new ArgumentOutOfRangeException(nameof(field), field, "Not a text field."),
     };
 
@@ -330,6 +371,69 @@ internal static partial class SmartQuery
             op is SmartOperator.IsNot or SmartOperator.DoesNotContain ? Expression.Not(matched) : matched,
             file);
     }
+
+    /// <summary>A tag condition: the song carries a tag whose own name or an ancestor's answers it.</summary>
+    private static Expression<Func<MediaFile, bool>> Tagged(SmartOperator op, string value, Owned owned)
+    {
+        if (op is SmartOperator.IsEmpty or SmartOperator.IsNotEmpty)
+        {
+            Expression<Func<MediaFile, bool>> any = file => owned.SongTags.Any(songTag =>
+                (file.RecordingId != null && songTag.RecordingId == file.RecordingId) || songTag.MediaFileId == file.Id);
+
+            return op == SmartOperator.IsNotEmpty ? any : Expression.Lambda<Func<MediaFile, bool>>(Expression.Not(any.Body), any.Parameters);
+        }
+
+        var positive = Positive(op);
+
+        var tags = owned.TagFamilies
+            .Where(family => family.Value.Any(name => Answers(positive, name, value)))
+            .Select(family => family.Key)
+            .ToArray();
+
+        Expression<Func<MediaFile, bool>> matched = file => owned.SongTags.Any(songTag =>
+            tags.Contains(songTag.TagId)
+            && ((file.RecordingId != null && songTag.RecordingId == file.RecordingId) || songTag.MediaFileId == file.Id));
+
+        return Negated(op) ? Expression.Lambda<Func<MediaFile, bool>>(Expression.Not(matched.Body), matched.Parameters) : matched;
+    }
+
+    /// <summary>
+    /// A format condition, asked of the extension: the library's few known
+    /// extensions that answer it, each a path ending in it.
+    /// </summary>
+    private static Expression<Func<MediaFile, bool>> Format(SmartOperator op, string value)
+    {
+        if (op is SmartOperator.IsEmpty or SmartOperator.IsNotEmpty)
+        {
+            return op == SmartOperator.IsNotEmpty ? file => true : file => false;
+        }
+
+        var positive = Positive(op);
+
+        var patterns = AudioFormats.Extensions
+            .Where(extension => Answers(positive, extension, value))
+            .Select(extension => "%." + Escape(extension))
+            .ToArray();
+
+        Expression<Func<MediaFile, bool>> matched = file => patterns.Any(pattern => EF.Functions.ILike(file.Path, pattern));
+
+        return Negated(op) ? Expression.Lambda<Func<MediaFile, bool>>(Expression.Not(matched.Body), matched.Parameters) : matched;
+    }
+
+    private static SmartOperator Positive(SmartOperator op) =>
+        op is SmartOperator.IsNot ? SmartOperator.Is
+        : op is SmartOperator.DoesNotContain ? SmartOperator.Contains
+        : op;
+
+    private static bool Negated(SmartOperator op) => op is SmartOperator.IsNot or SmartOperator.DoesNotContain;
+
+    private static bool Answers(SmartOperator positive, string text, string value) => positive switch
+    {
+        SmartOperator.Is => text.Equals(value, StringComparison.OrdinalIgnoreCase),
+        SmartOperator.StartsWith => text.StartsWith(value, StringComparison.OrdinalIgnoreCase),
+        SmartOperator.EndsWith => text.EndsWith(value, StringComparison.OrdinalIgnoreCase),
+        _ => text.Contains(value, StringComparison.OrdinalIgnoreCase),
+    };
 
     /// <summary>
     /// A genre condition, asked of the genres a file carries (<see cref="Genres"/>)
@@ -484,6 +588,11 @@ internal static partial class SmartQuery
         SmartField.PressingDay => new(file => (double?)file.Release!.ReleasedDay, Whole: true),
         SmartField.FileDiscNumber => new(file => (double?)file.TagDiscNumber, Whole: true),
         SmartField.FileTrackNumber => new(file => (double?)file.TagTrackNumber, Whole: true),
+        SmartField.Rating => new(
+            file => (double?)(owned.Ratings
+                .Where(rating => (file.RecordingId != null && rating.RecordingId == file.RecordingId) || rating.MediaFileId == file.Id)
+                .Max(rating => (int?)rating.Value) ?? 0),
+            Whole: true),
         SmartField.Plays => new(
             file => (double?)owned.Plays.Count(play => file.RecordingId != null
                 && (play.MediaFile != null ? play.MediaFile.RecordingId : play.RecordingId) == file.RecordingId),
@@ -538,6 +647,8 @@ internal static partial class SmartQuery
             SmartOperator.IsNot => Expression.NotEqual(body, low),
             SmartOperator.AtLeast => Expression.GreaterThanOrEqual(body, low),
             SmartOperator.AtMost => Expression.LessThanOrEqual(body, low),
+            SmartOperator.GreaterThan => Expression.GreaterThan(body, low),
+            SmartOperator.LessThan => Expression.LessThan(body, low),
             _ => Expression.AndAlso(
                 Expression.GreaterThanOrEqual(body, Expression.Constant(Min(value, to), typeof(T?))),
                 Expression.LessThanOrEqual(body, Expression.Constant(Max(value, to), typeof(T?)))),
@@ -596,11 +707,41 @@ internal static partial class SmartQuery
             : Expression.Lambda<Func<MediaFile, bool>>(Expression.Not(test.Body), test.Parameters);
     }
 
-    private static Expression<Func<MediaFile, bool>> Since(SmartField field, SmartOperator op, int days, DateTimeOffset now, Owned owned)
+    /// <summary>A date condition: a span back from now, a day to be before or after, or whether there is a date at all.</summary>
+    private static Expression<Func<MediaFile, bool>> Dated(SmartField field, SmartRule rule, DateTimeOffset now, Owned owned)
     {
-        if (field == SmartField.Added) return Added(op, days, now);
+        var op = rule.Operator!.Value;
 
-        var since = now.AddDays(-days);
+        return op switch
+        {
+            SmartOperator.InTheLast or SmartOperator.NotInTheLast => Since(field, op, Back(rule, now), owned),
+            SmartOperator.Before => Cut(field, StartOf(SmartRules.Day(rule.Value)!.Value), after: false, owned),
+            SmartOperator.After => Cut(field, StartOf(SmartRules.Day(rule.Value)!.Value.AddDays(1)), after: true, owned),
+            _ => Known(field, op == SmartOperator.IsNotEmpty, owned),
+        };
+    }
+
+    /// <summary>Where "in the last" starts: calendar months and years clamp to a shorter month's last day.</summary>
+    private static DateTimeOffset Back(SmartRule rule, DateTimeOffset now)
+    {
+        var amount = (int)SmartRules.Number(rule.Value)!.Value;
+
+        return (rule.Unit ?? SmartDateUnit.Days) switch
+        {
+            SmartDateUnit.Weeks => now.AddDays(-7 * amount),
+            SmartDateUnit.Months => now.AddMonths(-amount),
+            SmartDateUnit.Years => now.AddYears(-amount),
+            _ => now.AddDays(-amount),
+        };
+    }
+
+    /// <summary>The start of a day in the server's time zone.</summary>
+    private static DateTimeOffset StartOf(DateOnly day) =>
+        new(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(TimeOnly.MinValue), TimeZoneInfo.Local), TimeSpan.Zero);
+
+    private static Expression<Func<MediaFile, bool>> Since(SmartField field, SmartOperator op, DateTimeOffset since, Owned owned)
+    {
+        if (field == SmartField.Added) return Added(op, since);
 
         Expression<Func<MediaFile, bool>> within = field switch
         {
@@ -619,17 +760,53 @@ internal static partial class SmartQuery
     }
 
     /// <remarks>
+    /// Judged on the latest moment the owner has: the last play, the last
+    /// heart. A file with none is neither before nor after anything.
+    /// </remarks>
+    private static Expression<Func<MediaFile, bool>> Cut(SmartField field, DateTimeOffset moment, bool after, Owned owned)
+    {
+        if (field == SmartField.Added)
+        {
+            var edge = new MediaFileId(Earliest(moment));
+
+            return after
+                ? file => EF.Functions.GreaterThanOrEqual(ValueTuple.Create(file.Id), ValueTuple.Create(edge))
+                : file => EF.Functions.LessThan(ValueTuple.Create(file.Id), ValueTuple.Create(edge));
+        }
+
+        var key = DateKey(field, owned);
+        var body = after
+            ? Expression.GreaterThanOrEqual(key.Body, Expression.Constant(moment, typeof(DateTimeOffset?)))
+            : Expression.LessThan(key.Body, Expression.Constant(moment, typeof(DateTimeOffset?)));
+
+        return Expression.Lambda<Func<MediaFile, bool>>(body, key.Parameters);
+    }
+
+    /// <summary>Whether the file has a date in the field at all: every file has been added, so "never added" is none.</summary>
+    private static Expression<Func<MediaFile, bool>> Known(SmartField field, bool wanted, Owned owned)
+    {
+        if (field == SmartField.Added) return file => wanted;
+
+        var key = DateKey(field, owned);
+        var body = wanted
+            ? Expression.NotEqual(key.Body, Expression.Constant(null, typeof(DateTimeOffset?)))
+            : Expression.Equal(key.Body, Expression.Constant(null, typeof(DateTimeOffset?)));
+
+        return Expression.Lambda<Func<MediaFile, bool>>(body, key.Parameters);
+    }
+
+    /// <remarks>
     /// A file's id is a UUIDv7 minted when the scan first saw it, so "added
     /// since" is "id at least" the smallest v7 of that millisecond — compared
     /// as a row, the one way Npgsql compares a uuid by order.
     /// </remarks>
-    private static Expression<Func<MediaFile, bool>> Added(SmartOperator op, int days, DateTimeOffset now)
+    private static Expression<Func<MediaFile, bool>> Added(SmartOperator op, DateTimeOffset since)
     {
-        var since = new MediaFileId(Earliest(now.AddDays(-days)));
+        var edge = new MediaFileId(Earliest(since));
 
         return op == SmartOperator.InTheLast
-            ? file => EF.Functions.GreaterThanOrEqual(ValueTuple.Create(file.Id), ValueTuple.Create(since))
-            : file => EF.Functions.LessThan(ValueTuple.Create(file.Id), ValueTuple.Create(since));
+            ? file => EF.Functions.GreaterThanOrEqual(ValueTuple.Create(file.Id), ValueTuple.Create(edge))
+            : file => EF.Functions.LessThan(ValueTuple.Create(file.Id), ValueTuple.Create(edge));
     }
 
     /// <summary>The lowest UUIDv7 of a millisecond: its timestamp, every other bit clear.</summary>
@@ -695,4 +872,6 @@ internal sealed record SmartSong(
     string? Album,
     int? Year,
     TimeSpan? Duration,
+    int? Disc,
+    int? Position,
     string Added);

@@ -8,6 +8,7 @@ using Fonoteca.Domain.Catalogue;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace Fonoteca.Api.Subsonic;
@@ -29,9 +30,10 @@ namespace Fonoteca.Api.Subsonic;
 /// after the songs it was sent rather than dropping what it never saw.
 ///
 /// <b>A song id is a file, and a static playlist's entry is the file it
-/// names.</b> A smart playlist is read-only here: its rules are the library's
-/// to keep, so a client asking to change or delete one is refused, and each
-/// playlist says which it is in OpenSubsonic's <c>readonly</c>.
+/// names.</b> A smart playlist's songs come from its rules, so a client
+/// asking to add or remove one is refused; it may be renamed, moved and
+/// deleted like any other, and says which it is in <c>smart</c> and
+/// OpenSubsonic's <c>readonly</c> (<c>fonotecaSmartPlaylists</c>).
 /// </remarks>
 public static partial class SubsonicEndpoints
 {
@@ -45,6 +47,8 @@ public static partial class SubsonicEndpoints
         FonotecaDbContext db,
         PlaylistFiles files,
         UserManager<Account> users,
+        IClock clock,
+        IMemoryCache cache,
         CancellationToken cancellationToken)
     {
         var (account, refused) = await SelectedAsync(http, db, users).ConfigureAwait(false);
@@ -52,33 +56,72 @@ public static partial class SubsonicEndpoints
 
         var playlists = (await CatalogueEndpoints.GetPlaylists(db, files, cancellationToken).ConfigureAwait(false)).Value!.Items;
         var placements = await PlacementsAsync(db, account, cancellationToken).ConfigureAwait(false);
+        var smart = await SmartCountsAsync(db, cache, clock, cancellationToken).ConfigureAwait(false);
 
         var owner = Owner(http);
 
         return SubsonicResult.Ok(
             "playlists",
             list => list.Children("playlist", playlists, (writer, playlist) =>
+            {
+                var evaluated = smart.GetValueOrDefault(playlist.Id);
+
                 WritePlaylist(
                     writer,
                     Id(playlist.Kind, playlist.Id),
                     playlist.Name,
                     owner,
-                    playlist.Held,
-                    playlist.Seconds,
+                    evaluated?.Songs ?? playlist.Held,
+                    evaluated?.Seconds ?? playlist.Seconds,
                     playlist.ChangedUtc,
                     playlist.ChangedUtc,
                     playlist.Albums.Count == 0 ? null : SubsonicIds.Album(new ReleaseGroupId(playlist.Albums[0].AlbumId)),
                     playlist.Kind == PlaylistKind.Smart,
-                    placements.GetValueOrDefault(playlist.Id))));
+                    evaluated?.Rules,
+                    placements.GetValueOrDefault(playlist.Id));
+            }));
+    }
+
+    private sealed record SmartCount(int Songs, int Seconds, string? Rules);
+
+    /// <summary>What each smart playlist comes to for the account asking, by the catalogue's id for it.</summary>
+    private static async Task<Dictionary<string, SmartCount>> SmartCountsAsync(
+        FonotecaDbContext db,
+        IMemoryCache cache,
+        IClock clock,
+        CancellationToken cancellationToken)
+    {
+        var counts = new Dictionary<string, SmartCount>();
+
+        foreach (var playlist in await db.SmartPlaylists.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var songs = await SmartSongsAsync(db, cache, clock, playlist, cancellationToken).ConfigureAwait(false);
+
+            counts[playlist.Id.Value.ToString()] = new SmartCount(
+                songs.Count,
+                (int)songs.Sum(song => song.Duration?.TotalSeconds ?? 0),
+                SmartRulesOf(playlist));
+        }
+
+        return counts;
     }
 
     private static async Task<IResult> GetPlaylist(
         HttpContext http,
         FonotecaDbContext db,
         PlaylistFiles files,
+        IClock clock,
+        IMemoryCache cache,
         CancellationToken cancellationToken)
     {
-        if (await ReadAsync(Text(http, "id"), db, files, cancellationToken).ConfigureAwait(false) is not { } result)
+        var id = Text(http, "id");
+
+        if (SubsonicIds.AsPlaylist(id) is { } smart)
+        {
+            return await SmartPlaylistAsync(http, db, cache, clock, smart, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await ReadAsync(id, db, files, cancellationToken).ConfigureAwait(false) is not { } result)
         {
             return SubsonicResult.Error(70, "No such playlist.");
         }
@@ -121,7 +164,7 @@ public static partial class SubsonicEndpoints
                 .ConfigureAwait(false);
         }
 
-        if (SubsonicIds.AsPlaylist(existing) is not null) return ReadOnly();
+        if (SubsonicIds.AsPlaylist(existing) is not null) return SubsonicResult.Error(0, SmartSongsFromRules);
 
         if (SubsonicIds.AsPlaylistFile(existing) is not { } file
             || (await CatalogueEndpoints.GetPlaylist(file, db, files, cancellationToken).ConfigureAwait(false)).Result
@@ -164,11 +207,25 @@ public static partial class SubsonicEndpoints
         HttpContext http,
         FonotecaDbContext db,
         PlaylistFiles files,
+        UserManager<Account> users,
+        IClock clock,
         CancellationToken cancellationToken)
     {
         var id = Text(http, "playlistId");
 
-        if (SubsonicIds.AsPlaylist(id) is not null) return ReadOnly();
+        if (SubsonicIds.AsPlaylist(id) is { } smart)
+        {
+            if (http.Request.Query.ContainsKey("songIdToAdd") || http.Request.Query.ContainsKey("songIndexToRemove"))
+            {
+                return SubsonicResult.Error(0, SmartSongsFromRules);
+            }
+
+            var smartRenamed = await CatalogueEndpoints
+                .UpdateSmartPlaylist(smart.Value, new SmartPlaylistRequest(Text(http, "name"), null), http.User, users, db, files, clock, cancellationToken)
+                .ConfigureAwait(false);
+
+            return Refusal(smartRenamed.Result) ?? SubsonicResult.Ok();
+        }
 
         if (SubsonicIds.AsPlaylistFile(id) is not { } file
             || (await CatalogueEndpoints.GetPlaylist(file, db, files, cancellationToken).ConfigureAwait(false)).Result
@@ -226,7 +283,14 @@ public static partial class SubsonicEndpoints
     {
         var id = Text(http, "id");
 
-        if (SubsonicIds.AsPlaylist(id) is not null) return ReadOnly();
+        if (SubsonicIds.AsPlaylist(id) is { } smart)
+        {
+            var gone = await CatalogueEndpoints
+                .DeleteSmartPlaylist(smart.Value, db, files, options, clock, logger, cancellationToken)
+                .ConfigureAwait(false);
+
+            return Refusal(gone.Result) ?? SubsonicResult.Ok();
+        }
 
         if (SubsonicIds.AsPlaylistFile(id) is not { } file) return SubsonicResult.Error(70, "No such playlist.");
 
@@ -237,14 +301,9 @@ public static partial class SubsonicEndpoints
         return Refusal(result.Result) ?? SubsonicResult.Ok();
     }
 
-    /// <summary>The playlist an id names, by its own handler; null where the id names none.</summary>
+    /// <summary>The static playlist an id names, by its own handler; null where the id names none.</summary>
     private static async Task<IResult?> ReadAsync(string? id, FonotecaDbContext db, PlaylistFiles files, CancellationToken cancellationToken)
     {
-        if (SubsonicIds.AsPlaylist(id) is { } smart)
-        {
-            return await CatalogueEndpoints.GetSmartPlaylist(smart.Value, db, files, cancellationToken).ConfigureAwait(false);
-        }
-
         if (SubsonicIds.AsPlaylistFile(id) is { } file)
         {
             return await CatalogueEndpoints.GetPlaylist(file, db, files, cancellationToken).ConfigureAwait(false);
@@ -269,18 +328,39 @@ public static partial class SubsonicEndpoints
             return SubsonicResult.Error(0, "The playlist could not be read back.");
         }
 
-        List<MediaFileId> copies = [.. playlist.Entries
-            .Select(entry => entry.FileId)
-            .OfType<Guid>()
-            .Distinct()
-            .Select(file => new MediaFileId(file))];
+        return await PlaylistResultAsync(
+                http,
+                db,
+                playlist.Kind,
+                playlist.Id,
+                playlist.Name,
+                playlist.ChangedUtc,
+                [.. playlist.Entries.Select(entry => entry.FileId).OfType<Guid>().Select(file => new MediaFileId(file))],
+                rules: null,
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>A playlist as the protocol's, its entries being the songs of these files that the library holds, in order.</summary>
+    private static async Task<IResult> PlaylistResultAsync(
+        HttpContext http,
+        FonotecaDbContext db,
+        PlaylistKind kind,
+        string playlistId,
+        string name,
+        DateTimeOffset changed,
+        IReadOnlyList<MediaFileId> entries,
+        string? rules,
+        CancellationToken cancellationToken)
+    {
+        List<MediaFileId> copies = [.. entries.Distinct()];
 
         var songs = (await SongsAsync(db, db.MediaFiles.AsNoTracking().Where(file => copies.Contains(file.Id)), cancellationToken)
                 .ConfigureAwait(false))
             .ToDictionary(song => song.Id);
 
-        var ordered = playlist.Entries
-            .Select(entry => entry.FileId is { } file ? songs.GetValueOrDefault(SubsonicIds.Song(new MediaFileId(file))) : null)
+        var ordered = entries
+            .Select(file => songs.GetValueOrDefault(SubsonicIds.Song(file)))
             .OfType<Song>()
             .ToList();
 
@@ -288,22 +368,23 @@ public static partial class SubsonicEndpoints
 
         var placement = await db.PlaylistPlacements
             .AsNoTracking()
-            .FirstOrDefaultAsync(row => row.Playlist == playlist.Id, cancellationToken)
+            .FirstOrDefaultAsync(row => row.Playlist == playlistId, cancellationToken)
             .ConfigureAwait(false);
 
         return SubsonicResult.Ok("playlist", root =>
         {
             WritePlaylist(
                 root,
-                Id(playlist.Kind, playlist.Id),
-                playlist.Name,
+                Id(kind, playlistId),
+                name,
                 owner,
                 ordered.Count,
                 ordered.Sum(song => song.DurationSeconds ?? 0),
-                playlist.ChangedUtc,
-                playlist.ChangedUtc,
+                changed,
+                changed,
                 ordered.Count == 0 ? null : ordered[0].AlbumId is { } album ? SubsonicIds.Album(album) : ordered[0].Id,
-                playlist.Kind == PlaylistKind.Smart,
+                kind == PlaylistKind.Smart,
+                rules,
                 placement);
 
             root.Children("entry", ordered, WriteSong);
@@ -323,7 +404,8 @@ public static partial class SubsonicEndpoints
         DateTimeOffset created,
         DateTimeOffset changed,
         string? coverArt,
-        bool readOnly,
+        bool smart,
+        string? smartRules,
         PlaylistPlacement? placement)
     {
         writer.Attr("id", id);
@@ -335,11 +417,14 @@ public static partial class SubsonicEndpoints
         writer.Attr("created", created);
         writer.Attr("changed", changed);
         writer.Attr("coverArt", coverArt);
-        writer.Attr("readonly", readOnly);
+        writer.Attr("readonly", smart);
+        writer.Attr("smart", smart ? true : null);
 
         // playlistFolders: where the account keeps it, empty at the root.
         writer.Attr("playlistFolderId", placement?.FolderId is { } folder ? SubsonicIds.PlaylistFolder(folder) : string.Empty);
         writer.Attr("playlistFolderSortOrder", placement?.SortOrder);
+
+        if (smartRules is not null) writer.Json("smartRules", smartRules);
     }
 
     /// <summary>Each song id's file, in order; or which id is not a song.</summary>
@@ -358,9 +443,6 @@ public static partial class SubsonicEndpoints
 
         return (files, null);
     }
-
-    private static SubsonicResult ReadOnly() =>
-        SubsonicResult.Error(50, "A smart playlist is kept by the library from its rules; change it in Fonoteca.");
 
     /// <summary>A handler's problem document as the protocol's error; null for anything else.</summary>
     private static SubsonicResult? Refusal(IResult result) => result switch

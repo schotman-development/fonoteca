@@ -54,7 +54,7 @@ public static class SmartRules
             or SmartField.LeadingSilence or SmartField.TrailingSilence or SmartField.Bpm or SmartField.FileSize
             or SmartField.DiscNumber or SmartField.TrackNumber or SmartField.TrackCount or SmartField.DiscCount
             or SmartField.PressingMonth or SmartField.PressingDay or SmartField.FileDiscNumber or SmartField.FileTrackNumber
-            or SmartField.ArtistBeganYear or SmartField.ArtistEndedYear or SmartField.Plays => SmartFieldKind.Number,
+            or SmartField.ArtistBeganYear or SmartField.ArtistEndedYear or SmartField.Plays or SmartField.Rating => SmartFieldKind.Number,
         SmartField.Lossless or SmartField.HiRes or SmartField.Followed or SmartField.Damaged or SmartField.Clipped
             or SmartField.Instrumental or SmartField.Monitored or SmartField.ArtistEnded or SmartField.Loved
             or SmartField.AlbumLoved or SmartField.ArtistLoved or SmartField.WorkLoved => SmartFieldKind.Flag,
@@ -68,9 +68,11 @@ public static class SmartRules
             or SmartOperator.DoesNotContain or SmartOperator.StartsWith or SmartOperator.EndsWith
             or SmartOperator.IsEmpty or SmartOperator.IsNotEmpty,
         SmartFieldKind.Number => op is SmartOperator.Is or SmartOperator.IsNot or SmartOperator.AtLeast
-            or SmartOperator.AtMost or SmartOperator.Between or SmartOperator.IsEmpty or SmartOperator.IsNotEmpty,
+            or SmartOperator.AtMost or SmartOperator.GreaterThan or SmartOperator.LessThan or SmartOperator.Between
+            or SmartOperator.IsEmpty or SmartOperator.IsNotEmpty,
         SmartFieldKind.Flag => op is SmartOperator.IsTrue or SmartOperator.IsFalse,
-        SmartFieldKind.Date => op is SmartOperator.InTheLast or SmartOperator.NotInTheLast,
+        SmartFieldKind.Date => op is SmartOperator.InTheLast or SmartOperator.NotInTheLast or SmartOperator.Before
+            or SmartOperator.After or SmartOperator.IsEmpty or SmartOperator.IsNotEmpty,
         _ => false,
     };
 
@@ -144,10 +146,18 @@ public static class SmartRules
                     return;
 
                 case SmartOperator.InTheLast or SmartOperator.NotInTheLast:
-                    if (Number(rule.Value) is not { } days || days != Math.Floor(days) || days < 1 || days > MaxDays)
+                    var unit = rule.Unit ?? SmartDateUnit.Days;
+                    var most = MostOf(unit);
+
+                    if (Number(rule.Value) is not { } span || span != Math.Floor(span) || span < 1 || span > most)
                     {
-                        problems.Add($"`{field}` takes a whole number of days from 1 to {MaxDays}.");
+                        problems.Add($"`{field}` takes a whole number of {unit.ToString().ToLowerInvariant()} from 1 to {most}.");
                     }
+
+                    return;
+
+                case SmartOperator.Before or SmartOperator.After:
+                    if (Day(rule.Value) is null) problems.Add($"`{op}` on `{field}` takes a date as YYYY-MM-DD.");
 
                     return;
 
@@ -170,6 +180,19 @@ public static class SmartRules
             }
         }
     }
+
+    /// <summary>The most a span of this unit may be: ten years however it is counted.</summary>
+    public static int MostOf(SmartDateUnit unit) => unit switch
+    {
+        SmartDateUnit.Weeks => MaxDays / 7,
+        SmartDateUnit.Months => MaxDays / 30,
+        SmartDateUnit.Years => MaxDays / 365,
+        _ => MaxDays,
+    };
+
+    /// <summary>A calendar day written <c>YYYY-MM-DD</c>; null for anything else, a real date or not.</summary>
+    public static DateOnly? Day(string? value) =>
+        DateOnly.TryParseExact(value?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
 
     /// <summary>The rules as stored: camelCase, enums by name.</summary>
     public static string Serialize(SmartCriteria criteria) => JsonSerializer.Serialize(criteria, Json);
@@ -214,13 +237,26 @@ public sealed record SmartCriteria(SmartRule Rules, SmartSort Sort, bool Reverse
 /// <param name="Match">A group's: all of its rules, or any. Absent reads as all.</param>
 /// <param name="Value">A condition's text, number or count of days, as text.</param>
 /// <param name="To">The upper bound of <see cref="SmartOperator.Between"/>, inclusive like the lower.</param>
+/// <param name="Unit">What <paramref name="Value"/> counts for "in the last": days where absent, which is all a rule saved before this had.</param>
 public sealed record SmartRule(
     SmartMatch? Match,
     IReadOnlyList<SmartRule>? Rules,
     SmartField? Field,
     SmartOperator? Operator,
     string? Value,
-    string? To);
+    string? To,
+    SmartDateUnit? Unit = null);
+
+[JsonConverter(typeof(JsonStringEnumConverter<SmartDateUnit>))]
+public enum SmartDateUnit
+{
+    Days = 0,
+    Weeks,
+
+    /// <summary>Calendar months back from now, so a month ago is the same day of the month.</summary>
+    Months,
+    Years,
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter<SmartMatch>))]
 public enum SmartMatch
@@ -424,6 +460,12 @@ public enum SmartField
 
     /// <summary>When the file's bytes last changed on disk.</summary>
     Modified,
+
+    /// <summary>The stars the owner has given the song, 1 to 5; 0 where it has none.</summary>
+    Rating,
+
+    /// <summary>The file's extension without its dot, "flac" or "m4a".</summary>
+    Format,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<SmartOperator>))]
@@ -444,6 +486,18 @@ public enum SmartOperator
     IsFalse,
     InTheLast,
     NotInTheLast,
+
+    /// <summary>More than, not as much as: <see cref="AtLeast"/> without the value itself.</summary>
+    GreaterThan,
+
+    /// <summary>Less than, not as much as: <see cref="AtMost"/> without the value itself.</summary>
+    LessThan,
+
+    /// <summary>On a day before the one given, <c>YYYY-MM-DD</c> in the server's time zone.</summary>
+    Before,
+
+    /// <summary>On a day after the one given.</summary>
+    After,
 }
 
 public enum SmartFieldKind

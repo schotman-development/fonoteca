@@ -1923,7 +1923,7 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
             .EnumerateArray()
             .Select(extension => extension.GetProperty("name").GetString());
 
-        Assert.Equal(["songLyrics", "formPost", "apiKeyAuthentication", "fonotecaAlbumMotion", "fonotecaWaveform", "transcodeOffset", "fonotecaArtistBanner", "fonotecaPerformance", "fonotecaCompositions", "playlistFolders", "fonotecaTags", "fonotecaGenres", "fonotecaRadioCatalogue", "fonotecaAnalysis", "indexBasedQueue", "transcoding", "sonicSimilarity"], extensions);
+        Assert.Equal(["songLyrics", "formPost", "apiKeyAuthentication", "fonotecaAlbumMotion", "fonotecaWaveform", "transcodeOffset", "fonotecaArtistBanner", "fonotecaPerformance", "fonotecaCompositions", "playlistFolders", "fonotecaTags", "fonotecaGenres", "fonotecaRadioCatalogue", "fonotecaAnalysis", "indexBasedQueue", "transcoding", "sonicSimilarity", "fonotecaSmartPlaylists"], extensions);
     }
 
     /// <summary>
@@ -2174,6 +2174,51 @@ public sealed class SubsonicEndpointTests(PostgresFixture postgres) : IAsyncLife
 
         Assert.Contains("Tom Petty", listed);
         Assert.DoesNotContain("Prince", listed);
+    }
+
+    /// <summary>
+    /// A file with no recording is nobody's song: EF reads two nullable ids as
+    /// equal when both are null, so a credit on an album or a release would
+    /// otherwise put that file's album on its artist's page.
+    /// </summary>
+    [Fact]
+    public async Task AFileWithNoRecordingPutsNoAlbumOnAnArtistsPage()
+    {
+        var composer = new Artist { Id = ArtistId.New(), Name = "Christopher Tin" };
+        var own = new ReleaseGroup { Id = ReleaseGroupId.New(), Title = "To Shiver the Sky" };
+        var other = new ReleaseGroup { Id = ReleaseGroupId.New(), Title = "Don Giovanni" };
+
+        await using (var db = PostgresFixture.CreateContext(_connectionString))
+        {
+            db.Artists.Add(composer);
+            db.ReleaseGroups.AddRange(own, other);
+            db.MediaFiles.AddRange(
+                new MediaFile
+                {
+                    Id = MediaFileId.New(),
+                    Path = "Christopher Tin/To Shiver the Sky/01.flac",
+                    SizeBytes = 1,
+                    LastModifiedUtc = DateTimeOffset.Parse("2026-01-03T00:00:00Z", CultureInfo.InvariantCulture),
+                    ReleaseGroupId = own.Id,
+                },
+                new MediaFile
+                {
+                    Id = MediaFileId.New(),
+                    Path = "Carlo Maria Giulini/Don Giovanni/01.flac",
+                    SizeBytes = 1,
+                    LastModifiedUtc = DateTimeOffset.Parse("2026-01-03T00:00:00Z", CultureInfo.InvariantCulture),
+                    ReleaseGroupId = other.Id,
+                });
+            db.ArtistCredits.Add(new ArtistCredit { Id = Guid.CreateVersion7(), ArtistId = composer.Id, ReleaseGroupId = own.Id, Position = 0 });
+            await db.SaveChangesAsync(Token);
+        }
+
+        using var client = _factory!.CreateClient();
+
+        var page = (await JsonAsync(client, $"/rest/getArtist.view?id=ar-{composer.Id.Value:N}"))
+            .GetProperty("subsonic-response").GetProperty("artist");
+
+        Assert.Equal(["To Shiver the Sky"], page.GetProperty("album").EnumerateArray().Select(album => album.GetProperty("name").GetString()));
     }
 
     /// <summary>

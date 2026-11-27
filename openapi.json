@@ -12273,6 +12273,15 @@
           }
         }
       },
+      "SmartDateUnit": {
+        "enum": [
+          "Days",
+          "Weeks",
+          "Months",
+          "Years",
+          null
+        ]
+      },
       "SmartField": {
         "enum": [
           "Title",
@@ -12356,6 +12365,8 @@
           "Tag",
           "Added",
           "Modified",
+          "Rating",
+          "Format",
           null
         ]
       },
@@ -12383,6 +12394,10 @@
           "IsFalse",
           "InTheLast",
           "NotInTheLast",
+          "GreaterThan",
+          "LessThan",
+          "Before",
+          "After",
           null
         ]
       },
@@ -12522,6 +12537,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "unit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SmartDateUnit"
+              }
             ]
           }
         }

@@ -526,6 +526,7 @@ public sealed class PlaylistEndpointTests(PostgresFixture postgres) : IAsyncLife
                 var (value, to) = kind switch
                 {
                     SmartFieldKind.Number => ("1", "100000"),
+                    SmartFieldKind.Date when op is SmartOperator.Before or SmartOperator.After => ("2020-01-31", null),
                     SmartFieldKind.Date => ("30", null),
                     _ => ("a", (string?)null),
                 };
@@ -865,7 +866,7 @@ public sealed class PlaylistEndpointTests(PostgresFixture postgres) : IAsyncLife
     }
 
     [Fact]
-    public async Task ASmartPlaylistIsReadOnlyToASubsonicClient()
+    public async Task ASmartPlaylistTakesNoSongsFromASubsonicClient()
     {
         using var client = _factory!.CreateClient();
         var playlist = await CreateSmartAsync(client, "Smart", Criteria(Group("All", Condition("Title", "Is", "Dreams"))));
@@ -876,17 +877,22 @@ public sealed class PlaylistEndpointTests(PostgresFixture postgres) : IAsyncLife
         var smart = Assert.Single(listed.GetProperty("playlists").GetProperty("playlist").EnumerateArray());
         Assert.Equal(id, smart.GetProperty("id").GetString());
         Assert.True(smart.GetProperty("readonly").GetBoolean());
+        Assert.True(smart.GetProperty("smart").GetBoolean());
         var read = (await SubsonicAsync(client, $"getPlaylist?id={id}")).GetProperty("playlist");
         Assert.Equal([Song(_dreamsFile)], Entries(read));
         Assert.True(read.GetProperty("readonly").GetBoolean());
 
-        foreach (var route in new[] { $"updatePlaylist?playlistId={id}&songIndexToRemove=0", $"deletePlaylist?id={id}", $"createPlaylist?playlistId={id}&songId={Song(_lossy)}" })
+        foreach (var route in new[] { $"updatePlaylist?playlistId={id}&songIndexToRemove=0", $"createPlaylist?playlistId={id}&songId={Song(_lossy)}" })
         {
             var refused = await SubsonicAsync(client, route);
-            Assert.Equal(50, refused.GetProperty("error").GetProperty("code").GetInt32());
+            Assert.Equal(0, refused.GetProperty("error").GetProperty("code").GetInt32());
+            Assert.Equal("A smart playlist's songs come from its rules.", refused.GetProperty("error").GetProperty("message").GetString());
         }
 
         Assert.True(System.IO.File.Exists(PlaylistPath("Smart")));
+
+        Assert.Equal("ok", (await SubsonicAsync(client, $"deletePlaylist?id={id}")).GetProperty("status").GetString());
+        Assert.False(System.IO.File.Exists(PlaylistPath("Smart")));
     }
 
     /// <summary>

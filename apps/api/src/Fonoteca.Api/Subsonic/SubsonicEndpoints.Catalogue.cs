@@ -256,6 +256,7 @@ public static partial class SubsonicEndpoints
         (await db.MediaFiles
             .AsNoTracking()
             .Where(file => file.ReleaseGroupId != null
+                && file.RecordingId != null
                 && db.ArtistCredits.Any(credit => credit.ArtistId == artist && credit.RecordingId == file.RecordingId))
             .Select(file => file.ReleaseGroupId!.Value)
             .Distinct()

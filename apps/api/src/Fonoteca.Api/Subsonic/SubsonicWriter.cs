@@ -80,6 +80,12 @@ internal interface ISubsonicWriter
     /// genre carries its name. After the attributes, like a child.
     /// </summary>
     void Value(string value);
+
+    /// <summary>
+    /// A value that is already JSON: that value in JSON, its text in an element
+    /// in XML. After the attributes, like a child.
+    /// </summary>
+    void Json(string name, string json);
 }
 
 /// <summary>
@@ -402,6 +408,12 @@ internal sealed class SubsonicResult : IResult
         }
 
         public void Value(string value) => json.WriteString("value", value);
+
+        public void Json(string name, string value)
+        {
+            json.WritePropertyName(name);
+            json.WriteRawValue(value);
+        }
     }
 
     private sealed class XmlSubsonicWriter(XmlWriter xml) : ISubsonicWriter
@@ -503,6 +515,8 @@ internal sealed class SubsonicResult : IResult
         }
 
         public void Value(string value) => xml.WriteString(value);
+
+        public void Json(string name, string value) => xml.WriteElementString(name, value);
     }
 
     private static string Iso(DateTimeOffset value) =>
