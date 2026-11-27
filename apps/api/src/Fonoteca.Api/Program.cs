@@ -151,6 +151,17 @@ builder.Services.AddSingleton(sp =>
         Path.Combine(Path.GetTempPath(), "fonoteca-covers"));
 });
 
+// A booklet's pages as JPEGs, drawn once and kept in the temp folder like the covers.
+builder.Services.AddSingleton(sp =>
+{
+    var options = sp.GetRequiredService<IOptions<FonotecaOptions>>().Value;
+
+    return new PdfPageRenderer(
+        options.PdftoppmPath,
+        options.PdfinfoPath,
+        Path.Combine(Path.GetTempPath(), "fonoteca-booklet-pages"));
+});
+
 builder.Services.AddSingleton<TagReader>();
 
 // The read that answers "what is this file", as opposed to the read that

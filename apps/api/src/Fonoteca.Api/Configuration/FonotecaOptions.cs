@@ -35,6 +35,12 @@ public sealed class FonotecaOptions : IValidatableObject
     /// <summary>Path to <c>ffprobe</c>. Resolved from PATH when empty.</summary>
     public string FfprobePath { get; init; } = "ffprobe";
 
+    /// <summary>Path to poppler's <c>pdftoppm</c>, which draws a booklet's pages (<c>getBookletPage</c>).</summary>
+    public string PdftoppmPath { get; init; } = "pdftoppm";
+
+    /// <summary>Path to poppler's <c>pdfinfo</c>, which counts a booklet's pages.</summary>
+    public string PdfinfoPath { get; init; } = "pdfinfo";
+
     /// <summary>
     /// Whether an upgrade may take the album it replaced out of the library.
     /// </summary>

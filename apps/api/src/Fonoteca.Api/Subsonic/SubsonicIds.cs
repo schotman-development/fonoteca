@@ -34,6 +34,7 @@ internal static class SubsonicIds
     private const string AlbumPrefix = "al-";
     private const string SongPrefix = "tr-";
     private const string PathPrefix = "fo-";
+    private const string BookletPrefix = "bk-";
     private const string PlaylistPrefix = "pl-";
     private const string PlaylistFilePrefix = "pf-";
     private const string WorkPrefix = "wk-";
@@ -75,6 +76,12 @@ internal static class SubsonicIds
     internal static string Path(string libraryRelativePath) =>
         PathPrefix + Base64Url.EncodeToString(Encoding.UTF8.GetBytes(libraryRelativePath));
 
+    /// <summary>A booklet (<c>fonotecaBooklets</c>): a file beside an album's music, by its library-relative path.</summary>
+    internal static string Booklet(string libraryRelativePath) =>
+        BookletPrefix + Base64Url.EncodeToString(Encoding.UTF8.GetBytes(libraryRelativePath));
+
+    internal static string? AsBooklet(string? id) => Decoded(id, BookletPrefix);
+
     internal static ArtistId? AsArtist(string? id) =>
         Guid(id, ArtistPrefix) is { } value ? new ArtistId(value) : null;
 
@@ -108,13 +115,15 @@ internal static class SubsonicIds
     /// one — including when it decodes to something that is not UTF-8, which is
     /// a malformed request rather than a path.
     /// </summary>
-    internal static string? AsPath(string? id)
+    internal static string? AsPath(string? id) => Decoded(id, PathPrefix);
+
+    private static string? Decoded(string? id, string prefix)
     {
-        if (id is null || !id.StartsWith(PathPrefix, StringComparison.Ordinal)) return null;
+        if (id is null || !id.StartsWith(prefix, StringComparison.Ordinal)) return null;
 
         try
         {
-            return Encoding.UTF8.GetString(Base64Url.DecodeFromChars(id.AsSpan(PathPrefix.Length)));
+            return Encoding.UTF8.GetString(Base64Url.DecodeFromChars(id.AsSpan(prefix.Length)));
         }
         catch (FormatException)
         {

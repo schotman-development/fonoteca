@@ -209,6 +209,7 @@ A capability is a pure rule in `Domain`, an adapter, a service, an endpoint and
 | shop genres | `Domain/Catalogue/ShopGenres.cs` | `Providers/Genres/ShopAlbumGenres.cs`, `EnrichmentService.ShopGenresAsync` |
 | classical pieces & performers | `Domain/Catalogue/ClassicalCatalogue.cs` | `Providers/AppleMusic/AppleMusicClassical.cs`, `EnrichmentService.ClassicalAsync`, `CatalogueWriter.ApplyClassicalAsync` |
 | booklets | — | `Providers/CoverArt/AlbumBooklets.cs`, `EnrichmentService.BookletsAsync`, `TagWriteService.EnsureBookletAsync` |
+| booklets on disk | `Domain/Catalogue/BookletFiles.cs` | `Ingest/PdfPageRenderer.cs`, `Api/Subsonic/SubsonicEndpoints.Booklets.cs` |
 | lyrics | `Domain/Catalogue/LyricsText.cs` | `Providers/Lrclib/LrclibLyrics.cs`, `EnrichmentService.LyricsAsync`, `TagWriteService.TrashLyricsAsync`, `Api/Subsonic/SubsonicEndpoints.Lyrics.cs` |
 | acquisition | `Domain/Acquisition/UpgradeScan.cs`, `UpgradeReplacement.cs`, `StagedFileName.cs`, `Discography.cs` | `Api/Acquisition/{QobuzDownloadService,AlbumReplacementService}.cs` |
 | monitoring | `Domain/Catalogue/ReleaseTitleMatch.cs` | `Providers/Qobuz/QobuzReleaseDiscovery.cs` |
@@ -837,6 +838,12 @@ write beside the tracks as `booklet-01.jpg`… and `booklet.pdf`, journalled as
 wins**: nothing is written for that album. An album no source can answer is
 recorded as failed (`FailedUtc`, never "none") and asked after every album not
 yet asked; three failures in a row end the stage.
+
+**`fonotecaBooklets`** (client issue #116) lists what sits beside an album's
+music — PDFs and scans, however they got there — and draws a PDF's pages as JPEGs
+with poppler's `pdftoppm`, so no client needs a renderer. An id is `bk-` and the
+library-relative path, believed only for a booklet by name in an `Artist/Album`
+folder the catalogue holds music in; the file itself is under the download role.
 
 **`…/folders/seed`** hands a folder to MusicBrainz's own "add release" form,
 prefilled. Fonoteca writes nothing to MusicBrainz and cannot — their `/ws/2`

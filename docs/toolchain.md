@@ -15,6 +15,7 @@ one line in `~/.local/opt/env.sh` — except PostgreSQL, which runs in podman.
 | Node | 24.18.1 (LTS) | `~/.local/opt/node` | web, design system, Storybook |
 | pnpm | 11.20.0 | via `corepack enable` | workspace package manager |
 | ffmpeg / ffprobe | 8.1.2 static | `~/.local/opt/ffmpeg` | decode-testing files for corruption; probing stream properties |
+| poppler-utils (pdftoppm, pdfinfo) | 26.01.0 | `~/.local/opt/poppler` | drawing a booklet's PDF pages as JPEGs (`getBookletPage`) |
 | fpcalc | 1.6.1 | `~/.local/opt/chromaprint` | Chromaprint fingerprints for AcoustID |
 | Essentia | 2.1b6.dev1438 | `~/.local/opt/essentia` (a venv) | tempo and key, in the Analyse pass; optional |
 | podman | 4.9.3 | `/usr/bin` (apt) | container runtime |
@@ -64,6 +65,15 @@ curl -fsSL https://api.github.com/repos/acoustid/chromaprint/releases/latest \
 
 Extract each to a versioned directory under `~/.local/opt` and symlink the
 unversioned name, as for every other Tier 0 tool.
+
+### poppler
+
+Ubuntu's `.deb`s unpacked without root or apt's installer: `apt-get download
+poppler-utils libpoppler156 libcairo2 libfreetype6 liblcms2-2 libjpeg8 libtiff6
+libgpgmepp7 …` (the libraries `ldd` reports missing, never libc or libstdc++),
+then `dpkg -x` each into `~/.local/opt/poppler-26.01.0/root`. `bin/pdftoppm` and
+`bin/pdfinfo` are wrappers that set `LD_LIBRARY_PATH` to that root; `env.sh` puts
+`bin` on `PATH`.
 
 ### Essentia
 

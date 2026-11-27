@@ -279,6 +279,9 @@ public static partial class SubsonicEndpoints
         Map(group, "getLyrics", GetLyrics);
         Map(group, "getLyricsBySongId", GetLyricsBySongId);
         Map(group, "getWaveform", GetWaveform);
+        Map(group, "getAlbumBooklets", GetAlbumBooklets);
+        Map(group, "getBookletFile", GetBookletFile);
+        Map(group, "getBookletPage", GetBookletPage);
         Map(group, "getSonicSimilarTracks", GetSonicSimilarTracks);
         Map(group, "findSonicPath", FindSonicPath);
         Map(group, "getSimilarSongs", GetSimilarSongs);
@@ -412,6 +415,8 @@ public static partial class SubsonicEndpoints
     /// <c>updateSmartPlaylist</c> and a playlist's <c>smart</c> and
     /// <c>smartRules</c>, whose songs <c>getPlaylist</c> evaluates for the
     /// account asking; version 2 lets a rule be a group of rules.
+    /// <c>fonotecaBooklets</c> is <c>getAlbumBooklets</c>, <c>getBookletFile</c>
+    /// and <c>getBookletPage</c>: the PDFs and scans beside an album's music.
     /// <c>transcodeOffset</c> is <c>timeOffset</c> on a transcoded stream.
     /// <c>transcoding</c> is <c>getTranscodeDecision</c> and
     /// <c>getTranscodeStream</c>: mp3, opus and aac, over HTTP, songs only.
@@ -444,7 +449,7 @@ public static partial class SubsonicEndpoints
     private static IResult GetOpenSubsonicExtensions() =>
         SubsonicResult.OkList(
             "openSubsonicExtensions",
-            new (string Name, int[] Versions)[] { ("songLyrics", [1]), ("formPost", [1]), ("apiKeyAuthentication", [1]), ("fonotecaAlbumMotion", [1]), ("fonotecaWaveform", [1]), ("transcodeOffset", [1]), ("fonotecaArtistBanner", [1]), ("fonotecaPerformance", [1]), ("fonotecaCompositions", [1, 2]), ("playlistFolders", [1]), ("fonotecaTags", [1]), ("fonotecaGenres", [1, 2]), ("fonotecaRadioCatalogue", [1, 2]), ("fonotecaAnalysis", [1]), ("indexBasedQueue", [1]), ("transcoding", [1]), ("sonicSimilarity", [1]), ("fonotecaSmartPlaylists", [1, 2]) },
+            new (string Name, int[] Versions)[] { ("songLyrics", [1]), ("formPost", [1]), ("apiKeyAuthentication", [1]), ("fonotecaAlbumMotion", [1]), ("fonotecaWaveform", [1]), ("transcodeOffset", [1]), ("fonotecaArtistBanner", [1]), ("fonotecaPerformance", [1]), ("fonotecaCompositions", [1, 2]), ("playlistFolders", [1]), ("fonotecaTags", [1]), ("fonotecaGenres", [1, 2]), ("fonotecaRadioCatalogue", [1, 2]), ("fonotecaAnalysis", [1]), ("indexBasedQueue", [1]), ("transcoding", [1]), ("sonicSimilarity", [1]), ("fonotecaSmartPlaylists", [1, 2]), ("fonotecaBooklets", [1]) },
             (writer, extension) =>
             {
                 writer.Attr("name", extension.Name);
