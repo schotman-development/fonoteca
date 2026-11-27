@@ -68,6 +68,8 @@ unversioned name, as for every other Tier 0 tool.
 
 ### poppler
 
+`scripts/install-poppler.sh` does this. By hand:
+
 Ubuntu's `.deb`s unpacked without root or apt's installer: `apt-get download
 poppler-utils libpoppler156 libcairo2 libfreetype6 liblcms2-2 libjpeg8 libtiff6
 libgpgmepp7 …` (the libraries `ldd` reports missing, never libc or libstdc++),
