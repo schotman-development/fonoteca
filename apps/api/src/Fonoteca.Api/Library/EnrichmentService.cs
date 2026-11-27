@@ -3412,15 +3412,20 @@ public sealed class EnrichmentService(
     /// catalogue already held, so an album billed to Various Artists alone
     /// had no album artist and was on no artist's page. Narrowed to albums
     /// billing nobody, since every stored edition of every album held to its
-    /// album alone is 2,652 lookups to mend one.
+    /// album alone is 2,652 lookups to mend one. The group is reached through
+    /// <c>ReleaseGroups</c> so every comparison has a key that cannot be null
+    /// on one side: nullable against nullable is written with an
+    /// <c>OR both IS NULL</c> arm, which an index cannot serve, and the credits
+    /// were scanned whole once per release (over 120 s against a 30 s timeout).
     /// </remarks>
     private static IQueryable<Release> UndescribedReleases(FonotecaDbContext db) =>
         db.Releases.Where(release => release.Mbid != null
             && release.DescribedUtc == null
             && (db.MediaFiles.Any(file => file.ReleaseId == release.Id)
-                || (db.MediaFiles.Any(file => file.ReleaseId == null && file.ReleaseGroupId == release.ReleaseGroupId)
-                    && !db.ArtistCredits.Any(credit => credit.ReleaseGroupId == release.ReleaseGroupId)
-                    && !db.Releases.Any(edition => edition.ReleaseGroupId == release.ReleaseGroupId
+                || db.ReleaseGroups.Any(album => album.Id == release.ReleaseGroupId
+                    && db.MediaFiles.Any(file => file.ReleaseId == null && file.ReleaseGroupId == album.Id)
+                    && !db.ArtistCredits.Any(credit => credit.ReleaseGroupId == album.Id)
+                    && !db.Releases.Any(edition => edition.ReleaseGroupId == album.Id
                         && db.ArtistCredits.Any(credit => credit.ReleaseId == edition.Id)))));
 
     /// <summary>A worklist a page at a time, each item once.</summary>
