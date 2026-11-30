@@ -258,3 +258,11 @@ each the owner's choice or forced by what the code turned out to be.
   and writer are kept, as for a MusicBrainz recording.
 - **A replacement deletes the archived files' rows**, and one replacing an album
   MusicBrainz knows is filed only under a release its barcode names.
+
+## Later: providers (ADR 0023)
+
+The shop in this ADR is now one download provider among several. Filing under the
+provider's description applies to a provider that declares `describesAlbums`
+(Qobuz); the others land files for the passes to decide. The downloader named
+above, `QobuzDownloadService`, is `AlbumFetch` plus the Qobuz provider service.
+

@@ -16,6 +16,8 @@ one line in `~/.local/opt/env.sh` — except PostgreSQL, which runs in podman.
 | pnpm | 11.20.0 | via `corepack enable` | workspace package manager |
 | ffmpeg / ffprobe | 8.1.2 static | `~/.local/opt/ffmpeg` | decode-testing files for corruption; probing stream properties |
 | poppler-utils (pdftoppm, pdfinfo) | 26.01.0 | `~/.local/opt/poppler` | drawing a booklet's PDF pages as JPEGs (`getBookletPage`) |
+| yt-dlp | 2026.11.23 | `~/.local/opt/yt-dlp` | the YouTube download provider's listings and downloads |
+| Deno | 2.9.8 | `~/.local/opt/deno` | the JavaScript runtime yt-dlp needs for YouTube; on `PATH` only |
 | fpcalc | 1.6.1 | `~/.local/opt/chromaprint` | Chromaprint fingerprints for AcoustID |
 | Essentia | 2.1b6.dev1438 | `~/.local/opt/essentia` (a venv) | tempo and key, in the Analyse pass; optional |
 | podman | 4.9.3 | `/usr/bin` (apt) | container runtime |
@@ -76,6 +78,24 @@ libgpgmepp7 …` (the libraries `ldd` reports missing, never libc or libstdc++),
 then `dpkg -x` each into `~/.local/opt/poppler-26.01.0/root`. `bin/pdftoppm` and
 `bin/pdfinfo` are wrappers that set `LD_LIBRARY_PATH` to that root; `env.sh` puts
 `bin` on `PATH`.
+
+### yt-dlp and Deno
+
+For the YouTube provider only. yt-dlp's `yt-dlp_linux` binary and Deno's release
+zip, each checked against the digest GitHub publishes, unpacked to a versioned
+directory with the unversioned name symlinked; `env.sh` puts both `bin`
+directories on `PATH`, and yt-dlp finds `deno` and `ffmpeg` there itself.
+
+```sh
+curl -fsSL -o yt-dlp_linux https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux
+sha256sum -c - <<<'249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d  yt-dlp_linux'
+curl -fsSL -o deno.zip https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip
+sha256sum -c - <<<'e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609  deno.zip'
+```
+
+YouTube changes under yt-dlp often: when a search or download starts failing,
+`yt-dlp -U` is the first thing to try, which for the standalone binary replaces
+it in place.
 
 ### Essentia
 

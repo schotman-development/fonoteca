@@ -1,0 +1,59 @@
+# Breaker rules
+
+Approved by Chris one at a time, 2026-11-27. Request: "I want you to make the download part of the server extensible. At the base make it bring your own provider. Build a provider extension for Qobuz from what we got now. Build an additional provider for youtube and one for torrenting."
+
+R1. Whatever names a provider returns (album title, artist, track title), every file a download writes lands inside the library root or its `.fonoteca-downloads/<id>` staging folder, and no path segment it creates is over 200 UTF-8 bytes. Entry: hostile provider + `POST /api/acquire/{provider}/albums/{albumId}/download` and `.../tracks/{trackId}/download`.
+
+R2. A track whose declared `extension` is not one Fonoteca recognises as audio, or whose body is not exactly its `Content-Length`, leaves no file at a final name in the library. Entry: hostile provider + `POST .../download`.
+
+R3. A malformed or absurd provider answer ends that download as Failed with a message, and the API keeps serving other requests. Entry: hostile provider + `POST .../download`, then `GET /api/acquire/downloads/{id}`.
+
+R4. An upgrade that does not complete (provider 5xx or 4xx mid-album, short body, `failed` state, a cancel via `DELETE downloads/{id}`, a restart) leaves the held album's files at their paths, byte-identical, with their rows. Entry: hostile provider + `POST .../upgrade`, `DELETE /api/acquire/downloads/{id}`.
+
+R5. The quality a provider claims never decides a replacement: an album that arrives worse than the held one does not replace it, whatever was advertised. Entry: hostile provider + `POST .../upgrade` against a held FLAC album.
+
+R6. An accepted download sends exactly one `POST /v1/downloads` to its provider, and a second Fonoteca POST for the same provider and album while one is active returns the same row. Entry: `POST .../download` repeated or concurrent against a request-counting provider.
+
+R7. Ids from either side reach the provider only as one escaped path segment, and a `{provider}` that is not configured gets a 404 with no outbound request. Entry: `/api/acquire/{provider}/albums/{albumId}[/tracks/{trackId}]/...`.
+
+R8. A provider's `/v1/*` routes refuse any request without the exact bearer token with 401 and do no work, and a provider refuses to start without a token. Entry: Qobuz provider `/v1/*`.
+
+R9. No configured secret (provider token, Qobuz app secret or user token) appears in any `/api/acquire` response or problem `detail`, or in any provider `/v1` response. Entry: `GET /api/acquire/providers`, `/downloads`, error paths; provider `/v1/*`.
+
+Approved by Chris one at a time, 2026-11-28. Request: "build the youtube provider". R8 and R9 above apply to the YouTube provider too.
+
+R10. Whatever album id, track id or search text arrives, yt-dlp only ever gets an argument built from it as one argv element that is a URL starting `https://music.youtube.com/`. An id that does not match `^[A-Za-z0-9_-]{1,64}$` is refused with a 4xx and yt-dlp never runs. Entry: `GET /v1/albums?query&limit`, `GET /v1/albums/{id}`, `POST /v1/downloads`.
+
+R11. Nothing the YouTube provider reads, serves or deletes is outside its download's directory under WorkPath. Any download id that is not a live 32-hex id gets 404 and creates no directory. Entry: `GET /v1/downloads/{id}`, `GET /v1/downloads/{id}/tracks/{trackId}`, `DELETE /v1/downloads/{id}`.
+
+R12. Status lists a track as `ready` only with an extension matching `^[a-z0-9]{2,5}$`; that track's bytes route answers 200 with a `Content-Length` equal to the file's real size and to `sizeBytes`. Entry: `GET /v1/downloads/{id}` and `.../tracks/{trackId}`.
+
+R13. When yt-dlp is missing, every route that needs it answers 503 and no `.done` or `.failed` marker is written; once it is back, a status read resumes the download to completion. Entry: all `/v1` routes.
+
+R14. When yt-dlp times out, or a download is deleted while a fetch runs, no yt-dlp process or child it spawned keeps running; after `DELETE` the directory stays gone and a repeated `DELETE` succeeds. Entry: `GET /v1/albums/{id}`, `POST` then `DELETE /v1/downloads/{id}`.
+
+R15. Two yt-dlp processes never fetch the same track of the same download at once, however many status reads arrive or restarts happen. Entry: `GET /v1/downloads/{id}`.
+
+R16. A failure in yt-dlp's output (non-zero exit, garbage, 100 MB or malformed JSON, wrong types) ends as a problem document or a `failed` track with a reason, and the provider keeps answering, `/health` included. Entry: all `/v1` routes.
+
+R17. The start-up cleanup removes only directories directly inside WorkPath untouched (directory mtime) for 7 days, never follows a symlink, and keeps a download touched within the week intact. Entry: provider start, then `GET /v1/downloads/{id}`.
+
+Approved by Chris one at a time, 2026-11-28. Request: "build the torrent provider". R8 and R9 above apply to the torrent provider too. An uppercase info hash is refused, not folded; a repeat POST for one album gets a new download id reporting from the same torrent.
+
+R18. Any album id that is not 40 lower-case hex characters, any track id that is not `t<n>`, and any download id the provider did not mint get a 4xx, and nothing is sent to Prowlarr or qBittorrent and no file is read or written. Whatever passes reaches qBittorrent only as one hash or one `fonoteca-<downloadId>` tag, never as `all` or a list split by `|` or `,`. Entry: `GET /v1/albums/{id}`, `POST /v1/downloads`, `GET|DELETE /v1/downloads/{id}`, `.../tracks/{trackId}`.
+
+R19. The torrent added for album id X is one whose info hash (SHA-1 of the bencoded `info` dict) is X, and `t<n>` names the same file in the album detail, in status and in the bytes route. Entry: `GET /v1/albums/{id}`, `POST /v1/downloads`.
+
+R20. A hostile .torrent (deep nesting, a string length past the end, negative or 2^63 file lengths, non-UTF-8, `..` or absolute path segments, many MB) gives a problem document or drops that result, uses bounded memory, and the provider keeps answering, `/health` included. Every listed track is an audio file with disc and position of at least 1, a title free of path separators, and no (disc, position) pair twice. Entry: `GET /v1/albums?query`, `GET /v1/albums/{id}`.
+
+R21. Malformed Prowlarr JSON (wrong types, 100 MB, a missing or non-hex infoHash, duplicates) gives a problem document or a list without the bad entries. The provider never fetches a .torrent from a host other than Prowlarr's (`file:`, `169.254.169.254`, another local port all refused). Entry: `GET /v1/albums?query&limit`.
+
+R22. No `/v1` response or problem `detail` contains a Prowlarr download URL, its `apikey` query value, a magnet's tracker passkey, or qBittorrent's SID cookie, error paths included. Entry: all `/v1` routes.
+
+R23. The bytes route serves only a regular file inside DownloadsPath that qBittorrent reports for that download's torrent, and only once that torrent is complete. It never follows `..`, an absolute name or a symlink, and its `Content-Length` equals the file's real size and the status `sizeBytes`. Entry: `GET /v1/downloads/{id}/tracks/{trackId}`.
+
+R24. Status is `ready` only when the torrent is complete, and then lists exactly the asked track ids that exist (all audio files when none were asked), unknown ids absent or `skipped`. qBittorrent's error states give `failed`, and progress stays within 0..1 (also for -1, 2 or NaN). Entry: `GET /v1/downloads/{id}`.
+
+R25. DELETE removes only the download's tag and its state file, never the torrent or its data, and a second DELETE succeeds. A corrupt or hostile state file (bad JSON, traversal in trackIds, a non-hex albumId) gives `failed` or 404, never a 500 or a read outside StatePath. Entry: `DELETE /v1/downloads/{id}`, `GET /v1/downloads/{id}`.
+
+R26. When Prowlarr or qBittorrent is unreachable or refuses login, the route answers 503, and a POST that could not add leaves no state file and no tag. Repeated or concurrent POSTs for one album never add a second torrent and never end in `failed`; deleting one download leaves another for the same album working. Entry: `POST /v1/downloads`, all `/v1` routes.

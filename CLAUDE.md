@@ -209,9 +209,10 @@ A capability is a pure rule in `Domain`, an adapter, a service, an endpoint and
 | shop genres | `Domain/Catalogue/ShopGenres.cs` | `Providers/Genres/ShopAlbumGenres.cs`, `EnrichmentService.ShopGenresAsync` |
 | classical pieces & performers | `Domain/Catalogue/ClassicalCatalogue.cs` | `Providers/AppleMusic/AppleMusicClassical.cs`, `EnrichmentService.ClassicalAsync`, `CatalogueWriter.ApplyClassicalAsync` |
 | booklets | — | `Providers/CoverArt/AlbumBooklets.cs`, `EnrichmentService.BookletsAsync`, `TagWriteService.EnsureBookletAsync` |
+| artist relations | `Domain/Catalogue/ArtistMemberships.cs` | `Api/Subsonic/SubsonicEndpoints.ArtistRelations.cs` (`fonotecaArtistRelations`: members and groups from MusicBrainz, asked when an artist is opened and stamped on `Artists.MembershipsLookupUtc`; covers from composer `Contribution`s) |
 | booklets on disk | `Domain/Catalogue/BookletFiles.cs` | `Ingest/PdfPageRenderer.cs`, `Api/Subsonic/SubsonicEndpoints.Booklets.cs` |
 | lyrics | `Domain/Catalogue/LyricsText.cs` | `Providers/Lrclib/LrclibLyrics.cs`, `EnrichmentService.LyricsAsync`, `TagWriteService.TrashLyricsAsync`, `Api/Subsonic/SubsonicEndpoints.Lyrics.cs` |
-| acquisition | `Domain/Acquisition/UpgradeScan.cs`, `UpgradeReplacement.cs`, `StagedFileName.cs`, `Discography.cs` | `Api/Acquisition/{QobuzDownloadService,AlbumReplacementService}.cs` |
+| acquisition | `Domain/Acquisition/UpgradeScan.cs`, `UpgradeReplacement.cs`, `StagedFileName.cs`, `Discography.cs`, `OfferedAlbum.cs`, `AlbumMatch.cs` | `Api/Acquisition/{DownloadProviderClient,AcquisitionService,DownloadWorker,AlbumFetch,AlbumImport,AlbumReplacementService}.cs`, the providers `Fonoteca.Provider.*` |
 | monitoring | `Domain/Catalogue/ReleaseTitleMatch.cs` | `Providers/Qobuz/QobuzReleaseDiscovery.cs` |
 | playlists | `Domain/Catalogue/PlaylistFile.cs`, `SmartRules.cs` (and its TS twin `smartRules.ts`) | `Api/Library/PlaylistFiles.cs`, `Api/Library/SmartQuery.cs`, `Api/Endpoints/CatalogueEndpoints.Playlists.cs` |
 | radio | `Domain/Catalogue/RadioStationFile.cs` | `Api/Subsonic/SubsonicEndpoints.Radio.cs` |
@@ -923,6 +924,20 @@ by an update, which has no parameter for them. Fonoteca never plays a stream.
 ## Acquisition
 
 **The only part that spends money, and the only part that can take music away.**
+
+**Downloads come from providers** (ADR 0023, `docs/download-providers.md`):
+separate HTTP services answering contract v1, listed in
+`Fonoteca:Acquisition:Providers:<id>:Url|Token`, built here as
+`Fonoteca.Provider.{Qobuz,YouTube,Torrent}` over the shared
+`Fonoteca.Download.Contract`. **Every download is a `DownloadJob` row** carried out
+by `DownloadWorker` (waits for `LibraryWorkGate`, polls a preparing provider only
+while a job is active), so closing the dialog loses nothing; the questions that
+need a person (a held album, `Unconfirmed`, `Offer`) are answered synchronously
+in the starting request. A provider's `describesAlbums` decides filing: true is
+ADR 0011's below, false lands `Artist/Album` and a scan lets the passes decide.
+A provider's `quality` and `coverUrl` are claims: replacement ranks on what is
+measured, and only `qobuz` sleeves are fetched.
+
 ADR 0011 is the design record: **a download is filed where it lands, as the
 shop described it** (`Acquisition/DownloadFiling.cs`), and its album folder's
 tags are written at once. **Read the ADR before touching this** — most of what
@@ -1132,7 +1147,7 @@ stdin; `accept-terms` and `set-token` exist so they fail loudly instead.
 
 ## MCP
 
-`/mcp` is streamable HTTP, stateless. Forty-two tools: `library_status`,
+`/mcp` is streamable HTTP, stateless. Forty-four tools: `library_status`,
 `musicbrainz_health`, `open_questions`, `list_artists`, `get_artist`,
 `list_albums`, `get_album`, `get_file`, `list_folder`, `folder_contents`,
 `recording_candidates`, `component_candidates`, `search_releases`,
@@ -1142,7 +1157,7 @@ stdin; `accept-terms` and `set-token` exist so they fail loudly instead.
 `edit_tags`, `set_album_genres`, `set_recording_work`, `start_flow`, `write_tags`,
 `list_playlists`, `get_playlist`, `create_playlist`, `add_playlist_songs`,
 `update_playlist`, `delete_playlist`, `preview_smart_playlist`,
-`create_smart_playlist`, `update_smart_playlist`, `search_qobuz_albums`, `get_qobuz_album`, `download_qobuz_album`, `download_qobuz_track`.
+`create_smart_playlist`, `update_smart_playlist`, `list_download_providers`, `search_offered_albums`, `get_offered_album`, `download_album`, `download_track`, `list_downloads`.
 
 - **Every tool is an existing endpoint handler, called directly** — `internal`
   rather than `private` for that reason — so validation, the gate and every
@@ -1150,7 +1165,7 @@ stdin; `accept-terms` and `set-token` exist so they fail loudly instead.
   this file keeps warning about.
 - **An agent's decision is not the owner's** (rule 4). **Adding a by-a-person
   outcome means adding its twin to `ByCaller`**, or the agent path throws.
-- **Not offered:** trash/move/upload. Qobuz is: search, album, download and single-track download (the owner's choice, 2026-11-21); a single track is neither filed nor tagged, the album download after it files the folder. The tag write at any scope, the
+- **Not offered:** trash/move/upload. Providers are: search, album, download and single-track download (the owner's choice, 2026-11-21, now per provider); a single track is neither filed nor tagged, the album download after it files the folder. The tag write at any scope, the
   whole flow, undo and the tag editor are, recorded as the agent's (the
   owner's choice, ADR 0021).
 - **`Fonoteca:McpToken` empty is a 404, read per request.** `Guard` is middleware
