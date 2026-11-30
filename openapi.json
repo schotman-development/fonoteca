@@ -5048,20 +5048,23 @@
         }
       }
     },
-    "/api/qobuz/status": {
+    "/api/acquire/providers": {
       "get": {
         "tags": [
-          "Qobuz"
+          "Acquire"
         ],
-        "summary": "Whether this instance can search and download, and at what quality.",
-        "operationId": "GetQobuzStatus",
+        "summary": "The configured download providers and what each says about itself.",
+        "operationId": "ListDownloadProviders",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QobuzStatusResponse"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderInfo"
+                  }
                 }
               }
             }
@@ -5069,14 +5072,14 @@
         }
       }
     },
-    "/api/qobuz/upgrades": {
+    "/api/acquire/upgrades": {
       "get": {
         "tags": [
-          "Qobuz"
+          "Acquire"
         ],
-        "summary": "Albums worth buying: held in a lossy encoding, held in part, or not held at all.",
-        "description": "Three lists, all read out of the catalogue with no request to Qobuz. `items` is quality — an album held in something worse than Qobuz sells. `incomplete` is completeness — an album whose release prints more tracks than the library holds, minus the ones whose folder still has unmatched files in it that could account for the gap. `missing` is the one that starts from a person rather than a file — records MusicBrainz credits to a followed artist that nothing here sits under, cut by `Discography.IsGap`. It needs the enrichment pass to have browsed those artists; `unbrowsedArtists` says how many it has not.",
-        "operationId": "ListQobuzUpgrades",
+        "summary": "Albums worth getting: held in a lossy encoding, held in part, or not held at all.",
+        "description": "Three lists, all read out of the catalogue with no request to any provider. `items` is quality — an album held in something worse than a shop sells. `incomplete` is completeness — an album whose release prints more tracks than the library holds, minus the ones whose folder still has unmatched files in it that could account for the gap. `missing` is the one that starts from a person rather than a file — records MusicBrainz credits to a followed artist that nothing here sits under, cut by `Discography.IsGap`. It needs the enrichment pass to have browsed those artists; `unbrowsedArtists` says how many it has not.",
+        "operationId": "ListUpgrades",
         "responses": {
           "200": {
             "description": "OK",
@@ -5091,14 +5094,107 @@
         }
       }
     },
-    "/api/qobuz/albums": {
+    "/api/acquire/downloads": {
       "get": {
         "tags": [
-          "Qobuz"
+          "Acquire"
         ],
-        "summary": "Search the Qobuz catalogue for albums.",
-        "operationId": "SearchQobuzAlbums",
+        "summary": "Downloads asked for, newest first: the active ones and the last day's finished ones.",
+        "operationId": "ListDownloads",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DownloadJobResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/acquire/downloads/{id}": {
+      "get": {
+        "tags": [
+          "Acquire"
+        ],
+        "summary": "One download's state and, once done, what it fetched and filed.",
+        "operationId": "GetDownload",
         "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadJobResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Acquire"
+        ],
+        "summary": "Stop a download that has not started importing.",
+        "operationId": "CancelDownload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/acquire/{provider}/albums": {
+      "get": {
+        "tags": [
+          "Acquire"
+        ],
+        "summary": "Search a provider for albums.",
+        "operationId": "SearchOfferedAlbums",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "query",
             "in": "query",
@@ -5125,7 +5221,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/QobuzAlbumSummary"
+                    "$ref": "#/components/schemas/AlbumSummaryBody"
                   }
                 }
               }
@@ -5134,14 +5230,22 @@
         }
       }
     },
-    "/api/qobuz/albums/{albumId}": {
+    "/api/acquire/{provider}/albums/{albumId}": {
       "get": {
         "tags": [
-          "Qobuz"
+          "Acquire"
         ],
         "summary": "One album with its track list.",
-        "operationId": "GetQobuzAlbum",
+        "operationId": "GetOfferedAlbum",
         "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "albumId",
             "in": "path",
@@ -5157,7 +5261,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QobuzAlbumResponse"
+                  "$ref": "#/components/schemas/AlbumBody"
                 }
               }
             }
@@ -5168,15 +5272,23 @@
         }
       }
     },
-    "/api/qobuz/albums/{albumId}/download": {
+    "/api/acquire/{provider}/albums/{albumId}/download": {
       "post": {
         "tags": [
-          "Qobuz"
+          "Acquire"
         ],
-        "summary": "Fetch an album into the library, replacing the copy already held when it is an upgrade.",
-        "description": "Finds the album folder already holding this album, if any, and then does what `upgrade` does with it. With none, the album lands under Artist/Album.",
-        "operationId": "DownloadQobuzAlbum",
+        "summary": "Ask for an album, replacing the copy already held when it is an upgrade.",
+        "description": "Finds the album folder already holding this album, if any, and then does what `upgrade` does with it. With none, the album lands under Artist/Album. Answers 202 with the download once it is accepted, or 200 with the refusal where the offer was not an upgrade. Asking again for an album already being fetched answers that download.",
+        "operationId": "DownloadOfferedAlbum",
         "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "albumId",
             "in": "path",
@@ -5201,6 +5313,16 @@
           }
         ],
         "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadJobResponse"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -5224,15 +5346,23 @@
         }
       }
     },
-    "/api/qobuz/albums/{albumId}/upgrade": {
+    "/api/acquire/{provider}/albums/{albumId}/upgrade": {
       "post": {
         "tags": [
-          "Qobuz"
+          "Acquire"
         ],
-        "summary": "Download an album and retire the one in the library it replaces.",
-        "description": "What Qobuz offers is compared with the album in the folder first, and nothing is downloaded unless it is better, or as good with tracks the album is missing. The download is then fetched into a hidden folder and measured before anything is decided: the old files are moved to Fonoteca:ReplacedPath keeping their layout and the new ones take their place, or the download is removed. Replacing needs Fonoteca:AllowFileReplacement.",
-        "operationId": "UpgradeQobuzAlbum",
+        "summary": "Ask for an album and retire the one in the library it replaces.",
+        "description": "What the provider offers is compared with the album in the folder first, and nothing is fetched unless it is better, or as good with tracks the album is missing. The download is then fetched into a hidden folder and measured before anything is decided: the old files are moved to Fonoteca:ReplacedPath keeping their layout and the new ones take their place, or the download is removed. Replacing needs Fonoteca:AllowFileReplacement.",
+        "operationId": "UpgradeOfferedAlbum",
         "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "albumId",
             "in": "path",
@@ -5253,6 +5383,16 @@
           "required": true
         },
         "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadJobResponse"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -5276,15 +5416,23 @@
         }
       }
     },
-    "/api/qobuz/albums/{albumId}/tracks/{trackId}/download": {
+    "/api/acquire/{provider}/albums/{albumId}/tracks/{trackId}/download": {
       "post": {
         "tags": [
-          "Qobuz"
+          "Acquire"
         ],
-        "summary": "Fetch one track of an album into its Artist/Album folder.",
+        "summary": "Ask for one track of an album, into its Artist/Album folder.",
         "description": "Nothing is filed or tagged: the track lands under the name a whole-album download would give it, so downloading the album again afterwards finds it and files the lot.",
-        "operationId": "DownloadQobuzTrack",
+        "operationId": "DownloadOfferedTrack",
         "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "albumId",
             "in": "path",
@@ -5298,28 +5446,27 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string"
             }
           }
         ],
         "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadJobResponse"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AlbumDownload"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/AlbumUpgrade"
                 }
               }
             }
@@ -5515,6 +5662,91 @@
           }
         }
       },
+      "AlbumBody": {
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "artists",
+          "releaseDate",
+          "releaseType",
+          "label",
+          "barcode",
+          "trackCount",
+          "discCount",
+          "coverUrl",
+          "quality",
+          "tracks"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "releaseDate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "releaseType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quality": {
+            "$ref": "#/components/schemas/OfferedQualityBody"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackBody"
+            }
+          }
+        }
+      },
       "AlbumCard": {
         "required": [
           "id",
@@ -5691,6 +5923,7 @@
       },
       "AlbumDownload": {
         "required": [
+          "providerId",
           "albumId",
           "title",
           "artist",
@@ -5702,6 +5935,9 @@
         ],
         "type": "object",
         "properties": {
+          "providerId": {
+            "type": "string"
+          },
           "albumId": {
             "type": "string"
           },
@@ -6517,6 +6753,55 @@
           "editionAlternatives": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "AlbumSummaryBody": {
+        "required": [
+          "id",
+          "title",
+          "artist",
+          "year",
+          "trackCount",
+          "coverUrl",
+          "quality"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "year": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "trackCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quality": {
+            "$ref": "#/components/schemas/OfferedQualityBody"
           }
         }
       },
@@ -8269,6 +8554,85 @@
           "editions": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DownloadJobResponse": {
+        "required": [
+          "id",
+          "provider",
+          "albumId",
+          "title",
+          "artist",
+          "kind",
+          "trackId",
+          "state",
+          "progress",
+          "message",
+          "result",
+          "createdUtc",
+          "updatedUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "albumId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "trackId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "number",
+            "format": "double"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AlbumUpgrade"
+              }
+            ]
+          },
+          "createdUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedUtc": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -10467,6 +10831,82 @@
           }
         }
       },
+      "OfferedQuality": {
+        "required": [
+          "lossless"
+        ],
+        "type": "object",
+        "properties": {
+          "lossless": {
+            "type": "boolean"
+          },
+          "bitDepth": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sampleRateHz": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "codec": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bitrateKbps": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "OfferedQualityBody": {
+        "required": [
+          "lossless"
+        ],
+        "type": "object",
+        "properties": {
+          "lossless": {
+            "type": "boolean"
+          },
+          "bitDepth": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sampleRateHz": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "codec": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bitrateKbps": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "OpenQuestion": {
         "required": [
           "id",
@@ -10993,164 +11433,40 @@
           }
         }
       },
-      "QobuzAlbumResponse": {
-        "required": [
-          "album",
-          "tracks"
-        ],
-        "type": "object",
-        "properties": {
-          "album": {
-            "$ref": "#/components/schemas/QobuzAlbumSummary"
-          },
-          "tracks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QobuzTrackResponse"
-            }
-          }
-        }
-      },
-      "QobuzAlbumSummary": {
+      "ProviderInfo": {
         "required": [
           "id",
-          "title",
-          "artist",
-          "releaseDate",
-          "trackCount",
-          "discCount",
-          "hiRes",
-          "maximumBitDepth",
-          "maximumSamplingRate",
-          "streamable",
-          "coverUrl"
+          "name",
+          "version",
+          "describesAlbums",
+          "configured",
+          "canDownload"
         ],
         "type": "object",
         "properties": {
           "id": {
             "type": "string"
           },
-          "title": {
+          "name": {
             "type": "string"
           },
-          "artist": {
-            "type": [
-              "null",
-              "string"
-            ]
+          "version": {
+            "type": "string"
           },
-          "releaseDate": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "trackCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "discCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hiRes": {
+          "describesAlbums": {
             "type": "boolean"
           },
-          "maximumBitDepth": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "maximumSamplingRate": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "streamable": {
-            "type": "boolean"
-          },
-          "coverUrl": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "QobuzStatusResponse": {
-        "required": [
-          "configured",
-          "canDownload",
-          "formatId",
-          "libraryPath",
-          "busy"
-        ],
-        "type": "object",
-        "properties": {
           "configured": {
             "type": "boolean"
           },
           "canDownload": {
             "type": "boolean"
           },
-          "formatId": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "libraryPath": {
-            "type": "string"
-          },
-          "busy": {
-            "type": "boolean"
-          }
-        }
-      },
-      "QobuzTrackResponse": {
-        "required": [
-          "id",
-          "title",
-          "discNumber",
-          "trackNumber",
-          "performer",
-          "durationSeconds",
-          "streamable"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "title": {
-            "type": "string"
-          },
-          "discNumber": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "trackNumber": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "performer": {
+          "problem": {
             "type": [
               "null",
               "string"
             ]
-          },
-          "durationSeconds": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "streamable": {
-            "type": "boolean"
           }
         }
       },
@@ -13220,6 +13536,71 @@
           }
         }
       },
+      "TrackBody": {
+        "required": [
+          "id",
+          "disc",
+          "position",
+          "title",
+          "performer",
+          "performers",
+          "composer",
+          "isrc",
+          "durationMs",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "disc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "performer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "performers": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "composer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isrc": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "durationMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
       "TrackDownload": {
         "required": [
           "trackId",
@@ -13229,16 +13610,13 @@
           "outcome",
           "path",
           "sizeBytes",
-          "formatId",
-          "bitDepth",
-          "samplingRate",
+          "quality",
           "detail"
         ],
         "type": "object",
         "properties": {
           "trackId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string"
           },
           "discNumber": {
             "type": "integer",
@@ -13267,26 +13645,15 @@
             ],
             "format": "int64"
           },
-          "formatId": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "bitDepth": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "samplingRate": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
+          "quality": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OfferedQuality"
+              }
+            ]
           },
           "detail": {
             "type": [
@@ -13732,7 +14099,7 @@
       "name": "Catalogue"
     },
     {
-      "name": "Qobuz"
+      "name": "Acquire"
     }
   ]
 }

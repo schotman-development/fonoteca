@@ -7,7 +7,7 @@ import { api, apiBaseUrl } from '../api.ts'
 import { useApiQuery } from '../useApiQuery.ts'
 import styles from './FilePreviewPane.module.css'
 import { artUrl, contentUrl, readTextHead } from './files.ts'
-import { fileSize } from './qobuz.ts'
+import { fileSize } from './acquire.ts'
 
 type FolderEntry = components['schemas']['FolderEntry']
 

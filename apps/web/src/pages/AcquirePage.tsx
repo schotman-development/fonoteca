@@ -9,6 +9,7 @@ import {
   Text,
   VisuallyHidden,
 } from '@fonoteca/ui'
+import { Link } from '@tanstack/react-router'
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 
@@ -16,11 +17,13 @@ import { useCan } from '../AccountGate.tsx'
 import { api } from '../api.ts'
 import { useApiQuery } from '../useApiQuery.ts'
 import styles from './AcquirePage.module.css'
+import { readiness, unwantedRows } from './acquire.ts'
 import { releaseCover, releaseGroupArt } from './coverArt.ts'
-import { QobuzAlbumDialog, type Replacing } from './QobuzAlbumDialog.tsx'
-import { readiness, unwantedRows } from './qobuz.ts'
+import { OfferedAlbumDialog, type Replacing } from './OfferedAlbumDialog.tsx'
 
-type QobuzAlbumSummary = components['schemas']['QobuzAlbumSummary']
+type AlbumSummary = components['schemas']['AlbumSummaryBody']
+type ProviderInfo = components['schemas']['ProviderInfo']
+type DownloadJob = components['schemas']['DownloadJobResponse']
 type UpgradeListResponse = components['schemas']['UpgradeListResponse']
 type UpgradeCandidate = components['schemas']['UpgradeCandidate']
 type IncompleteAlbum = components['schemas']['IncompleteAlbum']
@@ -53,7 +56,7 @@ export function AcquirePage() {
   const [asked, setAsked] = useState<{ readonly query: string; readonly attempt: number } | null>(
     null,
   )
-  const [open, setOpen] = useState<QobuzAlbumSummary | null>(null)
+  const [open, setOpen] = useState<AlbumSummary | null>(null)
   const searchId = useId()
 
   /*
@@ -68,8 +71,18 @@ export function AcquirePage() {
   */
   const form = useRef<HTMLFormElement>(null)
 
-  const status = useApiQuery(() => api.get('/api/qobuz/status'), [])
-  const upgrades = useApiQuery(() => api.get('/api/qobuz/upgrades'), [])
+  const providers = useApiQuery(() => api.get('/api/acquire/providers'), [])
+  const upgrades = useApiQuery(() => api.get('/api/acquire/upgrades'), [])
+
+  // The person's pick, else the first provider that can download, else the first.
+  const [picked, setPicked] = useState<string | null>(null)
+  const provider: ProviderInfo | null =
+    providers.status !== 'ready'
+      ? null
+      : (providers.data.find((candidate) => candidate.id === picked) ??
+        providers.data.find((candidate) => candidate.canDownload) ??
+        providers.data[0] ??
+        null)
 
   /*
     What the current search is meant to replace, if it came from an upgrade tile.
@@ -108,10 +121,12 @@ export function AcquirePage() {
   */
   const results = useApiQuery(
     () =>
-      asked === null
+      asked === null || provider === null
         ? Promise.resolve(null)
-        : api.get('/api/qobuz/albums', { params: { query: { query: asked.query } } }),
-    [asked?.query, asked?.attempt],
+        : api.get('/api/acquire/{provider}/albums', {
+            params: { path: { provider: provider.id }, query: { query: asked.query } },
+          }),
+    [asked?.query, asked?.attempt, provider?.id],
   )
 
   return (
@@ -123,12 +138,17 @@ export function AcquirePage() {
           </Text>
         </h1>
         <Text tone="secondary" block>
-          Search Qobuz and download an album straight into the library. Nothing is queued, scheduled
-          or monitored — every download is one you asked for.
+          Search a download provider and fetch an album into the library. Nothing is scheduled or
+          monitored — every download is one you asked for, and it carries on in the background.
         </Text>
       </Stack>
 
-      <Status state={status} />
+      <Providers state={providers} selected={provider?.id ?? null} onPick={setPicked} />
+
+      <Text size="sm" tone="secondary">
+        <Link to="/acquire/downloads">Downloads</Link> shows what is being fetched and what
+        finished.
+      </Text>
 
       <form
         ref={form}
@@ -143,7 +163,7 @@ export function AcquirePage() {
       >
         <label htmlFor={searchId}>
           <Text size="xs" tone="tertiary">
-            Album, artist, or a Qobuz album id
+            Album, artist, or the provider's album id
           </Text>
         </label>
         <Stack gap={8} align="center">
@@ -164,12 +184,12 @@ export function AcquirePage() {
 
       <div role="status" aria-live="polite" aria-busy={results.status === 'loading'}>
         {asked !== null && results.status === 'loading' ? (
-          <Text tone="tertiary">Asking Qobuz…</Text>
+          <Text tone="tertiary">Asking {provider?.name ?? 'the provider'}…</Text>
         ) : null}
 
         {results.status === 'error' ? (
           <Stack direction="column" gap={4} align="start">
-            <Badge tone="danger">Qobuz could not answer</Badge>
+            <Badge tone="danger">{provider?.name ?? 'The provider'} could not answer</Badge>
             <Text size="sm" tone="tertiary">
               {results.message}
             </Text>
@@ -206,7 +226,7 @@ export function AcquirePage() {
       ) : null}
 
       {results.status === 'ready' && results.data !== null && results.data.length > 0 ? (
-        <CatalogueGrid aria-label="Qobuz search results">
+        <CatalogueGrid aria-label="Search results">
           {results.data.map((album) => (
             <AlbumCard key={album.id} album={album} onOpen={() => setOpen(album)} />
           ))}
@@ -253,10 +273,11 @@ export function AcquirePage() {
       {/* A plain search for the same reason: there is no file to replace. */}
       <Missing state={upgrades} onSearch={(record) => ask(record.query)} />
 
-      {open !== null ? (
-        <QobuzAlbumDialog
+      {open !== null && provider !== null ? (
+        <OfferedAlbumDialog
+          provider={provider.id}
           album={open}
-          canDownload={status.status === 'ready' && status.data.canDownload}
+          canDownload={provider.canDownload}
           {...(replacing !== null ? { replacing } : {})}
           onClose={() => setOpen(null)}
         />
@@ -1064,17 +1085,21 @@ function UnwantButton({ record }: { readonly record: MissingRecord }) {
 }
 
 /**
- * What this instance can currently do.
+ * Which providers there are, and what each can do right now.
  *
  * Above the search box on purpose. The failure worth catching here is the one
- * that looks like success — an app id and a token with no app secret searches
- * perfectly and cannot sign a single download — and finding that out after
- * choosing an album is the wrong order to find it out in.
+ * that looks like success — a provider that searches perfectly and cannot sign
+ * a single download — and finding that out after choosing an album is the
+ * wrong order to find it out in.
  */
-function Status({
+function Providers({
   state,
+  selected,
+  onPick,
 }: {
-  readonly state: ReturnType<typeof useApiQuery<components['schemas']['QobuzStatusResponse']>>
+  readonly state: ReturnType<typeof useApiQuery<ProviderInfo[]>>
+  readonly selected: string | null
+  readonly onPick: (id: string) => void
 }) {
   if (state.status === 'loading') return null
 
@@ -1082,7 +1107,7 @@ function Status({
     return (
       <div className={styles.status}>
         <Stack direction="column" gap={4} align="start">
-          <Badge tone="danger">Could not read the Qobuz settings</Badge>
+          <Badge tone="danger">Could not read the download providers</Badge>
           <Text size="sm" tone="tertiary">
             {state.message}
           </Text>
@@ -1091,43 +1116,69 @@ function Status({
     )
   }
 
-  const ready = readiness(state.data)
+  if (state.data.length === 0) {
+    return (
+      <div className={styles.status}>
+        <Text size="sm" tone="secondary">
+          No download provider is configured. Set{' '}
+          <code>Fonoteca__Acquisition__Providers__&lt;id&gt;__Url</code> and <code>__Token</code>{' '}
+          and restart the API.
+        </Text>
+      </div>
+    )
+  }
+
+  const current = state.data.find((provider) => provider.id === selected) ?? state.data[0]
+  const ready = current === undefined ? null : readiness(current)
 
   return (
     <div className={styles.status}>
       <Stack direction="column" gap={8} align="start">
-        <Stack gap={8} align="center" wrap>
-          <Badge
-            tone={
-              ready.kind === 'ready'
-                ? 'success'
+        {state.data.length > 1 ? (
+          <Stack gap={8} align="center" wrap role="group" aria-label="Download provider">
+            {state.data.map((provider) => (
+              <Button
+                key={provider.id}
+                size="sm"
+                variant={provider.id === current?.id ? 'primary' : 'secondary'}
+                aria-pressed={provider.id === current?.id}
+                onClick={() => onPick(provider.id)}
+              >
+                {provider.name}
+              </Button>
+            ))}
+          </Stack>
+        ) : null}
+
+        {ready !== null ? (
+          <Stack gap={8} align="center" wrap>
+            <Badge
+              tone={
+                ready.kind === 'ready'
+                  ? 'success'
+                  : ready.kind === 'browse-only'
+                    ? 'warning'
+                    : 'danger'
+              }
+            >
+              {ready.kind === 'ready'
+                ? 'Ready'
                 : ready.kind === 'browse-only'
-                  ? 'warning'
-                  : 'danger'
-            }
-          >
-            {ready.kind === 'ready'
-              ? 'Ready'
-              : ready.kind === 'browse-only'
-                ? 'Search only'
-                : 'Not configured'}
-          </Badge>
-
-          <Text size="sm" tone="secondary">
-            {ready.detail}
-          </Text>
-
-          {state.data.busy ? (
-            <Badge tone="info" size="sm">
-              A download is running
+                  ? 'Search only'
+                  : ready.kind === 'unreachable'
+                    ? 'Not answering'
+                    : 'Not configured'}
             </Badge>
-          ) : null}
-        </Stack>
+            <Text size="sm" tone="secondary">
+              {ready.detail}
+            </Text>
+          </Stack>
+        ) : null}
 
-        {ready.kind !== 'ready' ? (
+        {ready !== null && ready.kind !== 'ready' ? (
           <Stack direction="column" gap={2} align="start">
             <Text size="xs" tone="tertiary">
-              Set {ready.settings.length === 1 ? 'this' : 'these'} and restart the API:
+              Check:
             </Text>
             {ready.settings.map((setting) => (
               <Text key={setting} size="xs" family="mono" tone="tertiary">
@@ -1145,7 +1196,7 @@ function AlbumCard({
   album,
   onOpen,
 }: {
-  readonly album: QobuzAlbumSummary
+  readonly album: AlbumSummary
   readonly onOpen: () => void
 }) {
   return (
@@ -1158,27 +1209,24 @@ function AlbumCard({
         <>
           <Text size="xs" tone="tertiary" family="mono">
             {[
-              album.releaseDate?.slice(0, 4),
-              `${album.trackCount} track${album.trackCount === 1 ? '' : 's'}`,
+              album.year,
+              album.trackCount == null
+                ? null
+                : `${album.trackCount} track${album.trackCount === 1 ? '' : 's'}`,
             ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
 
-          {album.hiRes ? (
+          {album.quality.lossless && (album.quality.bitDepth ?? 0) > 16 ? (
             <Badge tone="accent" size="sm">
               Hi-res
             </Badge>
           ) : null}
 
-          {/*
-            Not streamable means the subscription or the region does not cover
-            it, and it is worth saying on the card: the alternative is choosing
-            an album, reading its track list and being refused at the end.
-          */}
-          {album.streamable ? null : (
-            <Badge tone="warning" size="sm">
-              Unavailable
+          {album.quality.lossless ? null : (
+            <Badge tone="neutral" size="sm">
+              Lossy
             </Badge>
           )}
         </>

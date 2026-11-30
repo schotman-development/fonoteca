@@ -19,57 +19,67 @@ import {
   duration,
   fileSize,
   filingSummary,
-  formatLabel,
+  isActive,
+  jobLine,
   qualityLabel,
   readiness,
   unwantedRows,
-} from './qobuz.ts'
+} from './acquire.ts'
 
 const READY = {
+  id: 'qobuz',
+  name: 'Qobuz',
+  version: '1',
+  describesAlbums: true,
   configured: true,
   canDownload: true,
-  formatId: 27,
-  libraryPath: '/mnt/music',
-  busy: false,
 }
 
-test('a fully configured instance names the format it will ask for', () => {
-  const state = readiness(READY)
-
-  assert.equal(state.kind, 'ready')
-  assert.match(state.detail, /24-bit \/ 192 kHz/)
+test('a provider that can do everything says it is ready', () => {
+  assert.equal(readiness(READY).kind, 'ready')
 })
 
-test('an unconfigured instance names both settings it needs before anything works', () => {
-  const state = readiness({ ...READY, configured: false, canDownload: false })
+test('a provider that did not answer says why, and names the settings that point at it', () => {
+  const state = readiness({ ...READY, problem: 'Qobuz could not be reached' })
 
-  assert.equal(state.kind, 'unconfigured')
+  assert.equal(state.kind, 'unreachable')
+  assert.match(state.detail, /could not be reached/)
   assert.deepEqual(state.settings, [
-    'Fonoteca__Providers__Qobuz__AppId',
-    'Fonoteca__Providers__Qobuz__UserAuthToken',
+    'Fonoteca__Acquisition__Providers__qobuz__Url',
+    'Fonoteca__Acquisition__Providers__qobuz__Token',
   ])
 })
 
-test('a missing app secret leaves search working and says so', () => {
+test('a running provider with no credentials is not mistaken for an unreachable one', () => {
+  assert.equal(readiness({ ...READY, configured: false, canDownload: false }).kind, 'unconfigured')
+})
+
+test('a missing signing secret leaves search working and says so', () => {
   // The trap. `configured` is true, the screen works, and the failure waits
-  // until somebody presses Download — where it arrives as a signature error
-  // naming none of the four things that could have caused it.
+  // until somebody presses Download.
   const state = readiness({ ...READY, canDownload: false })
 
   assert.equal(state.kind, 'browse-only')
-  assert.deepEqual(state.settings, ['Fonoteca__Providers__Qobuz__AppSecret'])
   assert.match(state.detail, /Searching works/)
 })
 
-test('an unknown format id degrades to its number rather than lying', () => {
-  assert.equal(formatLabel(27), 'FLAC up to 24-bit / 192 kHz')
-  assert.equal(formatLabel(99), 'Format 99')
+test('quality is reported from what was claimed, and is absent when nothing was', () => {
+  const lossless = { lossless: true }
+
+  assert.equal(qualityLabel({ ...lossless, bitDepth: 24, sampleRateHz: 96_000 }), '24-bit / 96 kHz')
+  assert.equal(qualityLabel({ ...lossless, bitDepth: 16, sampleRateHz: 44_100 }), '16-bit / 44.1 kHz')
+  assert.equal(qualityLabel(lossless), 'Lossless')
+  assert.equal(qualityLabel({ lossless: false, codec: 'opus', bitrateKbps: 160 }), 'OPUS 160 kbps')
+  assert.equal(qualityLabel({ lossless: false }), 'Lossy')
+  assert.equal(qualityLabel(null), null)
 })
 
-test('quality is reported from what came back, and is absent when nothing was stated', () => {
-  assert.equal(qualityLabel(24, 96), '24-bit / 96 kHz')
-  assert.equal(qualityLabel(16, null), '16-bit')
-  assert.equal(qualityLabel(null, null), null)
+test('a download that has not finished says what it is doing', () => {
+  assert.equal(isActive({ state: 'Preparing' }), true)
+  assert.equal(isActive({ state: 'Done' }), false)
+  assert.equal(jobLine({ state: 'Preparing', progress: 0.426, message: null }), '43%')
+  assert.equal(jobLine({ state: 'Importing', progress: 1, message: 'Waiting for the library to be free.' }), 'Waiting for the library to be free.')
+  assert.equal(jobLine({ state: 'Done', progress: 1, message: null }), null)
 })
 
 test('durations are minutes and padded seconds', () => {

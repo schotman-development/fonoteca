@@ -1744,15 +1744,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/qobuz/status": {
+    "/api/acquire/providers": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Whether this instance can search and download, and at what quality. */
-        get: operations["GetQobuzStatus"];
+        /** The configured download providers and what each says about itself. */
+        get: operations["ListDownloadProviders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1761,7 +1761,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/qobuz/upgrades": {
+    "/api/acquire/upgrades": {
         parameters: {
             query?: never;
             header?: never;
@@ -1769,10 +1769,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Albums worth buying: held in a lossy encoding, held in part, or not held at all.
-         * @description Three lists, all read out of the catalogue with no request to Qobuz. `items` is quality — an album held in something worse than Qobuz sells. `incomplete` is completeness — an album whose release prints more tracks than the library holds, minus the ones whose folder still has unmatched files in it that could account for the gap. `missing` is the one that starts from a person rather than a file — records MusicBrainz credits to a followed artist that nothing here sits under, cut by `Discography.IsGap`. It needs the enrichment pass to have browsed those artists; `unbrowsedArtists` says how many it has not.
+         * Albums worth getting: held in a lossy encoding, held in part, or not held at all.
+         * @description Three lists, all read out of the catalogue with no request to any provider. `items` is quality — an album held in something worse than a shop sells. `incomplete` is completeness — an album whose release prints more tracks than the library holds, minus the ones whose folder still has unmatched files in it that could account for the gap. `missing` is the one that starts from a person rather than a file — records MusicBrainz credits to a followed artist that nothing here sits under, cut by `Discography.IsGap`. It needs the enrichment pass to have browsed those artists; `unbrowsedArtists` says how many it has not.
          */
-        get: operations["ListQobuzUpgrades"];
+        get: operations["ListUpgrades"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1781,15 +1781,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/qobuz/albums": {
+    "/api/acquire/downloads": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Search the Qobuz catalogue for albums. */
-        get: operations["SearchQobuzAlbums"];
+        /** Downloads asked for, newest first: the active ones and the last day's finished ones. */
+        get: operations["ListDownloads"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1798,7 +1798,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/qobuz/albums/{albumId}": {
+    "/api/acquire/downloads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One download's state and, once done, what it fetched and filed. */
+        get: operations["GetDownload"];
+        put?: never;
+        post?: never;
+        /** Stop a download that has not started importing. */
+        delete: operations["CancelDownload"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/acquire/{provider}/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search a provider for albums. */
+        get: operations["SearchOfferedAlbums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/acquire/{provider}/albums/{albumId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1806,7 +1841,7 @@ export interface paths {
             cookie?: never;
         };
         /** One album with its track list. */
-        get: operations["GetQobuzAlbum"];
+        get: operations["GetOfferedAlbum"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1815,7 +1850,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/qobuz/albums/{albumId}/download": {
+    "/api/acquire/{provider}/albums/{albumId}/download": {
         parameters: {
             query?: never;
             header?: never;
@@ -1825,17 +1860,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fetch an album into the library, replacing the copy already held when it is an upgrade.
-         * @description Finds the album folder already holding this album, if any, and then does what `upgrade` does with it. With none, the album lands under Artist/Album.
+         * Ask for an album, replacing the copy already held when it is an upgrade.
+         * @description Finds the album folder already holding this album, if any, and then does what `upgrade` does with it. With none, the album lands under Artist/Album. Answers 202 with the download once it is accepted, or 200 with the refusal where the offer was not an upgrade. Asking again for an album already being fetched answers that download.
          */
-        post: operations["DownloadQobuzAlbum"];
+        post: operations["DownloadOfferedAlbum"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/qobuz/albums/{albumId}/upgrade": {
+    "/api/acquire/{provider}/albums/{albumId}/upgrade": {
         parameters: {
             query?: never;
             header?: never;
@@ -1845,17 +1880,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Download an album and retire the one in the library it replaces.
-         * @description What Qobuz offers is compared with the album in the folder first, and nothing is downloaded unless it is better, or as good with tracks the album is missing. The download is then fetched into a hidden folder and measured before anything is decided: the old files are moved to Fonoteca:ReplacedPath keeping their layout and the new ones take their place, or the download is removed. Replacing needs Fonoteca:AllowFileReplacement.
+         * Ask for an album and retire the one in the library it replaces.
+         * @description What the provider offers is compared with the album in the folder first, and nothing is fetched unless it is better, or as good with tracks the album is missing. The download is then fetched into a hidden folder and measured before anything is decided: the old files are moved to Fonoteca:ReplacedPath keeping their layout and the new ones take their place, or the download is removed. Replacing needs Fonoteca:AllowFileReplacement.
          */
-        post: operations["UpgradeQobuzAlbum"];
+        post: operations["UpgradeOfferedAlbum"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/qobuz/albums/{albumId}/tracks/{trackId}/download": {
+    "/api/acquire/{provider}/albums/{albumId}/tracks/{trackId}/download": {
         parameters: {
             query?: never;
             header?: never;
@@ -1865,10 +1900,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fetch one track of an album into its Artist/Album folder.
+         * Ask for one track of an album, into its Artist/Album folder.
          * @description Nothing is filed or tagged: the track lands under the name a whole-album download would give it, so downloading the album again afterwards finds it and files the lot.
          */
-        post: operations["DownloadQobuzTrack"];
+        post: operations["DownloadOfferedTrack"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1919,6 +1954,23 @@ export interface components {
             recordingIds: null | string[];
             fileIds: null | string[];
         };
+        AlbumBody: {
+            id: string;
+            title: string;
+            artist: null | string;
+            artists: string[];
+            releaseDate: null | string;
+            releaseType: null | string;
+            label: null | string;
+            barcode: null | string;
+            /** Format: int32 */
+            trackCount: number;
+            /** Format: int32 */
+            discCount: number;
+            coverUrl: null | string;
+            quality: components["schemas"]["OfferedQualityBody"];
+            tracks: components["schemas"]["TrackBody"][];
+        };
         AlbumCard: {
             /** Format: uuid */
             id: string;
@@ -1959,6 +2011,7 @@ export interface components {
             folders: components["schemas"]["AttributionShare"][];
         };
         AlbumDownload: {
+            providerId: string;
             albumId: string;
             title: string;
             artist: null | string;
@@ -2175,6 +2228,17 @@ export interface components {
             certainty: string;
             /** Format: int32 */
             editionAlternatives: number;
+        };
+        AlbumSummaryBody: {
+            id: string;
+            title: string;
+            artist: null | string;
+            /** Format: int32 */
+            year: null | number;
+            /** Format: int32 */
+            trackCount: null | number;
+            coverUrl: null | string;
+            quality: components["schemas"]["OfferedQualityBody"];
         };
         AlbumTrackRow: {
             /** Format: int32 */
@@ -2616,6 +2680,25 @@ export interface components {
             monitored: boolean;
             /** Format: int32 */
             editions: number;
+        };
+        DownloadJobResponse: {
+            /** Format: uuid */
+            id: string;
+            provider: string;
+            albumId: string;
+            title: string;
+            artist: null | string;
+            kind: string;
+            trackId: null | string;
+            state: string;
+            /** Format: double */
+            progress: number;
+            message: null | string;
+            result: null | components["schemas"]["AlbumUpgrade"];
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            updatedUtc: string;
         };
         DuplicateAlbum: {
             /** Format: uuid */
@@ -3217,6 +3300,26 @@ export interface components {
             /** Format: int32 */
             files: number;
         };
+        OfferedQuality: {
+            lossless: boolean;
+            /** Format: int32 */
+            bitDepth?: null | number;
+            /** Format: double */
+            sampleRateHz?: null | number;
+            codec?: null | string;
+            /** Format: int32 */
+            bitrateKbps?: null | number;
+        };
+        OfferedQualityBody: {
+            lossless: boolean;
+            /** Format: int32 */
+            bitDepth?: null | number;
+            /** Format: double */
+            sampleRateHz?: null | number;
+            codec?: null | string;
+            /** Format: int32 */
+            bitrateKbps?: null | number;
+        };
         OpenQuestion: {
             id: string;
             kind: string;
@@ -3356,47 +3459,14 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
-        QobuzAlbumResponse: {
-            album: components["schemas"]["QobuzAlbumSummary"];
-            tracks: components["schemas"]["QobuzTrackResponse"][];
-        };
-        QobuzAlbumSummary: {
+        ProviderInfo: {
             id: string;
-            title: string;
-            artist: null | string;
-            releaseDate: null | string;
-            /** Format: int32 */
-            trackCount: number;
-            /** Format: int32 */
-            discCount: number;
-            hiRes: boolean;
-            /** Format: int32 */
-            maximumBitDepth: null | number;
-            /** Format: double */
-            maximumSamplingRate: null | number;
-            streamable: boolean;
-            coverUrl: null | string;
-        };
-        QobuzStatusResponse: {
+            name: string;
+            version: string;
+            describesAlbums: boolean;
             configured: boolean;
             canDownload: boolean;
-            /** Format: int32 */
-            formatId: number;
-            libraryPath: string;
-            busy: boolean;
-        };
-        QobuzTrackResponse: {
-            /** Format: int64 */
-            id: number;
-            title: string;
-            /** Format: int32 */
-            discNumber: number;
-            /** Format: int32 */
-            trackNumber: number;
-            performer: null | string;
-            /** Format: int32 */
-            durationSeconds: null | number;
-            streamable: boolean;
+            problem?: null | string;
         };
         RecordingCandidateRow: {
             /** Format: uuid */
@@ -3854,9 +3924,23 @@ export interface components {
             id: string;
             name: string;
         };
-        TrackDownload: {
+        TrackBody: {
+            id: string;
+            /** Format: int32 */
+            disc: number;
+            /** Format: int32 */
+            position: number;
+            title: string;
+            performer: null | string;
+            performers: null | string;
+            composer: null | string;
+            isrc: null | string;
             /** Format: int64 */
-            trackId: number;
+            durationMs: null | number;
+            available: boolean;
+        };
+        TrackDownload: {
+            trackId: string;
             /** Format: int32 */
             discNumber: number;
             /** Format: int32 */
@@ -3866,12 +3950,7 @@ export interface components {
             path: null | string;
             /** Format: int64 */
             sizeBytes: null | number;
-            /** Format: int32 */
-            formatId: null | number;
-            /** Format: int32 */
-            bitDepth: null | number;
-            /** Format: double */
-            samplingRate: null | number;
+            quality: null | components["schemas"]["OfferedQuality"];
             detail: null | string;
         };
         TrackListAlbum: {
@@ -7976,7 +8055,7 @@ export interface operations {
             };
         };
     };
-    GetQobuzStatus: {
+    ListDownloadProviders: {
         parameters: {
             query?: never;
             header?: never;
@@ -7991,12 +8070,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QobuzStatusResponse"];
+                    "application/json": components["schemas"]["ProviderInfo"][];
                 };
             };
         };
     };
-    ListQobuzUpgrades: {
+    ListUpgrades: {
         parameters: {
             query?: never;
             header?: never;
@@ -8016,12 +8095,9 @@ export interface operations {
             };
         };
     };
-    SearchQobuzAlbums: {
+    ListDownloads: {
         parameters: {
-            query: {
-                query: string;
-                limit?: number;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -8034,16 +8110,98 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QobuzAlbumSummary"][];
+                    "application/json": components["schemas"]["DownloadJobResponse"][];
                 };
             };
         };
     };
-    GetQobuzAlbum: {
+    GetDownload: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadJobResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CancelDownload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SearchOfferedAlbums: {
+        parameters: {
+            query: {
+                query: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumSummaryBody"][];
+                };
+            };
+        };
+    };
+    GetOfferedAlbum: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
                 albumId: string;
             };
             cookie?: never;
@@ -8056,7 +8214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QobuzAlbumResponse"];
+                    "application/json": components["schemas"]["AlbumBody"];
                 };
             };
             /** @description Not Found */
@@ -8068,7 +8226,7 @@ export interface operations {
             };
         };
     };
-    DownloadQobuzAlbum: {
+    DownloadOfferedAlbum: {
         parameters: {
             query?: {
                 confirmed?: boolean;
@@ -8076,6 +8234,7 @@ export interface operations {
             };
             header?: never;
             path: {
+                provider: string;
                 albumId: string;
             };
             cookie?: never;
@@ -8091,6 +8250,15 @@ export interface operations {
                     "application/json": components["schemas"]["AlbumUpgrade"];
                 };
             };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadJobResponse"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -8102,11 +8270,12 @@ export interface operations {
             };
         };
     };
-    UpgradeQobuzAlbum: {
+    UpgradeOfferedAlbum: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                provider: string;
                 albumId: string;
             };
             cookie?: never;
@@ -8126,6 +8295,15 @@ export interface operations {
                     "application/json": components["schemas"]["AlbumUpgrade"];
                 };
             };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadJobResponse"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -8137,13 +8315,14 @@ export interface operations {
             };
         };
     };
-    DownloadQobuzTrack: {
+    DownloadOfferedTrack: {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                provider: string;
                 albumId: string;
-                trackId: number;
+                trackId: string;
             };
             cookie?: never;
         };
@@ -8155,16 +8334,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AlbumDownload"];
+                    "application/json": components["schemas"]["AlbumUpgrade"];
                 };
             };
-            /** @description Conflict */
-            409: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/json": components["schemas"]["DownloadJobResponse"];
                 };
             };
         };

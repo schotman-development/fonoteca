@@ -17,7 +17,7 @@ import { useCan } from '../AccountGate.tsx'
 import { api } from '../api.ts'
 import { useApiQuery } from '../useApiQuery.ts'
 import styles from './DuplicatesPage.module.css'
-import { fileSize } from './qobuz.ts'
+import { fileSize } from './acquire.ts'
 
 type DuplicateAlbum = components['schemas']['DuplicateAlbum']
 type DuplicateSong = components['schemas']['DuplicateSong']

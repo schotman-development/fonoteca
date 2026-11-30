@@ -29,6 +29,7 @@ export type NavItem = {
     | '/library/duplicates'
     | '/files'
     | '/acquire'
+    | '/acquire/downloads'
   readonly label: string
   /**
    * Whether the link is current only on exactly this path.
@@ -158,7 +159,14 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         to: '/acquire',
         label: 'Acquire',
         exact: true,
-        keywords: ['qobuz', 'download', 'buy', 'purchase', 'acquire'],
+        keywords: ['qobuz', 'youtube', 'torrent', 'download', 'buy', 'purchase', 'acquire'],
+        role: 'Admin',
+      },
+      {
+        to: '/acquire/downloads',
+        label: 'Downloads',
+        exact: true,
+        keywords: ['downloads', 'progress', 'queue', 'acquire'],
         role: 'Admin',
       },
     ],

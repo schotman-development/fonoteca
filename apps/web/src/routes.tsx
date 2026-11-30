@@ -8,6 +8,7 @@ import { ArtistsPage } from './pages/ArtistsPage.tsx'
 import { ComposersPage } from './pages/ComposersPage.tsx'
 import { CompositionsPage } from './pages/CompositionsPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
+import { DownloadsPage } from './pages/DownloadsPage.tsx'
 import { DuplicatesPage } from './pages/DuplicatesPage.tsx'
 import { FilesPage } from './pages/FilesPage.tsx'
 import { GenrePage, GenresPage } from './pages/GenresPage.tsx'
@@ -260,6 +261,12 @@ const acquireRoute = createRoute({
   component: AcquirePage,
 })
 
+const downloadsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/acquire/downloads',
+  component: DownloadsPage,
+})
+
 const accountsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings/accounts',
@@ -286,6 +293,7 @@ const routeTree = rootRoute.addChildren([
   duplicatesRoute,
   filesRoute,
   acquireRoute,
+  downloadsRoute,
 ])
 
 export const router = createRouter({
@@ -298,6 +306,7 @@ export const router = createRouter({
 export {
   accountsRoute,
   acquireRoute,
+  downloadsRoute,
   artistRoute,
   artistsRoute,
   composersRoute,

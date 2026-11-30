@@ -24,7 +24,7 @@ import { FilePreviewPane } from './FilePreviewPane.tsx'
 import styles from './FilesPage.module.css'
 import { breadcrumbs, destinationFor, matchSummary, parentOf, uploadName } from './files.ts'
 import { FolderIdentify } from './IdentifyPage.tsx'
-import { fileSize } from './qobuz.ts'
+import { fileSize } from './acquire.ts'
 import { ALBUM_FOLDER_DEPTH } from './seating.ts'
 import { undoOutcome } from './tagUndo.ts'
 

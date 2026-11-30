@@ -2,22 +2,27 @@ import type { components } from '@fonoteca/api-client'
 import { describeError } from '@fonoteca/api-client'
 import { Badge, Button, Dialog, Stack, Table, TableCell, TableHeaderCell, Text } from '@fonoteca/ui'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { useCan } from '../AccountGate.tsx'
 import { api } from '../api.ts'
 import { useApiQuery } from '../useApiQuery.ts'
-import styles from './QobuzAlbumDialog.module.css'
 import {
   downloadSummary,
   duration,
   fileSize,
   filingSummary,
+  isActive,
+  jobLine,
+  jobState,
   OUTCOMES,
   qualityLabel,
-} from './qobuz.ts'
+} from './acquire.ts'
+import styles from './OfferedAlbumDialog.module.css'
 
-type QobuzAlbumSummary = components['schemas']['QobuzAlbumSummary']
+type AlbumSummary = components['schemas']['AlbumSummaryBody']
+type DownloadJob = components['schemas']['DownloadJobResponse']
+type AlbumUpgrade = components['schemas']['AlbumUpgrade']
 type AlbumDownload = components['schemas']['AlbumDownload']
 type AlbumReplacement = components['schemas']['AlbumReplacement']
 type AlbumFiling = components['schemas']['AlbumFiling']
@@ -32,14 +37,15 @@ export type Replacing = {
 
 type DownloadState =
   | { readonly status: 'idle' }
-  | { readonly status: 'running' }
-  | {
-      readonly status: 'done'
-      readonly result: AlbumDownload | null
-      readonly replacement: AlbumReplacement | null
-      readonly filing: AlbumFiling | null
-    }
+  | { readonly status: 'asking' }
+  | { readonly status: 'job'; readonly job: DownloadJob }
+  | { readonly status: 'refused'; readonly replacement: AlbumReplacement | null }
   | { readonly status: 'error'; readonly message: string }
+
+const isJob = (answer: DownloadJob | AlbumUpgrade): answer is DownloadJob => 'state' in answer
+
+/** How often an open dialog asks after its download. The rows are the truth; this is only a look. */
+const POLL_MS = 2_000
 
 /**
  * One album, its track list, and the button that spends the subscription.
@@ -47,21 +53,27 @@ type DownloadState =
  * A dialog rather than a route, for the old matching page's reason: the thing being
  * worked is the search result behind it, and dismissing an album should return
  * a person to the row they came from. There is also nothing to link to — a
- * Qobuz album id is somebody else's identifier for something this catalogue
- * does not hold.
+ * provider's album id is somebody else's identifier for something this
+ * catalogue does not hold.
+ *
+ * **Pressing the button starts a download and does not wait for it.** The
+ * server carries it out in the background, so this dialog only watches: close
+ * it and the download goes on, and the Downloads shelf on the page shows it.
  *
  * The track list is fetched rather than taken from the search result, because
  * the search does not carry one. That is one request per album opened, which is
  * the right trade: the alternative is a search that fetches thirty track lists
  * to show ten cards.
  */
-export function QobuzAlbumDialog({
+export function OfferedAlbumDialog({
+  provider,
   album,
   canDownload,
   replacing,
   onClose,
 }: {
-  readonly album: QobuzAlbumSummary
+  readonly provider: string
+  readonly album: AlbumSummary
   readonly canDownload: boolean
   readonly replacing?: Replacing | undefined
   readonly onClose: () => void
@@ -69,46 +81,69 @@ export function QobuzAlbumDialog({
   const admin = useCan('Admin')
   const [download, setDownload] = useState<DownloadState>({ status: 'idle' })
 
-  const state = useApiQuery(
-    () => api.get('/api/qobuz/albums/{albumId}', { params: { path: { albumId: album.id } } }),
-    [album.id],
+  const detail = useApiQuery(
+    () =>
+      api.get('/api/acquire/{provider}/albums/{albumId}', {
+        params: { path: { provider, albumId: album.id } },
+      }),
+    [provider, album.id],
   )
+
+  const watched = download.status === 'job' ? download.job : null
+
+  useEffect(() => {
+    if (watched === null || !isActive(watched)) return
+
+    const timer = setInterval(() => {
+      api
+        .get('/api/acquire/downloads/{id}', { params: { path: { id: watched.id } } })
+        .then((job) => setDownload({ status: 'job', job }))
+        // A look that failed is not a failed download; the next one asks again.
+        .catch(() => undefined)
+    }, POLL_MS)
+
+    return () => clearInterval(timer)
+  }, [watched?.id, watched?.state])
 
   // `confirmed` is a person saying to replace a folder whose files the API
   // could not show to be this album, `separate` that it is another album —
   // their two answers when it asks.
   async function start({ confirmed = false, separate = false } = {}) {
-    setDownload({ status: 'running' })
+    setDownload({ status: 'asking' })
 
     try {
+      const params = { path: { provider, albumId: album.id } }
+
       // Without a folder the API looks for the album in the library itself;
       // a separate album is downloaded as one, whichever way it was reached.
-      const upgrade =
+      const answer =
         replacing === undefined || separate
-          ? await api.post('/api/qobuz/albums/{albumId}/download', {
-              params: { path: { albumId: album.id }, query: { confirmed, separate } },
+          ? await api.post('/api/acquire/{provider}/albums/{albumId}/download', {
+              params: { ...params, query: { confirmed, separate } },
             })
-          : await api.post('/api/qobuz/albums/{albumId}/upgrade', {
-              params: { path: { albumId: album.id } },
+          : await api.post('/api/acquire/{provider}/albums/{albumId}/upgrade', {
+              params,
               // The file count travels with the folder so the API can refuse a
               // folder that turns out to hold more than the row said — a row's
               // folder is a prefix, and not every one of them is an album.
               json: { folder: replacing.folder, files: replacing.files, confirmed },
             })
 
-      setDownload({
-        status: 'done',
-        result: upgrade.download,
-        replacement: upgrade.replacement,
-        filing: upgrade.filing,
-      })
+      // Accepted: a download that now has an id. Otherwise the offer was
+      // refused before anything was fetched, and the answer says why.
+      setDownload(
+        isJob(answer)
+          ? { status: 'job', job: answer }
+          : { status: 'refused', replacement: answer.replacement },
+      )
     } catch (cause: unknown) {
       setDownload({ status: 'error', message: describeError(cause) })
     }
   }
 
-  const running = download.status === 'running'
-  const verdict = download.status === 'done' ? download.replacement?.verdict : undefined
+  const asking = download.status === 'asking'
+  const working = download.status === 'job' && isActive(download.job)
+  const verdict = download.status === 'refused' ? download.replacement?.verdict : undefined
   const asked = verdict === 'Unconfirmed' || verdict === 'SameTitle'
   // Downloaded separately it lands in its own Artist/Album: from a search asked
   // about only the folder it would land in, that folder, and refused.
@@ -118,24 +153,14 @@ export function QobuzAlbumDialog({
   return (
     <Dialog
       open
-      onClose={running ? () => undefined : onClose}
+      onClose={onClose}
       size="lg"
       title={album.title}
       description={album.artist ?? undefined}
       footer={
         <Stack gap={8} justify="end" align="center" wrap>
-          {/*
-            Disabled mid-download, and that is now only the button. The dialog
-            itself must stay dismissable: Escape closes a native <dialog>
-            without asking, so refusing to act on the close event left the
-            element shut with `open` still true and nothing able to re-open it.
-            Dialog reconciles that now; this button is a nudge, not a lock.
-
-            The transfer does go on writing files if somebody leaves — which is
-            what the busy state on the acquisition screen is for.
-          */}
-          <Button variant="ghost" onClick={onClose} disabled={running}>
-            {download.status === 'done' ? 'Done' : 'Cancel'}
+          <Button variant="ghost" onClick={onClose}>
+            {download.status === 'job' || download.status === 'refused' ? 'Close' : 'Cancel'}
           </Button>
 
           {/* The folder asked about may hold another album: this one can land beside it. */}
@@ -151,23 +176,25 @@ export function QobuzAlbumDialog({
               onClick={() => void start({ confirmed: asked })}
               disabled={
                 !canDownload ||
-                running ||
-                (download.status === 'done' && !asked) ||
-                !album.streamable ||
-                state.status !== 'ready'
+                asking ||
+                working ||
+                (download.status === 'job' && !asked) ||
+                detail.status !== 'ready'
               }
             >
-              {running
-                ? 'Downloading…'
+              {asking
+                ? 'Asking…'
                 : asked
                   ? 'Replace anyway'
-                  : download.status === 'done'
-                    ? download.result === null
-                      ? 'Not downloaded'
-                      : 'Downloaded'
-                    : replacing !== undefined
-                      ? 'Download and replace'
-                      : 'Download'}
+                  : working
+                    ? 'Downloading…'
+                    : download.status === 'job'
+                      ? download.job.state === 'Done'
+                        ? 'Downloaded'
+                        : 'Download again'
+                      : replacing !== undefined
+                        ? 'Download and replace'
+                        : 'Download'}
             </Button>
           ) : null}
         </Stack>
@@ -177,25 +204,21 @@ export function QobuzAlbumDialog({
         <Stack gap={8} align="center" wrap>
           <Text size="sm" tone="tertiary" family="mono">
             {[
-              album.releaseDate?.slice(0, 4),
-              `${album.trackCount} tracks`,
-              album.discCount > 1 ? `${album.discCount} discs` : null,
+              album.year,
+              album.trackCount == null ? null : `${album.trackCount} tracks`,
+              detail.status === 'ready' && detail.data.discCount > 1
+                ? `${detail.data.discCount} discs`
+                : null,
             ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
 
-          {qualityLabel(album.maximumBitDepth, album.maximumSamplingRate) !== null ? (
-            <Badge tone={album.hiRes ? 'accent' : 'neutral'} size="sm" mono>
-              {qualityLabel(album.maximumBitDepth, album.maximumSamplingRate)}
+          {qualityLabel(album.quality) !== null ? (
+            <Badge tone={album.quality.lossless ? 'accent' : 'neutral'} size="sm" mono>
+              {qualityLabel(album.quality)}
             </Badge>
           ) : null}
-
-          {album.streamable ? null : (
-            <Badge tone="warning" size="sm">
-              Your subscription does not cover this release
-            </Badge>
-          )}
         </Stack>
 
         {/*
@@ -206,8 +229,8 @@ export function QobuzAlbumDialog({
         <Text size="xs" tone="tertiary">
           Downloads land in the library as <code>Artist/Album/NN Title</code>. An album the library
           already holds is downloaded only if this is better or has tracks it is missing, and then
-          replaces it. Nothing is added to the catalogue by the download itself — the next library
-          scan is what catalogues them.
+          replaces it. The download runs on the server, so this window can be closed; the Downloads
+          list on the Acquire page shows how it is going.
         </Text>
 
         {/*
@@ -238,49 +261,64 @@ export function QobuzAlbumDialog({
           </div>
         ) : null}
 
-        {download.status === 'idle' || download.status === 'running' ? (
-          <TrackList state={state} />
+        {download.status === 'idle' || download.status === 'asking' ? (
+          <TrackList state={detail} />
         ) : null}
 
-        <div role="status" aria-live="polite" aria-busy={running}>
-          {running ? (
-            <Text tone="secondary">
-              Fetching {album.trackCount} track{album.trackCount === 1 ? '' : 's'}. This is one
-              request per track and stays open until the last one lands.
-            </Text>
-          ) : null}
-
+        <div role="status" aria-live="polite" aria-busy={asking || working}>
           {download.status === 'error' ? (
             <Stack direction="column" gap={4} align="start">
-              <Badge tone="danger">The download failed</Badge>
+              <Badge tone="danger">The download could not start</Badge>
               <Text size="sm" tone="tertiary">
                 {download.message}
               </Text>
             </Stack>
           ) : null}
 
-          {download.status === 'done' ? (
-            <Stack direction="column" gap={12}>
-              {download.result !== null ? <Result result={download.result} /> : null}
-              {download.replacement !== null ? (
-                <ReplacementResult
-                  replacement={download.replacement}
-                  filed={(download.filing?.filed ?? 0) > 0}
-                />
-              ) : null}
-              {download.filing !== null ? <FilingResult filing={download.filing} /> : null}
-            </Stack>
+          {download.status === 'refused' && download.replacement !== null ? (
+            <ReplacementResult replacement={download.replacement} filed={false} />
           ) : null}
+
+          {download.status === 'job' ? <JobResult job={download.job} /> : null}
         </div>
       </Stack>
     </Dialog>
   )
 }
 
+/** What a started download is doing now, and — once it is over — what it did. */
+export function JobResult({ job }: { readonly job: DownloadJob }) {
+  const state = jobState(job)
+  const line = jobLine(job)
+  const result = job.result
+
+  return (
+    <Stack direction="column" gap={12}>
+      <Stack gap={8} align="center" wrap>
+        <Badge tone={state.tone}>{state.label}</Badge>
+        {line !== null ? (
+          <Text size="sm" tone="tertiary">
+            {line}
+          </Text>
+        ) : null}
+      </Stack>
+
+      {result?.download != null ? <Result result={result.download} /> : null}
+      {result?.replacement != null ? (
+        <ReplacementResult
+          replacement={result.replacement}
+          filed={(result.filing?.filed ?? 0) > 0}
+        />
+      ) : null}
+      {result?.filing != null ? <FilingResult filing={result.filing} /> : null}
+    </Stack>
+  )
+}
+
 function TrackList({
   state,
 }: {
-  readonly state: ReturnType<typeof useApiQuery<components['schemas']['QobuzAlbumResponse']>>
+  readonly state: ReturnType<typeof useApiQuery<components['schemas']['AlbumBody']>>
 }) {
   if (state.status === 'loading') {
     return (
@@ -328,15 +366,13 @@ function TrackList({
             <tr key={track.id}>
               <TableCell numeric>
                 <Text size="xs" family="mono" tone="tertiary">
-                  {state.data.album.discCount > 1
-                    ? `${track.discNumber}-${track.trackNumber}`
-                    : track.trackNumber}
+                  {state.data.discCount > 1 ? `${track.disc}-${track.position}` : track.position}
                 </Text>
               </TableCell>
               <TableCell>
                 <Stack gap={8} align="center" wrap>
                   <Text size="sm">{track.title}</Text>
-                  {track.streamable ? null : (
+                  {track.available ? null : (
                     <Badge tone="warning" size="sm">
                       Not offered
                     </Badge>
@@ -345,7 +381,7 @@ function TrackList({
               </TableCell>
               <TableCell numeric>
                 <Text size="xs" family="mono" tone="tertiary">
-                  {duration(track.durationSeconds) ?? '—'}
+                  {duration(track.durationMs == null ? null : track.durationMs / 1000) ?? '—'}
                 </Text>
               </TableCell>
             </tr>
@@ -432,7 +468,7 @@ function Result({ result }: { readonly result: AlbumDownload }) {
                   */}
                   <TableCell>
                     <Text size="xs" family="mono" tone="tertiary">
-                      {qualityLabel(track.bitDepth, track.samplingRate) ?? '—'}
+                      {qualityLabel(track.quality) ?? '—'}
                     </Text>
                   </TableCell>
                   <TableCell numeric>
