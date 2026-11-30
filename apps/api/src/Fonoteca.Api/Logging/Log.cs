@@ -20,7 +20,7 @@ namespace Fonoteca.Api.Logging;
 ///   1220-1249  identification — fingerprinting, AcoustID, tag writing
 ///   1250-1279  enrichment — recordings, works and artists from MusicBrainz
 ///   1280-1289  candidate warming — filling the worklist's answers ahead of a click
-///   1290-1299  acquisition — manual Qobuz downloads into staging
+///   1290-1299  acquisition — manual downloads from providers
 ///   1400-1409  the file manager — trashing, moving and uploading by hand
 ///   1700-1709  Subsonic streams — transcodes
 ///   1300-1399  external providers — in Fonoteca.Providers.Logging.ProviderLog,
@@ -378,6 +378,12 @@ internal static partial class Log
     public static partial void FileDecodeComplaint(ILogger logger, string path, string complaint);
 
     [LoggerMessage(
+        EventId = 1505,
+        Level = LogLevel.Error,
+        Message = "Download job {JobId} failed unexpectedly and was marked failed.")]
+    public static partial void DownloadJobCrashed(ILogger logger, Guid jobId, Exception cause);
+
+    [LoggerMessage(
         EventId = 1295,
         Level = LogLevel.Information,
         Message = "Replacement refused for '{Folder}': {Verdict}. Nothing was moved.")]
@@ -637,7 +643,7 @@ internal static partial class Log
         Message = "Candidate warming failed; the next sweep tries again.")]
     public static partial void CandidateWarmSweepFailed(ILogger logger, Exception cause);
 
-    /// <summary>An album a person asked Qobuz for, once every track has landed.</summary>
+    /// <summary>An album a person asked a provider for, once every track has landed.</summary>
     /// <remarks>
     /// Information, and one line per album rather than per track: acquisition is
     /// a manual act, so there are tens of these a day rather than 100,000.
@@ -645,9 +651,9 @@ internal static partial class Log
     [LoggerMessage(
         EventId = 1290,
         Level = LogLevel.Information,
-        Message = "Qobuz album {AlbumId} downloaded: {Downloaded} of {Total} tracks into {Folder}")]
-    public static partial void QobuzAlbumDownloaded(
-        ILogger logger, string albumId, int downloaded, int total, string folder);
+        Message = "{Provider} album {AlbumId} downloaded: {Downloaded} of {Total} tracks into {Folder}")]
+    public static partial void AlbumDownloaded(
+        ILogger logger, string provider, string albumId, int downloaded, int total, string folder);
 
     /// <summary>One track of an album that could not be fetched.</summary>
     /// <remarks>
@@ -657,9 +663,9 @@ internal static partial class Log
     [LoggerMessage(
         EventId = 1291,
         Level = LogLevel.Warning,
-        Message = "Qobuz track {TrackId} of album {AlbumId} was not downloaded")]
-    public static partial void QobuzTrackFailed(
-        ILogger logger, long trackId, string albumId, Exception cause);
+        Message = "{Provider} track {TrackId} of album {AlbumId} was not downloaded")]
+    public static partial void TrackNotDownloaded(
+        ILogger logger, string provider, string trackId, string albumId, Exception cause);
 
     /// <summary>An album given up on because the refusal was not about one track.</summary>
     /// <remarks>
@@ -669,10 +675,10 @@ internal static partial class Log
     [LoggerMessage(
         EventId = 1292,
         Level = LogLevel.Error,
-        Message = "Qobuz album {AlbumId} abandoned after {Attempted} tracks; the refusal was not "
+        Message = "{Provider} album {AlbumId} abandoned after {Attempted} tracks; the refusal was not "
             + "about a track")]
-    public static partial void QobuzAlbumAbandoned(
-        ILogger logger, string albumId, int attempted, Exception cause);
+    public static partial void AlbumAbandoned(
+        ILogger logger, string provider, string albumId, int attempted, Exception cause);
 
     /// <summary>An album a person moved out of staging and into the library.</summary>
     /// <remarks>
@@ -868,13 +874,13 @@ internal static partial class Log
     [LoggerMessage(
         EventId = 1503,
         Level = LogLevel.Information,
-        Message = "MusicBrainz was not asked about Qobuz album {Album} at download, which is filed as the shop described it: {Reason}")]
+        Message = "MusicBrainz was not asked about album {Album} at download, which is filed as the shop described it: {Reason}")]
     public static partial void DownloadNotLookedUp(ILogger logger, string album, string reason);
 
     [LoggerMessage(
         EventId = 1504,
         Level = LogLevel.Information,
-        Message = "The sleeve of Qobuz album {Album} was not kept at download; the album page and the cover stage ask for one as for any album: {Reason}")]
+        Message = "The sleeve of album {Album} was not kept at download; the album page and the cover stage ask for one as for any album: {Reason}")]
     public static partial void DownloadSleeveNotKept(ILogger logger, string album, string reason);
 
     [LoggerMessage(

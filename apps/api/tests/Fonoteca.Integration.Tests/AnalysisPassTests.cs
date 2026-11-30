@@ -176,7 +176,7 @@ public sealed class AnalysisPassTests(PostgresFixture postgres) : IAsyncLifetime
 
         using var client = _factory!.CreateClient();
 
-        var before = await client.GetFromJsonAsync<UpgradeListResponse>(new Uri("/api/qobuz/upgrades", UriKind.Relative), Token);
+        var before = await client.GetFromJsonAsync<UpgradeListResponse>(new Uri("/api/acquire/upgrades", UriKind.Relative), Token);
         Assert.DoesNotContain(before!.Items, item => item.Reason == "BelowHiRes");
 
         await using (var db = PostgresFixture.CreateContext(_connectionString))
@@ -187,7 +187,7 @@ public sealed class AnalysisPassTests(PostgresFixture postgres) : IAsyncLifetime
             await db.SaveChangesAsync(Token);
         }
 
-        var after = await client.GetFromJsonAsync<UpgradeListResponse>(new Uri("/api/qobuz/upgrades", UriKind.Relative), Token);
+        var after = await client.GetFromJsonAsync<UpgradeListResponse>(new Uri("/api/acquire/upgrades", UriKind.Relative), Token);
 
         var padded = Assert.Single(after!.Items, item => item.Reason == "BelowHiRes");
         Assert.Equal(["FLAC 16/44.1"], padded.Formats);

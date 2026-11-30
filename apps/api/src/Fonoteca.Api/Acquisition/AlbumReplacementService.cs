@@ -7,7 +7,6 @@ using Fonoteca.Domain.Abstractions;
 using Fonoteca.Domain.Acquisition;
 using Fonoteca.Domain.Catalogue;
 using Fonoteca.Ingest;
-using Fonoteca.Providers.Qobuz;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -70,6 +69,7 @@ namespace Fonoteca.Api.Acquisition;
 public sealed class AlbumReplacementService(
     FonotecaDbContext db,
     IAudioProbe probe,
+    IAudioMeasurer measurer,
     FileSystemAudioFileStore store,
     IOptions<FonotecaOptions> options,
     IClock clock,
@@ -91,7 +91,7 @@ public sealed class AlbumReplacementService(
     /// its folder, and that prefix is the artist's whole discography.
     /// </remarks>
     public async Task<IReadOnlyList<HeldFolder>> HeldAsync(
-        QobuzAlbum album,
+        OfferedAlbum album,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(album);
@@ -170,7 +170,7 @@ public sealed class AlbumReplacementService(
     /// only share its title.
     /// </returns>
     private async Task<(HashSet<ReleaseGroupId> Matched, HashSet<ReleaseGroupId> Titled)> AlbumsAsync(
-        QobuzAlbum album,
+        OfferedAlbum album,
         CancellationToken cancellationToken)
     {
         var held = db.MediaFiles
@@ -203,14 +203,16 @@ public sealed class AlbumReplacementService(
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var upc = Barcodes.Normalise(album.Upc);
+        var upc = Barcodes.Normalise(album.Barcode);
         var bare = UpgradeReplacement.WithoutEditionNote(album.Title);
-        IReadOnlyList<QobuzAlbum> asked = bare.Length > 0 && bare != album.Title ? [album, album with { Title = bare }] : [album];
+        IReadOnlyList<OfferedAlbum> asked = bare.Length > 0 && bare != album.Title ? [album, album with { Title = bare }] : [album];
+        var keyOf = (OfferedAlbum offered) => new AlbumKey(offered.Title, offered.Artist, offered.ReleaseDate, offered.Barcode);
 
         var matched = groups
             .Where(group => (upc is not null && group.Barcodes.Any(barcode => Barcodes.Normalise(barcode) == upc))
-                || QobuzCovers.Match(
+                || AlbumMatch.Find(
                     asked,
+                    keyOf,
                     group.Title,
                     string.Concat(group.Credits.Select(credit => (credit.CreditedAs ?? credit.Name) + credit.JoinPhrase)),
                     [.. group.Credits
@@ -255,16 +257,14 @@ public sealed class AlbumReplacementService(
     /// With <c>Fonoteca:AllowFileReplacement</c> off it refuses here too, since
     /// a download fetched to replace an album is only ever kept in its place.
     /// </remarks>
-    /// <param name="formatId">The encoding downloads ask for, <c>QobuzOptions.FormatId</c>.</param>
-    /// <param name="confirmed">
+        /// <param name="confirmed">
     /// A person has said to replace the folder though its files cannot be
     /// shown to be this album: filed under another, or under none.
     /// </param>
     public async Task<AlbumReplacement?> RefuseOfferAsync(
         string folder,
         int expectedFiles,
-        QobuzAlbum album,
-        int formatId,
+        OfferedAlbum album,
         bool confirmed,
         CancellationToken cancellationToken = default)
     {
@@ -309,20 +309,20 @@ public sealed class AlbumReplacementService(
                 trimmed,
                 question,
                 titled
-                    ? $"'{trimmed}' holds an album of the same title as Qobuz's '{album.Title}' that neither barcode "
+                    ? $"'{trimmed}' holds an album of the same title as the provider's '{album.Title}' that neither barcode "
                         + "nor billing shows to be it. Replace it, or download this as a separate album. Nothing was "
                         + "downloaded."
                     : (filed.Count == 0
-                        ? $"Nothing in '{trimmed}' is filed under an album, so it cannot be shown to be Qobuz's '{album.Title}'."
-                        : $"The files in '{trimmed}' are filed under an album that neither barcode nor billing shows to be Qobuz's '{album.Title}'.")
+                        ? $"Nothing in '{trimmed}' is filed under an album, so it cannot be shown to be the provider's '{album.Title}'."
+                        : $"The files in '{trimmed}' are filed under an album that neither barcode nor billing shows to be the provider's '{album.Title}'.")
                     + " Confirm to replace it anyway. Nothing was downloaded.");
         }
 
         var heldTracks = HeldTracks(old);
-        var streamable = album.Tracks.Count(track => track.Streamable);
+        var streamable = album.AvailableTracks;
 
         var verdict = UpgradeReplacement.Offer(
-            [.. old.Select(file => file.Quality)], heldTracks, Offered(album, formatId), streamable);
+            [.. old.Select(file => file.Quality)], heldTracks, album.Quality.ToAudioQuality(), streamable);
 
         if (verdict != ReplacementVerdict.Replace)
         {
@@ -336,7 +336,7 @@ public sealed class AlbumReplacementService(
             : AlbumReplacement.Refused(
                 trimmed,
                 ReplacementVerdict.Replace,
-                "Qobuz offers an upgrade of this album, but Fonoteca:AllowFileReplacement is off, so "
+                "The provider offers an upgrade of this album, but Fonoteca:AllowFileReplacement is off, so "
                 + "nothing was downloaded.");
     }
 
@@ -371,7 +371,7 @@ public sealed class AlbumReplacementService(
 
             if (Directory.Exists(fetched)) Directory.Delete(fetched, recursive: true);
 
-            store.PruneEmptyDirectories(new LibraryPath(QobuzDownloadService.ReplacementArea));
+            store.PruneEmptyDirectories(new LibraryPath(AlbumFetch.ReplacementArea));
 
             if (!replaced)
             {
@@ -606,50 +606,9 @@ public sealed class AlbumReplacementService(
 
     }
 
-    /// <summary>
-    /// The encoding a download of this album comes back in: its own ceiling,
-    /// capped by the format asked for.
-    /// </summary>
-    /// <remarks>
-    /// Format 5 is the only MP3 tier, 6 is CD, 7 stops at 96 kHz and 27 at
-    /// 192 — the table on <c>QobuzOptions.FormatId</c>. A lossless album that
-    /// states no ceiling is taken to be a CD, the least Qobuz sells as FLAC.
-    /// </remarks>
-    internal static AudioQuality Offered(QobuzAlbum album, int formatId)
-    {
-        if (formatId == 5)
-        {
-            return new AudioQuality
-            {
-                Codec = "mp3",
-                SampleRateHz = 44_100,
-                Channels = 2,
-                BitrateBps = 320_000,
-                IsLossless = false,
-            };
-        }
-
-        var (depth, rate) = formatId switch
-        {
-            6 => (16, 44_100),
-            7 => (24, 96_000),
-            _ => (24, 192_000),
-        };
-
-        return new AudioQuality
-        {
-            Codec = "flac",
-            SampleRateHz = Math.Min((int)Math.Round((album.MaximumSamplingRate ?? 44.1) * 1000), rate),
-            Channels = 2,
-            BitDepth = Math.Min(album.MaximumBitDepth ?? 16, depth),
-            BitrateBps = 0,
-            IsLossless = true,
-        };
-    }
-
     /// <summary>Whether a download was fetched into the hidden area to replace an album.</summary>
     private static bool FetchedToReplace(AlbumDownload download) =>
-        download.Folder.StartsWith(QobuzDownloadService.ReplacementArea + "/", StringComparison.Ordinal);
+        download.Folder.StartsWith(AlbumFetch.ReplacementArea + "/", StringComparison.Ordinal);
 
     /// <summary>
     /// Moves a download fetched to replace an album into that album's folder.
@@ -733,8 +692,29 @@ public sealed class AlbumReplacementService(
                 // A complaint is the decoder objecting to bytes that were
                 // downloaded seconds ago, so it is not a quality reading — it is
                 // a reason not to trade anything for them.
-                if (reading is { DecodedCleanly: true }) measured.Add(reading.Quality);
-                else Log.ReplacementFileNotMeasured(logger, track.Path);
+                if (reading is not { DecodedCleanly: true })
+                {
+                    Log.ReplacementFileNotMeasured(logger, track.Path);
+                    continue;
+                }
+
+                // The header's depth is the file's claim: 16-bit audio padded
+                // into a 24-bit container states 24. The analysis decode says how
+                // many bits the audio really uses, and that is what the held
+                // album was ranked on (`AudioAnalysis.Decided`). A tool that will
+                // not run throws, which drops the track and refuses the
+                // replacement rather than trusting the header.
+                var analysis = await measurer
+                    .MeasureAsync(new LibraryPath(track.Path), cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (analysis is null)
+                {
+                    Log.ReplacementFileNotMeasured(logger, track.Path);
+                    continue;
+                }
+
+                measured.Add(AudioAnalysis.Decided(reading.Quality, analysis.Measurement)!);
             }
             catch (OperationCanceledException)
             {
@@ -829,18 +809,18 @@ public sealed class AlbumReplacementService(
     private static string ExplainOffer(ReplacementVerdict verdict, int heldTracks, int offered) => verdict switch
     {
         ReplacementVerdict.NothingArrived =>
-            "Qobuz offers none of this album's tracks. Nothing was downloaded.",
+            "The provider offers none of this album's tracks. Nothing was downloaded.",
 
         ReplacementVerdict.Incomplete =>
-            $"Qobuz offers {offered} tracks and the album here has {heldTracks} — usually a "
+            $"The provider offers {offered} tracks and the album here has {heldTracks} — usually a "
             + "licensing gap. Replacing would lose the rest, so nothing was downloaded.",
 
         ReplacementVerdict.NotBetter when offered > heldTracks =>
-            $"Qobuz's album has {offered} tracks to the {heldTracks} here, but at a lower quality than the "
+            $"The provider's album has {offered} tracks to the {heldTracks} here, but at a lower quality than the "
             + "best file already held. Nothing was downloaded.",
 
         ReplacementVerdict.NotBetter =>
-            "Qobuz offers nothing better than the best file already held, and no tracks it is "
+            "The provider offers nothing better than the best file already held, and no tracks it is "
             + "missing. Nothing was downloaded.",
 
         ReplacementVerdict.NotMeasured =>

@@ -18,7 +18,7 @@ namespace Fonoteca.Integration.Tests;
 /// barcode at download, by the weekly sweep, by ISRC, and at once when a person
 /// names the album.
 /// </summary>
-public sealed partial class QobuzFilingTests
+public sealed partial class DownloadFilingTests
 {
     private static readonly Mbid RumoursRelease = new(Guid.Parse("4b1c2e0a-0000-4000-8000-000000000001"));
     private static readonly Mbid RumoursGroup = new(Guid.Parse("4b1c2e0a-0000-4000-8000-000000000002"));

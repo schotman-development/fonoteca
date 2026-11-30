@@ -14,10 +14,9 @@ namespace Fonoteca.Integration.Tests;
 /// because nothing called AcoustID — the failure was a key that was plainly set
 /// and lookups refused anyway.
 ///
-/// Qobuz is the same shape and worse: three settings, nested one level deeper
-/// than everything around them, and two of the three fail in ways that look
-/// like something else. A wrong app id reads as an expired session, a missing
-/// secret reads as a download bug.
+/// Qobuz is the same shape and worse: settings nested one level deeper than
+/// everything around them, and a wrong app id reads as an expired session. The
+/// download providers add one more level, <c>Acquisition:Providers:&lt;id&gt;</c>.
 ///
 /// No host and no database. What is under test is <c>IConfiguration</c>'s
 /// double-underscore mapping onto these properties, which needs neither — and a
@@ -33,11 +32,11 @@ public sealed class QobuzConfigurationTests
         var options = Bind(new Dictionary<string, string?>
         {
             ["Fonoteca__Providers__Qobuz__AppId"] = "an-app-id",
-            ["Fonoteca__Providers__Qobuz__AppSecret"] = "a-secret",
             ["Fonoteca__Providers__Qobuz__UserAuthToken"] = "a-token",
-            ["Fonoteca__Providers__Qobuz__FormatId"] = "6",
             ["Fonoteca__Providers__Qobuz__MinRequestIntervalMs"] = "1500",
-            ["Fonoteca__Download__TrackDelayMs"] = "750",
+            ["Fonoteca__Acquisition__Providers__qobuz__Url"] = "http://localhost:5200",
+            ["Fonoteca__Acquisition__Providers__qobuz__Token"] = "a-provider-token",
+            ["Fonoteca__Acquisition__PollSeconds"] = "9",
 
             // The two that decide whether music can be taken away, and where it
             // goes. A name that binds to nothing here is a flag that reads as
@@ -48,13 +47,13 @@ public sealed class QobuzConfigurationTests
         });
 
         Assert.Equal("an-app-id", options.Providers.Qobuz.AppId);
-        Assert.Equal("a-secret", options.Providers.Qobuz.AppSecret);
         Assert.Equal("a-token", options.Providers.Qobuz.UserAuthToken);
         Assert.True(options.AllowFileReplacement);
         Assert.Equal("/mnt/music-replaced", options.ReplacedPath);
-        Assert.Equal(6, options.Providers.Qobuz.FormatId);
         Assert.Equal(1500, options.Providers.Qobuz.MinRequestIntervalMs);
-        Assert.Equal(750, options.Download.TrackDelayMs);
+        Assert.Equal("http://localhost:5200", options.Acquisition.Providers["qobuz"].Url);
+        Assert.Equal("a-provider-token", options.Acquisition.Providers["qobuz"].Token);
+        Assert.Equal(9, options.Acquisition.PollSeconds);
     }
 
     [Fact]
@@ -66,12 +65,9 @@ public sealed class QobuzConfigurationTests
         var options = Bind([]);
 
         Assert.Empty(options.Providers.Qobuz.AppId);
-        Assert.Empty(options.Providers.Qobuz.AppSecret);
         Assert.Empty(options.Providers.Qobuz.UserAuthToken);
-
-        // Hi-res, because asking high costs nothing — Qobuz serve the best
-        // encoding a release has up to the request.
-        Assert.Equal(27, options.Providers.Qobuz.FormatId);
+        Assert.Empty(options.Acquisition.Providers);
+        Assert.Equal(5, options.Acquisition.PollSeconds);
     }
 
     private static FonotecaOptions Bind(Dictionary<string, string?> environment) =>

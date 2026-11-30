@@ -50,6 +50,7 @@ public sealed class FonotecaDbContext(DbContextOptions<FonotecaDbContext> option
     public DbSet<PlaylistPlacement> PlaylistPlacements => Set<PlaylistPlacement>();
     public DbSet<PlayQueue> PlayQueues => Set<PlayQueue>();
     public DbSet<Play> Plays => Set<Play>();
+    public DbSet<DownloadJob> DownloadJobs => Set<DownloadJob>();
     public DbSet<Relationship> Relationships => Set<Relationship>();
     public DbSet<Contribution> Contributions => Set<Contribution>();
     public DbSet<RecordingSession> RecordingSessions => Set<RecordingSession>();
@@ -538,6 +539,28 @@ public sealed class FonotecaDbContext(DbContextOptions<FonotecaDbContext> option
             e.HasQueryFilter(x => x.AccountId == AccountId);
             e.HasIndex(x => new { x.AccountId, x.PlayedUtc }).IsUnique();
             e.HasIndex(x => x.AccountId).HasFilter("\"ForwardedUtc\" IS NULL").HasDatabaseName("IX_Plays_AccountId_Unforwarded");
+        });
+
+        builder.Entity<DownloadJob>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Provider).HasMaxLength(64).IsRequired();
+            e.Property(x => x.AlbumId).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(500).IsRequired();
+            e.Property(x => x.Artist).HasMaxLength(500);
+            e.Property(x => x.TrackId).HasMaxLength(200);
+            e.Property(x => x.HeldFolder).HasMaxLength(4096);
+            e.Property(x => x.ActorId).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ProviderDownloadId).HasMaxLength(200);
+            e.Property(x => x.Message).HasMaxLength(2000);
+            e.Property(x => x.ResultJson).HasColumnType("jsonb");
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.State).HasConversion<string>().HasMaxLength(16);
+
+            // The worker's whole query: what is still going.
+            e.HasIndex(x => x.State).HasFilter("\"State\" IN ('Queued', 'Preparing', 'Importing')")
+                .HasDatabaseName("IX_DownloadJobs_State_Active");
+            e.HasIndex(x => new { x.Provider, x.AlbumId });
         });
 
         builder.Entity<ArtistCredit>(e =>

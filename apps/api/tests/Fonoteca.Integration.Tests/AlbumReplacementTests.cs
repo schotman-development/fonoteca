@@ -7,7 +7,6 @@ using Fonoteca.Domain.Abstractions;
 using Fonoteca.Domain.Catalogue;
 using Fonoteca.Fixtures;
 using Fonoteca.Ingest;
-using Fonoteca.Providers.Qobuz;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -25,7 +24,7 @@ namespace Fonoteca.Integration.Tests;
 /// that a refusal moves <b>nothing</b>.
 ///
 /// The download half is not stubbed. It is already covered by
-/// <c>QobuzDownloadTests</c>, and what makes this operation dangerous is not
+/// <c>AlbumFetchTests</c>, and what makes this operation dangerous is not
 /// where the bytes came from; it is what happens to the bytes that were already
 /// there. So the "download" is real files placed on disk and an
 /// <see cref="AlbumDownload"/> describing them, which is exactly what the
@@ -36,13 +35,15 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
 {
     private const string OldFolder = "Old Artist/Old Album (2003)";
     private const string NewFolder = "New Artist/New Album";
-    private const string Fetched = QobuzDownloadService.ReplacementArea + "/1";
+    private const string Fetched = AlbumFetch.ReplacementArea + "/1";
 
     private string _connectionString = string.Empty;
     private string _root = string.Empty;
     private string _archive = string.Empty;
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private readonly List<string> _temporaryFiles = [];
 
     public async ValueTask InitializeAsync()
     {
@@ -58,6 +59,8 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
 
     public ValueTask DisposeAsync()
     {
+        foreach (var file in _temporaryFiles) File.Delete(file);
+
         foreach (var directory in new[] { _root, _archive })
         {
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
@@ -93,6 +96,44 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         // And the emptied directories are gone, so the library does not fill up
         // with the skeletons of replaced albums.
         Assert.False(Directory.Exists(Path.Combine(_root, "Old Artist")));
+    }
+
+    [Fact]
+    public async Task AFileDeclaringMoreBitsThanItsAudioUsesDoesNotReplaceAnAlbumItEqualsOrLoses()
+    {
+        Assert.SkipUnless(Corpus.IsAvailable, "ffmpeg is not on PATH; source ~/.local/opt/env.sh.");
+
+        // A CD rip written into a 24-bit container: the header says 24, the
+        // audio uses 16. Held is a real 24-bit album, so ranking on the header
+        // would be a tie, and ranking on the claim of a provider an upgrade.
+        await GivenHeldAsync(Cd() with { BitDepth = 24 }, $"{OldFolder}/01 Track.flac");
+        var padded = Reencode("padded.flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24");
+        var download = GivenDownloaded(padded, $"{NewFolder}/01 Track.flac");
+
+        var result = await Service().ReplaceAsync(OldFolder, 0, download, Token);
+
+        Assert.Equal(ReplacementVerdict.NotBetter, result.Verdict);
+        Assert.Equal(0, result.Archived);
+        Assert.True(File.Exists(Path.Combine(_root, "Old Artist", "Old Album (2003)", "01 Track.flac")));
+    }
+
+    [Fact]
+    public async Task AGenuineHigherDepthStillReplacesACdRip()
+    {
+        Assert.SkipUnless(Corpus.IsAvailable, "ffmpeg is not on PATH; source ~/.local/opt/env.sh.");
+
+        await GivenHeldAsync(Cd(), $"{OldFolder}/01 Track.flac");
+
+        // Scaled by a non-power-of-two and dithered, so the low bits carry signal.
+        var real = Reencode(
+            "real24.flac", "-af", "volume=0.7,aresample=osf=s32:dither_method=triangular",
+            "-sample_fmt", "s32", "-bits_per_raw_sample", "24");
+        var download = GivenDownloaded(real, $"{NewFolder}/01 Track.flac");
+
+        var result = await Service().ReplaceAsync(OldFolder, 0, download, Token);
+
+        Assert.Equal(ReplacementVerdict.Replace, result.Verdict);
+        Assert.Equal(1, result.Archived);
     }
 
     [Fact]
@@ -407,8 +448,8 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
             Tracks =
             [
                 download.Tracks[0],
-                new TrackDownload(2, 1, 2, "Track 2", TrackOutcome.Skipped, null, null, null, null, null,
-                    "Qobuz does not offer this track."),
+                new TrackDownload("2", 1, 2, "Track 2", TrackOutcome.Skipped, null, null, null,
+                    "The provider does not offer this track."),
             ],
         };
 
@@ -478,7 +519,7 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
             Tracks =
             [
                 download.Tracks[0],
-                new TrackDownload(2, 1, 2, "Track 2", TrackOutcome.Failed, null, null, null, null, null,
+                new TrackDownload("2", 1, 2, "Track 2", TrackOutcome.Failed, null, null, null,
                     "The transfer was cut short."),
             ],
         };
@@ -513,18 +554,18 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         await GivenHeldAsync(Mp3(), $"{OldFolder}/01 Track.mp3");
 
         // Lossless for a lossy album: go ahead.
-        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, depth: 16, rate: 44.1), 27, true, Token));
+        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), true, Token));
 
         // An MP3 for an MP3 is no upgrade, whatever the shop's album could do.
-        var mp3 = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, depth: 24, rate: 96), 5, true, Token);
+        var mp3 = await Service().RefuseOfferAsync(OldFolder, 1, OfferMp3(), true, Token);
         Assert.Equal(ReplacementVerdict.NotBetter, mp3?.Verdict);
 
         // Fewer tracks offered than held: refused, nothing fetched.
-        var shorter = await Service().RefuseOfferAsync(OldFolder, 1, Offer(0, depth: 24, rate: 96), 27, true, Token);
+        var shorter = await Service().RefuseOfferAsync(OldFolder, 1, Offer(0, 24, 96), true, Token);
         Assert.Equal(ReplacementVerdict.NothingArrived, shorter?.Verdict);
 
         // And with replacement off, refused rather than fetched only to be removed.
-        var off = await Service(allowReplacement: false).RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), 27, true, Token);
+        var off = await Service(allowReplacement: false).RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), true, Token);
         Assert.Contains("AllowFileReplacement", off?.Detail, StringComparison.Ordinal);
     }
 
@@ -533,13 +574,13 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
     {
         await GivenHeldAsync(Cd(), $"{OldFolder}/01 Track.flac");
 
-        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(2, 16, 44.1), 27, true, Token));
+        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(2, 16, 44.1), true, Token));
 
-        var same = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), 27, true, Token);
+        var same = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), true, Token);
         Assert.Equal(ReplacementVerdict.NotBetter, same?.Verdict);
 
         // A hi-res album fetched as CD is a CD, and the CD is already here.
-        var capped = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 24, 96), 6, true, Token);
+        var capped = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), true, Token);
         Assert.Equal(ReplacementVerdict.NotBetter, capped?.Verdict);
     }
 
@@ -596,7 +637,7 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         await GivenHeldAsync(Mp3(), $"{OldFolder}/01 Track.mp3");
         File.Copy(Corpus.Mp3, Path.Combine(_root, "Old Artist", "Old Album (2003)", "07 Stray.mp3"));
 
-        var refused = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), 27, true, Token);
+        var refused = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), true, Token);
 
         Assert.Equal(ReplacementVerdict.NotHeld, refused?.Verdict);
         Assert.Contains("07 Stray.mp3", refused!.Detail, StringComparison.Ordinal);
@@ -641,7 +682,7 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
             Tracks = [.. album.Tracks.Select(track => track with { Title = $"{track.Title} (Album Version)" })],
         };
 
-        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 2, retitled, 27, true, Token));
+        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 2, retitled, true, Token));
     }
 
     [Fact]
@@ -654,11 +695,11 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
 
         Assert.Single(await Service().HeldAsync(Offer(1, 16, 44.1), Token));
 
-        var asked = await Service().RefuseOfferAsync("Old Artist/Old Album", 1, Offer(1, 16, 44.1), 27, false, Token);
+        var asked = await Service().RefuseOfferAsync("Old Artist/Old Album", 1, Offer(1, 16, 44.1), false, Token);
         Assert.Equal(ReplacementVerdict.Unconfirmed, asked?.Verdict);
 
         // And confirmed, it goes ahead.
-        Assert.Null(await Service().RefuseOfferAsync("Old Artist/Old Album", 1, Offer(1, 16, 44.1), 27, true, Token));
+        Assert.Null(await Service().RefuseOfferAsync("Old Artist/Old Album", 1, Offer(1, 16, 44.1), true, Token));
     }
 
     [Fact]
@@ -666,17 +707,17 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
     {
         await GivenHeldAsync(Mp3(), $"{OldFolder}/01 Track.mp3");
 
-        var asked = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), 27, false, Token);
+        var asked = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), false, Token);
         Assert.Equal(ReplacementVerdict.Unconfirmed, asked?.Verdict);
 
         // Asked before the offer is judged, and judged once confirmed.
-        var mp3 = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 24, 96), 5, false, Token);
+        var mp3 = await Service().RefuseOfferAsync(OldFolder, 1, OfferMp3(), false, Token);
         Assert.Equal(ReplacementVerdict.Unconfirmed, mp3?.Verdict);
 
-        mp3 = await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 24, 96), 5, true, Token);
+        mp3 = await Service().RefuseOfferAsync(OldFolder, 1, OfferMp3(), true, Token);
         Assert.Equal(ReplacementVerdict.NotBetter, mp3?.Verdict);
 
-        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), 27, true, Token));
+        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1), true, Token));
     }
 
     [Fact]
@@ -688,8 +729,8 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         Assert.Single(await Service().HeldAsync(Offer(1, 16, 44.1) with { Title = "Old Album (Deluxe Edition)" }, Token));
 
         // Matched outright, so nobody is asked.
-        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1) with { Title = "Old Album (Deluxe Edition)" }, 27, false, Token));
-        Assert.Single(await Service().HeldAsync(Offer(1, 16, 44.1) with { Title = "The Collection", Upc = "0602557383867" }, Token));
+        Assert.Null(await Service().RefuseOfferAsync(OldFolder, 1, Offer(1, 16, 44.1) with { Title = "Old Album (Deluxe Edition)" }, false, Token));
+        Assert.Single(await Service().HeldAsync(Offer(1, 16, 44.1) with { Title = "The Collection", Barcode = "0602557383867" }, Token));
         Assert.Empty(await Service().HeldAsync(Offer(1, 16, 44.1) with { Title = "Old Album (Live)" }, Token));
     }
 
@@ -706,13 +747,13 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         Assert.Equal("Someone/Porgy and Bess (1959)", found.Folder);
         Assert.Equal(
             ReplacementVerdict.SameTitle,
-            (await Service().RefuseOfferAsync(found.Folder, 1, offer, 27, false, Token))?.Verdict);
+            (await Service().RefuseOfferAsync(found.Folder, 1, offer, false, Token))?.Verdict);
 
         // Asked before the offer is judged: no upgrade of that album, it may
         // still be another one to download.
         Assert.Equal(
             ReplacementVerdict.SameTitle,
-            (await Service().RefuseOfferAsync(found.Folder, 1, offer with { Tracks = [] }, 27, false, Token))?.Verdict);
+            (await Service().RefuseOfferAsync(found.Folder, 1, offer with { Tracks = [] }, false, Token))?.Verdict);
     }
 
     [Fact]
@@ -723,7 +764,7 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         await GivenHeldAsync(Mp3(), $"{OldFolder}/02 Track.mp3");
         await FileUnderAsync("Another Album", artist: "Someone Else");
 
-        var asked = await Service().RefuseOfferAsync(OldFolder, 2, Offer(2, 16, 44.1), 27, false, Token);
+        var asked = await Service().RefuseOfferAsync(OldFolder, 2, Offer(2, 16, 44.1), false, Token);
         Assert.Equal(ReplacementVerdict.Unconfirmed, asked?.Verdict);
     }
 
@@ -817,7 +858,7 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         var folder = Path.Combine(_root, "Old Artist", "Old Album (2003)");
         Assert.Empty(Directory.GetDirectories(folder));
         Assert.Equal(2, Directory.GetFiles(folder).Length);
-        Assert.False(Directory.Exists(Path.Combine(_root, QobuzDownloadService.ReplacementArea)));
+        Assert.False(Directory.Exists(Path.Combine(_root, AlbumFetch.ReplacementArea)));
     }
 
     /// <summary>Gives files a track link, as the attribution pass would.</summary>
@@ -906,6 +947,31 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         await db.SaveChangesAsync(Token);
     }
 
+    /// <summary>The corpus FLAC run through ffmpeg with the given arguments, in the test's own folder.</summary>
+    private string Reencode(string name, params string[] arguments)
+    {
+        var target = Path.Combine(Path.GetTempPath(), $"fonoteca-reencode-{Guid.NewGuid():N}-{name}");
+        _temporaryFiles.Add(target);
+
+        var start = new System.Diagnostics.ProcessStartInfo("ffmpeg")
+        {
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+        };
+        foreach (var argument in new[] { "-v", "error", "-y", "-i", Corpus.Flac }.Concat(arguments).Append(target))
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        Assert.True(process.ExitCode == 0, error);
+
+        return target;
+    }
+
     /// <summary>Real bytes on disk, and the download result that describes them.</summary>
     private AlbumDownload GivenDownloaded(string source, params string[] paths)
     {
@@ -919,8 +985,8 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
             File.Copy(source, absolute, overwrite: true);
 
             tracks.Add(new TrackDownload(
-                number, 1, number, $"Track {number}", TrackOutcome.Downloaded,
-                path, new FileInfo(absolute).Length, 27, 24, 96, null));
+                number.ToString(CultureInfo.InvariantCulture), 1, number, $"Track {number}", TrackOutcome.Downloaded,
+                path, new FileInfo(absolute).Length, new OfferedQuality(true, 24, 96_000), null));
 
             number++;
         }
@@ -928,13 +994,14 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         var folder = string.Join('/', paths[0].Split('/')[..2]);
 
         return new AlbumDownload(
-            "1", "New Album", "New Artist", folder, tracks.Count, tracks.Count,
+            "fake", "1", "New Album", "New Artist", folder, tracks.Count, tracks.Count,
             DateTimeOffset.UtcNow, tracks);
     }
 
     private AlbumReplacementService Service(bool allowReplacement = true, IClock? clock = null) =>
         new(PostgresFixture.CreateContext(_connectionString),
             new FfprobeAudioProbe(new FileSystemAudioFileStore(_root), "ffprobe"),
+            new FfmpegAudioMeasurer(new FileSystemAudioFileStore(_root), "ffmpeg"),
             new FileSystemAudioFileStore(_root),
             Options.Create(new FonotecaOptions
             {
@@ -950,11 +1017,18 @@ public sealed class AlbumReplacementTests(PostgresFixture postgres) : IAsyncLife
         public DateTimeOffset UtcNow => now;
     }
 
-    /// <summary>What Qobuz says of an album called Old Album by Old Artist.</summary>
-    private static QobuzAlbum Offer(int tracks, int depth, double rate) =>
-        new("1", "Old Album", "Old Artist", "2003-01-01", tracks, 1, depth > 16, depth, rate, true, null,
+    /// <summary>What a provider says of a lossless album called Old Album by Old Artist.</summary>
+    private static OfferedAlbum Offer(int tracks, int depth, double rate) =>
+        Offered(tracks, new OfferedQuality(true, depth, rate * 1000));
+
+    /// <summary>The same album offered as MP3 320, whatever else the provider could do.</summary>
+    private static OfferedAlbum OfferMp3() =>
+        Offered(1, new OfferedQuality(false, Codec: "mp3", BitrateKbps: 320));
+
+    private static OfferedAlbum Offered(int tracks, OfferedQuality quality) =>
+        new("fake", "1", "Old Album", "Old Artist", [], "2003-01-01", null, null, null, tracks, 1, null, quality,
             [.. Enumerable.Range(1, tracks).Select(number =>
-                new QobuzTrack(number, $"Track {number}", 1, number, null, null, Streamable: true))]);
+                new OfferedTrack(number.ToString(CultureInfo.InvariantCulture), 1, number, $"Track {number}", null, null, null, null, null, true))]);
 
     private static AudioQuality Cd() => new()
     {

@@ -6,7 +6,6 @@ using Fonoteca.Domain.Abstractions;
 using Fonoteca.Domain.Acquisition;
 using Fonoteca.Domain.Catalogue;
 using Fonoteca.Domain.Events;
-using Fonoteca.Providers.Qobuz;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -80,8 +79,8 @@ public sealed class DownloadFiling(
     /// are filed under it rather than under a release minted from the shop.
     /// </param>
     public async Task<DownloadFiled> FileAsync(
-        QobuzAlbum album,
-        IReadOnlyList<(QobuzTrack Track, string Path)> landed,
+        OfferedAlbum album,
+        IReadOnlyList<(OfferedTrack Track, string Path)> landed,
         string actorId,
         MusicBrainzRelease? known = null,
         CancellationToken cancellationToken = default)
@@ -104,8 +103,8 @@ public sealed class DownloadFiling(
     }
 
     private async Task<DownloadFiled> AttemptAsync(
-        QobuzAlbum album,
-        IReadOnlyList<(QobuzTrack Track, string Path)> landed,
+        OfferedAlbum album,
+        IReadOnlyList<(OfferedTrack Track, string Path)> landed,
         string actorId,
         MusicBrainzRelease? known,
         CancellationToken cancellationToken)
@@ -187,7 +186,7 @@ public sealed class DownloadFiling(
                         actorId,
                         now,
                         JsonSerializer.Serialize(new FiledPayload(
-                            album.Id, album.Upc, known?.Id.Value, [.. filed.Select(id => id.Value)], kept)),
+                            album.ProviderId, album.Id, album.Barcode, known?.Id.Value, [.. filed.Select(id => id.Value)], kept)),
                         correlation),
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -199,7 +198,7 @@ public sealed class DownloadFiling(
     }
 
     /// <summary>Where a track goes: a slot and its recording, or nowhere.</summary>
-    private delegate (TrackId Track, RecordingId Recording)? Seat(QobuzTrack track);
+    private delegate (TrackId Track, RecordingId Recording)? Seat(OfferedTrack track);
 
     /// <summary>The MusicBrainz release, written as attribution writes one, and its slots by disc and position.</summary>
     private static async Task<(ReleaseId, ReleaseGroupId?, Seat)> MusicBrainzsAsync(
@@ -211,8 +210,8 @@ public sealed class DownloadFiling(
         var (release, group) = await writer.UpsertAsync(known, null, cancellationToken).ConfigureAwait(false);
 
         return (release, group, track =>
-            writer.TrackIdAt(release, track.DiscNumber, track.TrackNumber) is { } slot
-            && writer.RecordingIdAt(release, track.DiscNumber, track.TrackNumber) is { } recording
+            writer.TrackIdAt(release, track.Disc, track.Position) is { } slot
+            && writer.RecordingIdAt(release, track.Disc, track.Position) is { } recording
                 ? (slot, recording)
                 : null);
     }
@@ -220,7 +219,7 @@ public sealed class DownloadFiling(
     /// <summary>The shop's release — found again by its barcode, or minted — and its slots, minted as tracks need them.</summary>
     private static async Task<(ReleaseId, ReleaseGroupId?, Seat)> ShopsAsync(
         FonotecaDbContext db,
-        QobuzAlbum album,
+        OfferedAlbum album,
         CancellationToken cancellationToken)
     {
         var release = await ReleaseAsync(db, album, cancellationToken).ConfigureAwait(false);
@@ -256,7 +255,7 @@ public sealed class DownloadFiling(
         return (release.Id, release.ReleaseGroupId, track =>
         {
             var slot = slots.FirstOrDefault(candidate =>
-                candidate.DiscNumber == track.DiscNumber && candidate.Position == track.TrackNumber);
+                candidate.DiscNumber == track.Disc && candidate.Position == track.Position);
 
             if (slot is null)
             {
@@ -276,9 +275,9 @@ public sealed class DownloadFiling(
                     Id = TrackId.New(),
                     ReleaseId = release.Id,
                     RecordingId = recording.Id,
-                    DiscNumber = track.DiscNumber,
-                    Position = track.TrackNumber,
-                    Number = track.TrackNumber.ToString(CultureInfo.InvariantCulture),
+                    DiscNumber = track.Disc,
+                    Position = track.Position,
+                    Number = track.Position.ToString(CultureInfo.InvariantCulture),
                     Title = track.Title,
                     Length = track.Duration,
                 };
@@ -292,9 +291,9 @@ public sealed class DownloadFiling(
     }
 
     /// <summary>The release minted from an earlier download of this barcode, or a new one.</summary>
-    private static async Task<Release> ReleaseAsync(FonotecaDbContext db, QobuzAlbum album, CancellationToken cancellationToken)
+    private static async Task<Release> ReleaseAsync(FonotecaDbContext db, OfferedAlbum album, CancellationToken cancellationToken)
     {
-        if (album.Upc is { } barcode
+        if (album.Barcode is { } barcode
             && await db.Releases
                 .Where(release => release.Mbid == null && release.Barcode == barcode && release.ReleaseGroupId != null)
                 .OrderBy(release => release.Id)
@@ -325,7 +324,7 @@ public sealed class DownloadFiling(
             ReleasedMonth = date.Month,
             ReleasedDay = date.Day,
             Label = album.Label,
-            Barcode = album.Upc,
+            Barcode = album.Barcode,
             TrackCount = album.TrackCount,
             DiscCount = album.DiscCount,
         };
@@ -393,7 +392,7 @@ public sealed class DownloadFiling(
         }
     }
 
-    private sealed record FiledPayload(string Qobuz, string? Barcode, Guid? MusicBrainz, IReadOnlyList<Guid> Files, int Kept);
+    private sealed record FiledPayload(string Provider, string Album, string? Barcode, Guid? MusicBrainz, IReadOnlyList<Guid> Files, int Kept);
 }
 
 /// <summary>What filing a download into the catalogue did.</summary>

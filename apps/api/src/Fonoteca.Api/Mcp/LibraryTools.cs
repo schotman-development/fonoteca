@@ -770,63 +770,63 @@ public sealed class LibraryTools(IServiceProvider services, IOptions<JsonOptions
                 cancellationToken)
             .ConfigureAwait(false));
 
-    [McpServerTool(Name = "search_qobuz_albums", ReadOnly = true)]
-    [Description("Search the Qobuz catalogue for albums. Returns Qobuz album ids for the other Qobuz tools.")]
-    public async Task<string> SearchQobuzAlbums(
+    [McpServerTool(Name = "list_download_providers", ReadOnly = true)]
+    [Description("The configured download providers (for example qobuz, youtube, torrent) and what each says about itself: whether it is configured, whether it can download, and whether it describes albums.")]
+    public async Task<string> ListDownloadProviders(CancellationToken cancellationToken = default) =>
+        Answer(await AcquireEndpoints.ListProviders(Get<DownloadProviders>(), cancellationToken).ConfigureAwait(false));
+
+    [McpServerTool(Name = "search_offered_albums", ReadOnly = true)]
+    [Description("Search one download provider for albums. Returns the provider's album ids for the other download tools.")]
+    public async Task<string> SearchOfferedAlbums(
+        string provider,
         string query,
         int limit = 10,
         CancellationToken cancellationToken = default) =>
-        Answer(await QobuzEndpoints
-            .SearchAlbums(query, Get<QobuzClient>(), cancellationToken, limit)
+        Answer(await AcquireEndpoints
+            .SearchAlbums(provider, query, Get<DownloadProviders>(), cancellationToken, limit)
             .ConfigureAwait(false));
 
-    [McpServerTool(Name = "get_qobuz_album", ReadOnly = true)]
-    [Description("One Qobuz album with its track list and each track's Qobuz id.")]
-    public async Task<string> GetQobuzAlbum(string albumId, CancellationToken cancellationToken = default) =>
-        Answer(await QobuzEndpoints.GetAlbum(albumId, Get<QobuzClient>(), cancellationToken).ConfigureAwait(false));
+    [McpServerTool(Name = "get_offered_album", ReadOnly = true)]
+    [Description("One provider's album with its track list and each track's id.")]
+    public async Task<string> GetOfferedAlbum(string provider, string albumId, CancellationToken cancellationToken = default) =>
+        Answer(await AcquireEndpoints.GetAlbum(provider, albumId, Get<DownloadProviders>(), cancellationToken).ConfigureAwait(false));
 
-    [McpServerTool(Name = "download_qobuz_album")]
+    [McpServerTool(Name = "download_album")]
     [Description(
-        "Download a Qobuz album into the library, spending the owner's Qobuz subscription. Asking again for an "
-        + "album whose download was interrupted fetches only the missing tracks, then files and tags the "
-        + "whole folder. An album already held is replaced only where Qobuz's is better or has more tracks, "
-        + "and only with file replacement on. Refused while a library pass runs. Show the owner the album "
-        + "before calling this.")]
-    public async Task<string> DownloadQobuzAlbum(
+        "Ask a download provider for an album, spending whatever that provider costs the owner. The download runs "
+        + "in the background: this answers with the download, whose progress list_downloads shows. Asking again "
+        + "for an album already being fetched answers that download; an interrupted one resumes. An album "
+        + "already held is replaced only where the provider's is better or has more tracks, and only with file "
+        + "replacement on; then this answers the refusal instead. Show the owner the album before calling this.")]
+    public async Task<string> DownloadAlbum(
+        string provider,
         string albumId,
         [Description("The owner has said to replace the held folder though its files cannot be shown to be this album.")] bool confirmed = false,
         [Description("The owner has said this is not the album held, to be downloaded as one of its own.")] bool separate = false,
         CancellationToken cancellationToken = default) =>
-        Answer(await QobuzEndpoints
-            .DownloadAlbum(
-                albumId,
-                confirmed,
-                separate,
-                Get<QobuzClient>(),
-                Get<IOptions<QobuzOptions>>(),
-                Get<QobuzDownloadService>(),
-                Get<AlbumReplacementService>(),
-                Get<Acquiring>(),
-                cancellationToken)
+        Answer(await AcquireEndpoints
+            .DownloadAlbum(provider, albumId, confirmed, separate, Get<AcquisitionService>(), Get<ICallerContext>(), cancellationToken)
             .ConfigureAwait(false));
 
-    [McpServerTool(Name = "download_qobuz_track")]
+    [McpServerTool(Name = "download_track")]
     [Description(
-        "Download one track of a Qobuz album into its Artist/Album folder, named as a whole-album download "
-        + "names it. Nothing is filed or tagged; download_qobuz_album afterwards finds the track and files "
-        + "the folder. A track already on disk is skipped. Track ids come from get_qobuz_album.")]
-    public async Task<string> DownloadQobuzTrack(
+        "Ask a download provider for one track of an album, into its Artist/Album folder, named as a whole-album "
+        + "download names it. Nothing is filed or tagged; download_album afterwards finds the track and files "
+        + "the folder. A track already on disk is skipped. Track ids come from get_offered_album.")]
+    public async Task<string> DownloadTrack(
+        string provider,
         string albumId,
-        long trackId,
+        string trackId,
         CancellationToken cancellationToken = default) =>
-        Answer(await QobuzEndpoints
-            .DownloadTrack(
-                albumId,
-                trackId,
-                Get<QobuzClient>(),
-                Get<QobuzDownloadService>(),
-                Get<Acquiring>(),
-                cancellationToken)
+        Answer(await AcquireEndpoints
+            .DownloadTrack(provider, albumId, trackId, Get<AcquisitionService>(), Get<ICallerContext>(), cancellationToken)
+            .ConfigureAwait(false));
+
+    [McpServerTool(Name = "list_downloads", ReadOnly = true)]
+    [Description("Downloads asked for: the active ones with their progress, and the last day's finished ones with what they fetched and filed.")]
+    public async Task<string> ListDownloads(CancellationToken cancellationToken = default) =>
+        Answer(await AcquireEndpoints
+            .ListDownloads(Get<FonotecaDbContext>(), Get<IClock>(), cancellationToken)
             .ConfigureAwait(false));
 
     /// <summary>A handler's result as the tool's answer, or its problem document as the tool's error.</summary>

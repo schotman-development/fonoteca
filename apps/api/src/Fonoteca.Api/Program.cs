@@ -301,18 +301,14 @@ builder.Services.AddSingleton<NowPlayingBoard>();
 builder.Services.AddSingleton<ListenBrainzService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ListenBrainzService>());
 
-// Manual acquisition. Registered unconditionally like the other two, so an
-// unconfigured instance answers "not configured" from the endpoint rather than
-// failing to resolve a service. Nothing here runs on its own: no hosted
-// service, no worklist, no schedule.
+// The Qobuz catalogue the API itself reads: covers, discovery, shop genres. Signing
+// and downloading live in the Qobuz provider service (ADR 0023).
 builder.Services.AddQobuz(options =>
 {
     var qobuz = fonoteca.Providers.Qobuz;
 
     options.AppId = qobuz.AppId;
-    options.AppSecret = qobuz.AppSecret;
     options.UserAuthToken = qobuz.UserAuthToken;
-    options.FormatId = qobuz.FormatId;
 
     // Clamped here rather than annotated on the options class: these settings
     // are nested, and ValidateDataAnnotations does not recurse into complex
@@ -332,7 +328,14 @@ builder.Services.AddAlbumBooklets();
 builder.Services.AddAlbumGenres();
 
 // Singleton, because the one-at-a-time semaphore in it has to be one semaphore.
-builder.Services.AddSingleton<QobuzDownloadService>();
+builder.Services.AddDownloadProviders(fonoteca.Acquisition);
+builder.Services.AddSingleton<AlbumFetch>();
+builder.Services.AddScoped<AlbumImport>();
+builder.Services.AddScoped<AcquisitionService>();
+
+// A singleton and a hosted service, so a request can wake it and shutdown can
+// stop it between jobs.
+builder.Services.AddSingleton<DownloadWorker>();
 
 // ---------------------------------------------------------------------------
 // Web
@@ -440,6 +443,9 @@ builder.Services.ConfigureHttpJsonOptions(json =>
 // the build-time OpenAPI generator, `dotnet ef` — would otherwise execute them
 // as a side effect of `dotnet build`. See StartupTasks.
 builder.Services.AddHostedService<StartupTasks>();
+
+// After StartupTasks: its first round reads DownloadJobs, which the migration it runs creates.
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DownloadWorker>());
 builder.Services.AddHostedService<HeartbeatService>();
 
 builder.Services
@@ -484,7 +490,7 @@ app.MapSystemEndpoints();
 app.MapLibraryEndpoints();
 app.MapFileEndpoints();
 app.MapCatalogueEndpoints();
-app.MapQobuzEndpoints();
+app.MapAcquireEndpoints();
 app.MapHub<JobsHub>(JobsHub.Route);
 
 // Not part of the contract packages/api-client is generated from. Its bearer

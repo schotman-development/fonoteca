@@ -266,7 +266,7 @@ public sealed class ProbePassTests(PostgresFixture postgres) : IAsyncLifetime
 
         // Before the pass, the FLAC is not a question — nothing has looked at it.
         var before = await client.GetFromJsonAsync<UpgradeListResponse>(
-            new Uri("/api/qobuz/upgrades", UriKind.Relative), Token);
+            new Uri("/api/acquire/upgrades", UriKind.Relative), Token);
 
         Assert.NotNull(before);
         Assert.DoesNotContain(before.Items, item => item.Reason == "BelowHiRes");
@@ -274,7 +274,7 @@ public sealed class ProbePassTests(PostgresFixture postgres) : IAsyncLifetime
         await RunAsync();
 
         var after = await client.GetFromJsonAsync<UpgradeListResponse>(
-            new Uri("/api/qobuz/upgrades", UriKind.Relative), Token);
+            new Uri("/api/acquire/upgrades", UriKind.Relative), Token);
 
         Assert.NotNull(after);
 

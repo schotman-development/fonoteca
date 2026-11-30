@@ -451,7 +451,7 @@ public sealed class AccountEndpointTests(PostgresFixture postgres) : IAsyncLifet
             ("POST", "/api/catalogue/folders/tags"),
             ("PUT", $"/api/catalogue/albums/{Guid.NewGuid()}/genres"),
             ("PUT", $"/api/catalogue/recordings/{Guid.NewGuid()}/work"),
-            ("POST", "/api/qobuz/albums/1/download"),
+            ("POST", "/api/acquire/qobuz/albums/1/download"),
         })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), new Uri(route, UriKind.Relative));
@@ -603,6 +603,7 @@ public sealed class AccountEndpointTests(PostgresFixture postgres) : IAsyncLifet
             "DELETE /api/account/keys/{id:guid} Admin|Settings",
             "DELETE /api/account/listenbrainz Admin|Settings",
             "DELETE /api/accounts/{id:guid} Admin",
+            "DELETE /api/acquire/downloads/{id:guid} Admin",
             "DELETE /api/catalogue/artists/{id:guid}/banner CoverArt",
             "DELETE /api/catalogue/artists/{id:guid}/portrait CoverArt",
             "DELETE /api/catalogue/playlists/{file} -",
@@ -660,8 +661,9 @@ public sealed class AccountEndpointTests(PostgresFixture postgres) : IAsyncLifet
             "POST /api/library/probe Admin",
             "POST /api/library/scan Admin",
             "POST /api/library/tags Admin",
-            "POST /api/qobuz/albums/{albumId}/download Admin",
-            "POST /api/qobuz/albums/{albumId}/upgrade Admin",
+            "POST /api/acquire/{provider}/albums/{albumId}/download Admin",
+            "POST /api/acquire/{provider}/albums/{albumId}/tracks/{trackId}/download Admin",
+            "POST /api/acquire/{provider}/albums/{albumId}/upgrade Admin",
             "PUT /api/catalogue/albums/{id:guid}/genres CoverArt",
             "PUT /api/catalogue/recordings/{id:guid}/work CoverArt",
         ];

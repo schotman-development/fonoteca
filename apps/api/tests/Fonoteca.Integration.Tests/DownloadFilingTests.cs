@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Fonoteca.Api.Acquisition;
 using Fonoteca.Api.Endpoints;
 using Fonoteca.Api.Library;
+using Fonoteca.Download.Contract;
 using Fonoteca.Domain.Abstractions;
 using Fonoteca.Domain.Acquisition;
 using Fonoteca.Domain.Catalogue;
@@ -20,57 +21,48 @@ namespace Fonoteca.Integration.Tests;
 
 /// <summary>
 /// A download filed into the catalogue as the shop described it, and its tags
-/// written (ADR 0011): a stubbed Qobuz, a real disk and a real catalogue.
+/// written (ADR 0011): a provider that describes albums, a real disk and a real catalogue.
 /// </summary>
 [Collection(nameof(PostgresCollection))]
-public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncLifetime
+public sealed partial class DownloadFilingTests(PostgresFixture postgres) : IAsyncLifetime
 {
-    private const string Album = """
-        {"id":"1","title":"Rumours","artist":{"name":"Fleetwood Mac"},"upc":"0603497941032",
-         "label":{"name":"Rhino/Warner Records"},"release_date_original":"1977-02-04",
-         "tracks_count":2,"media_count":1,"maximum_bit_depth":16,"maximum_sampling_rate":44.1,
-         "tracks":{"items":[
-           {"id":55,"title":"The Chain","track_number":1,"media_number":1,"streamable":true,"duration":270,
-            "isrc":"USWB10101361","performer":{"name":"Fleetwood Mac"},
-            "performers":"Fleetwood Mac, MainArtist - Ken Caillat, Producer - Stevie Nicks, Vocals, Writer"},
-           {"id":56,"title":"Dreams","track_number":2,"media_number":1,"streamable":true,"duration":257,
-            "isrc":"USWB10101367","performer":{"name":"Fleetwood Mac"},
-            "performers":"Fleetwood Mac, MainArtist - Stevie Nicks, Vocals, Writer"}]}}
-        """;
+    private static readonly OfferedQualityBody Cd = new(true, 16, 44_100);
 
-    private const string Tusk = """
-        {"id":"2","title":"Tusk","artist":{"name":"Fleetwood Mac"},"upc":"0081227946320",
-         "release_date_original":"1979-10-12","tracks_count":1,"media_count":1,
-         "tracks":{"items":[
-           {"id":57,"title":"Over & Over","track_number":1,"media_number":1,"streamable":true,"duration":275,
-            "isrc":"USWB19900001","performer":{"name":"Fleetwood Mac"},"performers":"Fleetwood Mac, MainArtist"}]}}
-        """;
+    private static AlbumBody Rumours1(string? cover = null, string barcode = "0603497941032") =>
+        new("1", "Rumours", "Fleetwood Mac", ["Fleetwood Mac"], "1977-02-04", "album", "Rhino/Warner Records",
+            barcode, 2, 1, cover, Cd,
+            [
+                new("55", 1, 1, "The Chain", "Fleetwood Mac", "Fleetwood Mac, MainArtist - Ken Caillat, Producer - Stevie Nicks, Vocals, Writer", null, "USWB10101361", 270_000, true),
+                new("56", 1, 2, "Dreams", "Fleetwood Mac", "Fleetwood Mac, MainArtist - Stevie Nicks, Vocals, Writer", null, "USWB10101367", 257_000, true),
+            ]);
+
+    private static readonly AlbumBody Tusk = new(
+        "2", "Tusk", "Fleetwood Mac", ["Fleetwood Mac"], "1979-10-12", null, null, "0081227946320", 1, 1, null, Cd,
+        [new("57", 1, 1, "Over & Over", "Fleetwood Mac", "Fleetwood Mac, MainArtist", null, "USWB19900001", 275_000, true)]);
 
     /// <summary>An album whose band's name has a comma no rule can tell from a role's, listed whole by the shop.</summary>
-    private const string Rosetta = """
-        {"id":"3","title":"Into Your Lungs","artist":{"name":"Hey, Rosetta!"},"upc":"0623339900122",
-         "artists":[{"id":1,"name":"Hey, Rosetta!","roles":["main-artist"]}],
-         "release_date_original":"2008-01-22","tracks_count":1,"media_count":1,
-         "tracks":{"items":[
-           {"id":58,"title":"Red Heart","track_number":1,"media_number":1,"streamable":true,"duration":245,
-            "isrc":"CA0000800001","performer":{"name":"Tim Baker"},"performers":"Hey, Rosetta!, MainArtist - Tim Baker, Composer"}]}}
-        """;
+    private static readonly AlbumBody Rosetta = new(
+        "3", "Into Your Lungs", "Hey, Rosetta!", ["Hey, Rosetta!"], "2008-01-22", null, null, "0623339900122", 1, 1, null, Cd,
+        [new("58", 1, 1, "Red Heart", "Tim Baker", "Hey, Rosetta!, MainArtist - Tim Baker, Composer", null, "CA0000800001", 245_000, true)]);
 
-    private const string FileUrl =
-        """{"url":"https://cdn.qobuz.example/a.flac","format_id":6,"mime_type":"audio/flac"}""";
+    private const string SleeveUrl = "https://static.qobuz.com/images/covers/32/10/0603497941032_600.jpg";
 
     private string _connectionString = string.Empty;
     private string _root = string.Empty;
     private StubHttpHandler? _qobuz;
+    private readonly FakeDownloadProvider _provider = new(describesAlbums: true, id: "qobuz");
 
-    /// <summary>Set to have Qobuz fail the second track's file, as an outage would.</summary>
-    private bool _failSecondTrack;
+    /// <summary>Have the shop list a picture for Rumours, served from its image host as <see cref="_sleeve"/>.</summary>
+    private bool _sleeved
+    {
+        set => _provider.Albums["1"] = Rumours1(value ? SleeveUrl : null);
+    }
 
-    /// <summary>Set to have the shop list a picture for Rumours, served from its image host as <see cref="_sleeve"/>.</summary>
-    private bool _sleeved;
-
-    /// <summary>Set to have the shop list Rumours without its barcode's check digit, as Qobuz lists Universal's.</summary>
-    private bool _checkDigitDropped;
+    /// <summary>Have the shop list Rumours without its barcode's check digit, as Qobuz lists Universal's.</summary>
+    private bool _checkDigitDropped
+    {
+        set => _provider.Albums["1"] = Rumours1(barcode: value ? "0060349794103" : "0603497941032");
+    }
 
     /// <summary>What the shop's image host answers, or null for an outage.</summary>
     private byte[]? _sleeve = [0xFF, 0xD8, 0xFF, 0xE0, 1];
@@ -83,22 +75,15 @@ public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncL
         _connectionString = await postgres.CreateDatabaseAsync(Token);
         _root = Directory.CreateTempSubdirectory("fonoteca-filing-").FullName;
 
-        var flac = await File.ReadAllBytesAsync(Corpus.Flac, Token);
+        _provider.Audio = Corpus.IsAvailable ? await File.ReadAllBytesAsync(Corpus.Flac, Token) : [1, 2, 3, 4];
+        _provider.Albums["1"] = Rumours1();
+        _provider.Albums["2"] = Tusk;
+        _provider.Albums["3"] = Rosetta;
 
+        // Qobuz's image host is the one thing the API still asks Qobuz itself.
         _qobuz = new StubHttpHandler(request => request.Uri.Host == "static.qobuz.com"
             ? Sleeve()
-            : request.Uri.Host.StartsWith("cdn", StringComparison.Ordinal)
-            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(flac) }
-            : _failSecondTrack && request.Uri.Query.Contains("track_id=56", StringComparison.Ordinal)
-                ? StubHttpHandler.Json(HttpStatusCode.ServiceUnavailable, """{"status":"error","code":503,"message":"Try later."}""")
-            : StubHttpHandler.Json(
-                HttpStatusCode.OK,
-                request.Uri.AbsolutePath.Contains("getFileUrl", StringComparison.Ordinal) ? FileUrl
-                    : request.Uri.Query.Contains("album_id=2", StringComparison.Ordinal) ? Tusk
-                    : request.Uri.Query.Contains("album_id=3", StringComparison.Ordinal) ? Rosetta
-                    : _checkDigitDropped ? Album.Replace("\"0603497941032\"", "\"0060349794103\"", StringComparison.Ordinal)
-                    : _sleeved ? Album.Replace("\"upc\"", "\"image\":{\"large\":\"https://static.qobuz.com/images/covers/32/10/0603497941032_600.jpg\"},\"upc\"", StringComparison.Ordinal)
-                    : Album));
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
     public async ValueTask DisposeAsync()
@@ -371,7 +356,7 @@ public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncL
         };
 
     [Fact]
-    public async Task ADownloadIsRefusedWhileAPassRuns()
+    public async Task ADownloadWaitsWhileAPassRunsAndFetchesNothing()
     {
         var factory = Factory(mutation: false);
 
@@ -380,12 +365,24 @@ public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncL
         using (lease)
         {
             using var client = factory.CreateClient();
-            using var response = await client.PostAsync(new Uri("/api/qobuz/albums/1/download", UriKind.Relative), null, Token);
+            using var response = await client.PostAsync(new Uri("/api/acquire/qobuz/albums/1/download", UriKind.Relative), null, Token);
 
-            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+
+            var job = (await response.Content.ReadFromJsonAsync<DownloadJobResponse>(Token))!;
+            var worker = factory.Services.GetRequiredService<DownloadWorker>();
+
+            for (var round = 0; round < 10; round++)
+            {
+                worker.Wake();
+                await Task.Delay(50, Token);
+            }
+
+            var waiting = (await client.GetFromJsonAsync<DownloadJobResponse>(new Uri($"/api/acquire/downloads/{job.Id}", UriKind.Relative), Token))!;
+            Assert.Contains(waiting.State, new[] { "Queued", "Preparing", "Importing" });
         }
 
-        Assert.Empty(_qobuz!.Requests);
+        Assert.Equal(0, _provider.Count("GET", "/tracks/"));
     }
 
     [Fact]
@@ -436,7 +433,7 @@ public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncL
 
         var factory = Factory(mutation: true);
 
-        _failSecondTrack = true;
+        _provider.Unavailable.Add("56");
         var interrupted = await DownloadAsync(factory);
 
         Assert.Equal(0, interrupted.Filing!.Filed);
@@ -448,7 +445,7 @@ public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncL
             Assert.Empty(await db.MediaFiles.ToListAsync(Token));
         }
 
-        _failSecondTrack = false;
+        _provider.Unavailable.Clear();
         var resumed = await DownloadAsync(factory);
 
         Assert.Equal(1, resumed.Download!.Downloaded);
@@ -619,22 +616,44 @@ public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncL
     private async Task<AlbumUpgrade> DownloadAsync(WebApplicationFactory<Program> factory, string query = "", string album = "1")
     {
         using var client = factory.CreateClient();
-        using var response = await client.PostAsync(new Uri($"/api/qobuz/albums/{album}/download{query}", UriKind.Relative), null, Token);
+        using var response = await client.PostAsync(new Uri($"/api/acquire/qobuz/albums/{album}/download{query}", UriKind.Relative), null, Token);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<AlbumUpgrade>(Token))!;
+        return await ResultAsync(factory, client, response);
     }
 
     private async Task<AlbumUpgrade> UpgradeAsync(WebApplicationFactory<Program> factory)
     {
         using var client = factory.CreateClient();
         using var response = await client.PostAsJsonAsync(
-            new Uri("/api/qobuz/albums/1/upgrade", UriKind.Relative),
+            new Uri("/api/acquire/qobuz/albums/1/upgrade", UriKind.Relative),
             new UpgradeRequest("Fleetwood Mac/Rumours", 2, Confirmed: true),
             Token);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<AlbumUpgrade>(Token))!;
+        return await ResultAsync(factory, client, response);
+    }
+
+    /// <summary>A refusal comes back as it is; an accepted download is waited for, and its result is the answer.</summary>
+    private static async Task<AlbumUpgrade> ResultAsync(WebApplicationFactory<Program> factory, HttpClient client, HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.OK) return (await response.Content.ReadFromJsonAsync<AlbumUpgrade>(Token))!;
+
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+
+        var id = (await response.Content.ReadFromJsonAsync<DownloadJobResponse>(Token))!.Id;
+        var worker = factory.Services.GetRequiredService<DownloadWorker>();
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (true)
+        {
+            worker.Wake();
+            await Task.Delay(50, Token);
+
+            var job = (await client.GetFromJsonAsync<DownloadJobResponse>(new Uri($"/api/acquire/downloads/{id}", UriKind.Relative), Token))!;
+
+            if (job.State is not ("Queued" or "Preparing" or "Importing")) return job.Result!;
+
+            Assert.True(DateTime.UtcNow < deadline, $"The download stayed {job.State}: {job.Message}");
+        }
     }
 
     /// <summary>MP3s held under an album, MusicBrainz's where <paramref name="mbid"/> is given.</summary>
@@ -689,14 +708,17 @@ public sealed partial class QobuzFilingTests(PostgresFixture postgres) : IAsyncL
             builder.UseSetting("Fonoteca:WarmCandidates", "false");
             builder.UseSetting("Fonoteca:IdentifyAfterScan", "false");
             builder.UseSetting("Fonoteca:MusicBrainzContact", string.Empty);
-            builder.UseSetting("Fonoteca:Download:TrackDelayMs", "0");
+            builder.UseSetting("Fonoteca:Acquisition:PollSeconds", "1");
+            builder.UseSetting("Fonoteca:Acquisition:Providers:qobuz:Url", _provider.BaseAddress.ToString());
+            builder.UseSetting("Fonoteca:Acquisition:Providers:qobuz:Token", "token");
             builder.UseSetting("Fonoteca:Providers:Qobuz:AppId", "app");
-            builder.UseSetting("Fonoteca:Providers:Qobuz:AppSecret", "secret");
             builder.UseSetting("Fonoteca:Providers:Qobuz:UserAuthToken", "token");
             builder.UseSetting("Fonoteca:Providers:Qobuz:MinRequestIntervalMs", "0");
 
             builder.ConfigureTestServices(services =>
             {
+                services.AddHttpClient(DownloadProviders.ClientName(_provider.Id)).ConfigurePrimaryHttpMessageHandler(() => _provider);
+                services.AddHttpClient(DownloadProviders.BytesClientName(_provider.Id)).ConfigurePrimaryHttpMessageHandler(() => _provider);
                 services.AddHttpClient(QobuzOptions.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _qobuz!);
                 services.AddHttpClient(QobuzClient.ContentHttpClientName).ConfigurePrimaryHttpMessageHandler(() => _qobuz!);
 

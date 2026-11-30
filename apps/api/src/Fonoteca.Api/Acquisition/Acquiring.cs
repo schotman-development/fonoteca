@@ -4,6 +4,7 @@ using Fonoteca.Api.Logging;
 using Fonoteca.Data;
 using Fonoteca.Domain.Abstractions;
 using Fonoteca.Domain.Catalogue;
+using Fonoteca.Domain.Acquisition;
 using Fonoteca.Providers.Qobuz;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,7 +27,6 @@ public sealed class Acquiring(
     TagWriteService tagWrites,
     MusicBrainzCatchUp catchUp,
     QobuzCovers covers,
-    ICallerContext caller,
     FonotecaDbContext db,
     PlaylistFiles playlists,
     IClock clock,
@@ -35,6 +35,9 @@ public sealed class Acquiring(
     /// <summary>The kind a download takes the gate as.</summary>
     public const string Kind = "acquire.download";
 
+    /// <summary>The one provider whose sleeve this class can keep.</summary>
+    private const string QobuzProvider = "qobuz";
+
     public LibraryWorkGate Gate => gate;
 
     public DownloadFiling Filing => filing;
@@ -42,6 +45,7 @@ public sealed class Acquiring(
     public PlaylistFiles Playlists => playlists;
 
     /// <summary>Files a download's landed tracks and writes their album folder.</summary>
+    /// <param name="actorId">Who asked, journalled as the actor of every write.</param>
     /// <param name="folder">The album folder the tracks are in now.</param>
     /// <param name="moved">Whether a replacement moved them there from where the download put them.</param>
     /// <param name="replacedKnown">
@@ -51,8 +55,9 @@ public sealed class Acquiring(
     /// owner's choice.
     /// </param>
     public async Task<AlbumFiling> FileAsync(
-        QobuzAlbum album,
+        OfferedAlbum album,
         AlbumDownload download,
+        string actorId,
         string folder,
         bool moved,
         bool replacedKnown,
@@ -74,9 +79,9 @@ public sealed class Acquiring(
                 + $"{(failed == 1 ? "it" : "them")}; it is filed in the catalogue once it is whole.");
         }
 
-        var tracks = album.Tracks.ToDictionary(track => track.Id);
+        var tracks = album.Tracks.ToDictionary(track => track.Id, StringComparer.Ordinal);
 
-        List<(QobuzTrack Track, string Path)> landed =
+        List<(OfferedTrack Track, string Path)> landed =
         [
             .. download.Tracks
                 .Where(track => track.Path is not null && tracks.ContainsKey(track.TrackId))
@@ -90,7 +95,7 @@ public sealed class Acquiring(
         try
         {
             known = await catchUp
-                .FindAsync(album.Upc, [.. album.Tracks.Select(track => (track.DiscNumber, track.TrackNumber))], cancellationToken)
+                .FindAsync(album.Barcode, [.. album.Tracks.Select(track => (track.Disc, track.Position))], cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (ProviderException cause)
@@ -105,7 +110,7 @@ public sealed class Acquiring(
                 "MusicBrainz knows the album this replaced but no release of it with this barcode, so the passes will file it.");
         }
 
-        var filed = await filing.FileAsync(album, landed, caller.ActorId, known, cancellationToken).ConfigureAwait(false);
+        var filed = await filing.FileAsync(album, landed, actorId, known, cancellationToken).ConfigureAwait(false);
 
         if (filed.Files.Count == 0) return new AlbumFiling(filed.AlbumId, folder, 0, filed.Kept, 0, 0, filed.Why);
 
@@ -118,7 +123,7 @@ public sealed class Acquiring(
                 "File writing is off, so the tags were not written.");
         }
 
-        var summary = await tagWrites.WriteFolderAsync(folder, caller.ActorId, null, cancellationToken).ConfigureAwait(false);
+        var summary = await tagWrites.WriteFolderAsync(folder, actorId, null, cancellationToken).ConfigureAwait(false);
 
         var first = new MediaFileId(filed.Files[0]);
         var here = await db.MediaFiles
@@ -151,9 +156,13 @@ public sealed class Acquiring(
     /// A sleeve that cannot be fetched leaves the release to the album page
     /// and the cover stage, as any other.
     /// </remarks>
-    private async Task KeepSleeveAsync(QobuzAlbum album, MediaFileId filed, CancellationToken cancellationToken)
+    private async Task KeepSleeveAsync(OfferedAlbum album, MediaFileId filed, CancellationToken cancellationToken)
     {
-        if (album.CoverUrl is not { } url) return;
+        // The picture is fetched through Qobuz's own client, which is bound to
+        // Qobuz's image host. Another provider's cover URL is a provider's
+        // string, and fetching it from here would be a request to wherever it
+        // says.
+        if (album.ProviderId != QobuzProvider || album.CoverUrl is not { } url) return;
 
         var release = await db.MediaFiles
             .AsNoTracking()

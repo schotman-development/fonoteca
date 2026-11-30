@@ -337,8 +337,8 @@ public sealed class FonotecaOptions : IValidatableObject
     /// </remarks>
     public ProviderSettings Providers { get; init; } = new();
 
-    /// <summary>How acquisition paces itself.</summary>
-    public DownloadSettings Download { get; init; } = new();
+    /// <summary>The download providers this instance asks, by id (ADR 0023).</summary>
+    public AcquisitionSettings Acquisition { get; init; } = new();
 
     /// <summary>Origins allowed to call the API, /rest apart. The web app's dev server in development.</summary>
     public IReadOnlyList<string> CorsOrigins { get; init; } = [];
@@ -499,13 +499,7 @@ public sealed class QobuzSettings
 {
     public string AppId { get; init; } = string.Empty;
 
-    /// <summary>Signs track URL requests. Not the app id, and not the auth token.</summary>
-    public string AppSecret { get; init; } = string.Empty;
-
     public string UserAuthToken { get; init; } = string.Empty;
-
-    /// <summary>5 MP3 320, 6 FLAC 16/44.1, 7 FLAC to 96kHz, 27 FLAC to 192kHz.</summary>
-    public int FormatId { get; init; } = 27;
 
     /// <summary>
     /// Least time between Qobuz requests. Their limit is unpublished; be slow.
@@ -516,28 +510,42 @@ public sealed class QobuzSettings
     /// <c>ValidateDataAnnotations</c> is
     /// <c>Validator.TryValidateObject(validateAllProperties: true)</c>, which
     /// does not recurse into complex nested properties, so every annotation on
-    /// this class and on <see cref="DownloadSettings"/> is decorative. A guard
+    /// this class is decorative. A guard
     /// that does nothing is worse than none: it reads as a promise. The clamp
     /// that actually holds is in <c>Program.cs</c>, where these are mapped.
     /// </remarks>
     public int MinRequestIntervalMs { get; init; } = 1_000;
 }
 
-/// <summary>How acquisition paces itself.</summary>
-public sealed class DownloadSettings
+/// <summary>Where downloads come from.</summary>
+public sealed class AcquisitionSettings
 {
     /// <summary>
-    /// Pause between tracks of one album.
+    /// Configured providers, keyed by a short id that is also their URL segment
+    /// and their provenance on a filed album. Ids are folded to lower case.
     /// </summary>
-    /// <remarks>
-    /// On top of the provider's own request gate, and for a different reason:
-    /// the gate protects the JSON API, this spaces out the CDN transfers. Twelve
-    /// hi-res tracks pulled back to back with no gap is the traffic shape that
-    /// gets a personal subscription looked at.
-    ///
-    /// No <c>[Range]</c>, for the reason given on
-    /// <see cref="QobuzSettings.MinRequestIntervalMs"/>: nested annotations are
-    /// not validated. Clamped in <c>Program.cs</c>.
-    /// </remarks>
-    public int TrackDelayMs { get; init; } = 500;
+    public Dictionary<string, DownloadProviderSettings> Providers { get; init; } = [];
+
+    /// <summary>
+    /// How often a provider still preparing a download is asked how far it is.
+    /// Only while one is — nothing is asked while no download is running.
+    /// </summary>
+    public int PollSeconds { get; init; } = 5;
+
+    /// <summary>
+    /// How long a provider may go without its preparation moving — its progress
+    /// or its message — before the download is failed. A provider that answers
+    /// "preparing" for ever would otherwise be asked every poll for ever.
+    /// </summary>
+    public double PrepareTimeoutMinutes { get; init; } = 30;
+}
+
+/// <summary>One download provider: a service answering <c>docs/download-providers.md</c>.</summary>
+public sealed class DownloadProviderSettings
+{
+    /// <summary>Its base address, e.g. <c>http://localhost:5200</c>.</summary>
+    public string Url { get; init; } = string.Empty;
+
+    /// <summary>Sent as a bearer token on every call.</summary>
+    public string Token { get; init; } = string.Empty;
 }

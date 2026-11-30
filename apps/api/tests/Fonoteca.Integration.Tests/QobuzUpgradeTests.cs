@@ -508,7 +508,7 @@ public sealed class QobuzUpgradeTests(PostgresFixture postgres) : IAsyncLifetime
         using var client = _factory!.CreateClient();
 
         var body = await client.GetFromJsonAsync<UpgradeListResponse>(
-            new Uri("/api/qobuz/upgrades", UriKind.Relative), Token);
+            new Uri("/api/acquire/upgrades", UriKind.Relative), Token);
 
         Assert.NotNull(body);
         return body;
