@@ -1,3 +1,4 @@
+using Fonoteca.Domain.Acquisition;
 using Fonoteca.Domain.Abstractions;
 using Fonoteca.Domain.Catalogue;
 using Fonoteca.Providers.Logging;
@@ -174,79 +175,17 @@ public sealed class QobuzCovers(
         int? year,
         string? barcode,
         IReadOnlyCollection<string?> editions,
-        out string how)
-    {
-        if (Barcode(barcode) is { } wanted)
-        {
-            foreach (var album in albums)
-            {
-                if (Barcode(album.Upc) == wanted)
-                {
-                    how = "barcode";
-                    return album;
-                }
-            }
-        }
-
-        how = "title";
-
-        // No credit line is nothing to check a title against. A search for a
-        // bare title matches a compilation by somebody else as readily as the
-        // record, and there is nothing here able to tell them apart.
-        if (!string.IsNullOrWhiteSpace(artist))
-        {
-            var names = credited
-                .Prepend(artist)
-                .Select(ArtistNameMatch.Normalise)
-                .Where(name => name.Length > 0)
-                .ToHashSet(StringComparer.Ordinal);
-
-            foreach (var album in albums)
-            {
-                if (album.Artist is not { } billed) continue;
-
-                if (!names.Contains(ArtistNameMatch.Normalise(billed))) continue;
-
-                if (ReleaseTitleMatch.IsSameRecord(album.Title, Year(album.ReleaseDate), title, year))
-                {
-                    return album;
-                }
-            }
-        }
-
-        how = "another edition's barcode";
-
-        var others = editions.Select(Barcode).OfType<string>().ToHashSet(StringComparer.Ordinal);
-
-        return albums.FirstOrDefault(album =>
-            Barcode(album.Upc) is { } upc
-            && others.Contains(upc)
-            && ReleaseTitleMatch.IsSameRecord(album.Title, null, title, null));
-    }
-
-    /// <summary>A barcode in the one form two catalogues can be compared in.</summary>
-    /// <remarks>
-    /// <see cref="Barcodes"/>' rule, which was written here and moved to the
-    /// domain when the discography shelf needed the same comparison between the
-    /// same two catalogues. Kept as a named local so the call sites below still
-    /// read as a question about a barcode.
-    /// </remarks>
-    private static string? Barcode(string? value) => Barcodes.Normalise(value);
-
-    /// <summary>The year out of a <c>YYYY-MM-DD</c>, or null.</summary>
-    /// <remarks>
-    /// Partial dates stay partial — the provider rule this codebase states for
-    /// MusicBrainz holds for a shop too. Only the year is ever compared here, so
-    /// only the year is read, and a date in any other shape reads as "they did
-    /// not say" rather than as a parse failure. Silence does not veto a match;
-    /// see <see cref="ReleaseTitleMatch.YearsAgree"/>.
-    /// </remarks>
-    private static int? Year(string? releaseDate) =>
-        releaseDate is { Length: >= 4 } date
-        && int.TryParse(date.AsSpan(0, 4), out var year)
-        && year is > 1000 and < 3000
-            ? year
-            : null;
+        out string how) =>
+        AlbumMatch.Find(
+            albums,
+            album => new AlbumKey(album.Title, album.Artist, album.ReleaseDate, album.Upc),
+            title,
+            artist,
+            credited,
+            year,
+            barcode,
+            editions,
+            out how);
 
     /// <summary>Whether this URL is one of their pictures.</summary>
     private static bool Picture(string url) =>

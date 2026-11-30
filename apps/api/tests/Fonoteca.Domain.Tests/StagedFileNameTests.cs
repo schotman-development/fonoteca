@@ -128,4 +128,17 @@ public sealed class StagedFileNameTests
     }
 
     private static string Leaf(string path) => path[(path.LastIndexOf('/') + 1)..];
+
+    [Theory]
+    [InlineData("flac", 1)]
+    [InlineData("opus", 3)]
+    public void TheWholeFileNameStaysWithinTheByteLimitExtensionIncluded(string extension, int discCount)
+    {
+        var path = StagedFileName.For("A", "B", 2, 7, new string('é', 300), extension, discCount);
+
+        var leaf = path.Split('/')[^1];
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(leaf) <= StagedFileName.MaximumSegmentBytes, leaf);
+        Assert.EndsWith("." + extension, leaf, StringComparison.Ordinal);
+    }
 }

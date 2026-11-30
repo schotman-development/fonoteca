@@ -59,9 +59,13 @@ public static class StagedFileName
             ? string.Create(CultureInfo.InvariantCulture, $"{discNumber:0}-{trackNumber:00}")
             : trackNumber.ToString("00", CultureInfo.InvariantCulture);
 
-        var leaf = Segment($"{prefix} {Segment(title)}");
+        var ending = extension.TrimStart('.');
 
-        return $"{Segment(artist)}/{Segment(album)}/{leaf}.{extension.TrimStart('.')}";
+        // The whole file name, extension included, is the segment ext4 limits.
+        var room = MaximumSegmentBytes - Encoding.UTF8.GetByteCount(ending) - 1;
+        var leaf = ClampToBytes(Segment($"{prefix} {Segment(title)}"), room).TrimEnd('.', ' ');
+
+        return $"{Segment(artist)}/{Segment(album)}/{leaf}.{ending}";
     }
 
     /// <summary>
