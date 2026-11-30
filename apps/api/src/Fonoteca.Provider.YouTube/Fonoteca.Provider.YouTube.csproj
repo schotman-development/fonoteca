@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>Fonoteca.Provider.YouTube</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Fonoteca.Download.Contract/Fonoteca.Download.Contract.csproj" />
+    <ProjectReference Include="../Fonoteca.Provider.Hosting/Fonoteca.Provider.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fonoteca.Provider.YouTube.Tests" />
+  </ItemGroup>
+
+</Project>
