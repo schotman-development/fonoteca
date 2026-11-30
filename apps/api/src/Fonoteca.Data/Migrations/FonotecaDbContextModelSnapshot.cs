@@ -579,6 +579,12 @@ namespace Fonoteca.Data.Migrations
                     b.Property<Guid?>("Mbid")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("MembershipsJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("MembershipsLookupUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(1000)

@@ -606,11 +606,36 @@ public sealed record MusicBrainzArtist(
     /// artist again by identity rather than by name: a Discogs link carries the
     /// Discogs id.
     /// </remarks>
-    IReadOnlyList<MusicBrainzLink>? Links = null);
+    IReadOnlyList<MusicBrainzLink>? Links = null,
+
+    /// <summary>
+    /// Every <c>member of band</c> relation, from either end, with its years and instruments.
+    /// </summary>
+    /// <remarks>
+    /// Apart from <see cref="Bands"/>, which is ids only and forward only because
+    /// it answers one question (whose album is this) by identity. This is what
+    /// the artist page prints: the members of a group, the groups of a person,
+    /// each with the years and what they played.
+    /// </remarks>
+    IReadOnlyList<MusicBrainzMembership>? Memberships = null);
 
 /// <summary>One external page MusicBrainz links an entity to.</summary>
 /// <param name="Type">MusicBrainz's relationship type: "discogs", "official homepage", "bandcamp".</param>
 public sealed record MusicBrainzLink(string Type, Uri Url);
+
+/// <summary>One <c>member of band</c> relation, read from the subject's side.</summary>
+/// <param name="Other">The artist on the far end.</param>
+/// <param name="OtherIsGroup">True where the subject was in <paramref name="Other"/>, false where <paramref name="Other"/> was in the subject.</param>
+/// <param name="BeganYear">The year the membership began, as stated. Null when unstated.</param>
+/// <param name="EndedYear">The year it ended. Null while it goes on and when nobody dated it.</param>
+/// <param name="Roles">MusicBrainz's attributes: instruments, "vocals", "original".</param>
+public sealed record MusicBrainzMembership(
+    Mbid Other,
+    string Name,
+    bool OtherIsGroup,
+    int? BeganYear,
+    int? EndedYear,
+    IReadOnlyList<string> Roles);
 
 /// <summary>One typed link from an entity to an artist.</summary>
 /// <remarks>

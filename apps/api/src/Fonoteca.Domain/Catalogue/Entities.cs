@@ -1968,6 +1968,22 @@ public sealed class Artist
     public string? LinksJson { get; set; }
 
     /// <summary>
+    /// The <c>member of band</c> relations MusicBrainz states, both directions, as JSON; read with <see cref="ArtistMemberships"/>.
+    /// </summary>
+    public string? MembershipsJson { get; set; }
+
+    /// <summary>
+    /// When MusicBrainz was asked for the memberships: "we asked", stamped on "none" too.
+    /// </summary>
+    /// <remarks>
+    /// Its own stamp, not <see cref="LookupUtc"/>: an artist described before the
+    /// memberships were kept is already stamped, and widening a lookup is
+    /// invisible to what is stamped. Asked when a client opens the artist, never
+    /// by a sweep.
+    /// </remarks>
+    public DateTimeOffset? MembershipsLookupUtc { get; set; }
+
+    /// <summary>
     /// What a person changed on the artist page, by field, as JSON.
     /// </summary>
     /// <remarks>

@@ -156,7 +156,36 @@ internal static class MusicBrainzMapper
             Genres: ToGenres(source.Genres),
             Bands: ToBands(source.Id, source.Relationships),
             Aliases: ToAliases(source.Aliases),
-            Links: ToLinks(source.Relationships));
+            Links: ToLinks(source.Relationships),
+            Memberships: ToMemberships(source.Id, source.Relationships));
+    }
+
+    /// <summary>Every <c>member of band</c> relation, read from the subject's side.</summary>
+    /// <remarks>
+    /// <see cref="ToBands"/> drops the backward ones because it answers whose
+    /// album is whose; the artist page wants both directions, so the direction is
+    /// kept as <c>OtherIsGroup</c> instead of being thrown away.
+    /// </remarks>
+    private static List<MusicBrainzMembership> ToMemberships(Guid subject, IReadOnlyList<IRelationship>? relationships)
+    {
+        var memberships = new List<MusicBrainzMembership>();
+
+        foreach (var relationship in relationships ?? [])
+        {
+            if (!string.Equals(relationship.Type, "member of band", StringComparison.OrdinalIgnoreCase)) continue;
+            if (relationship.Artist is not { } other || other.Id == subject) continue;
+            if (NullIfBlank(other.Name) is not { } name) continue;
+
+            memberships.Add(new MusicBrainzMembership(
+                new Mbid(other.Id),
+                name,
+                OtherIsGroup: !string.Equals(relationship.Direction, "backward", StringComparison.OrdinalIgnoreCase),
+                ToYear(relationship.Begin),
+                ToYear(relationship.End),
+                [.. (relationship.Attributes ?? []).Select(NullIfBlank).OfType<string>()]));
+        }
+
+        return memberships;
     }
 
     /// <summary>Every link to a page elsewhere, in MusicBrainz's order.</summary>

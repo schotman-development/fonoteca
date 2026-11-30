@@ -1113,6 +1113,26 @@ public sealed class MusicBrainzCatalogueTests : IDisposable
         Assert.Empty(band.Bands);
     }
 
+    /// <summary>The artist page reads both ends of a band relation, each knowing which end it is.</summary>
+    [Fact]
+    public async Task MembershipsKeepTheDirectionOfEveryBandRelation()
+    {
+        var (person, _) = Build(Recorded("artist-mark-knopfler.json"));
+        var knopfler = await person.GetArtistAsync(KnopflerId, Token);
+
+        Assert.NotNull(knopfler?.Memberships);
+        Assert.Contains(knopfler.Memberships, membership => membership.Other == DireStraitsId && membership.OtherIsGroup);
+        Assert.All(knopfler.Memberships, membership => Assert.True(membership.OtherIsGroup));
+
+        var (group, _) = Build(Recorded("artist-dire-straits.json"));
+        var band = await group.GetArtistAsync(DireStraitsId, Token);
+
+        Assert.NotNull(band?.Memberships);
+        Assert.Contains(band.Memberships, membership => membership.Other == KnopflerId && !membership.OtherIsGroup);
+        Assert.Equal(9, band.Memberships.Count);
+        Assert.All(band.Memberships, membership => Assert.False(membership.OtherIsGroup));
+    }
+
     /// <summary>The membership relations are asked for, and nothing heavier is.</summary>
     /// <remarks>
     /// The include is what makes the whole feature possible at no extra request,

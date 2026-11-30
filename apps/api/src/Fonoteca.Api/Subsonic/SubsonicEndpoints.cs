@@ -282,6 +282,8 @@ public static partial class SubsonicEndpoints
         Map(group, "getAlbumBooklets", GetAlbumBooklets);
         Map(group, "getBookletFile", GetBookletFile);
         Map(group, "getBookletPage", GetBookletPage);
+        Map(group, "getArtistRelations", GetArtistRelations);
+        Map(group, "getArtistCovers", GetArtistCovers);
         Map(group, "getSonicSimilarTracks", GetSonicSimilarTracks);
         Map(group, "findSonicPath", FindSonicPath);
         Map(group, "getSimilarSongs", GetSimilarSongs);
@@ -417,6 +419,10 @@ public static partial class SubsonicEndpoints
     /// account asking; version 2 lets a rule be a group of rules.
     /// <c>fonotecaBooklets</c> is <c>getAlbumBooklets</c>, <c>getBookletFile</c>
     /// and <c>getBookletPage</c>: the PDFs and scans beside an album's music.
+    /// <c>fonotecaArtistRelations</c> is <c>getArtistRelations</c>, the members
+    /// of a group or the groups of a person (MusicBrainz's, kept on the artist),
+    /// and <c>getArtistCovers</c>, the albums by others holding a song the
+    /// artist composed.
     /// <c>transcodeOffset</c> is <c>timeOffset</c> on a transcoded stream.
     /// <c>transcoding</c> is <c>getTranscodeDecision</c> and
     /// <c>getTranscodeStream</c>: mp3, opus and aac, over HTTP, songs only.
@@ -449,7 +455,7 @@ public static partial class SubsonicEndpoints
     private static IResult GetOpenSubsonicExtensions() =>
         SubsonicResult.OkList(
             "openSubsonicExtensions",
-            new (string Name, int[] Versions)[] { ("songLyrics", [1]), ("formPost", [1]), ("apiKeyAuthentication", [1]), ("fonotecaAlbumMotion", [1]), ("fonotecaWaveform", [1]), ("transcodeOffset", [1]), ("fonotecaArtistBanner", [1]), ("fonotecaPerformance", [1]), ("fonotecaCompositions", [1, 2]), ("playlistFolders", [1]), ("fonotecaTags", [1]), ("fonotecaGenres", [1, 2]), ("fonotecaRadioCatalogue", [1, 2]), ("fonotecaAnalysis", [1]), ("indexBasedQueue", [1]), ("transcoding", [1]), ("sonicSimilarity", [1]), ("fonotecaSmartPlaylists", [1, 2]), ("fonotecaBooklets", [1]) },
+            new (string Name, int[] Versions)[] { ("songLyrics", [1]), ("formPost", [1]), ("apiKeyAuthentication", [1]), ("fonotecaAlbumMotion", [1]), ("fonotecaWaveform", [1]), ("transcodeOffset", [1]), ("fonotecaArtistBanner", [1]), ("fonotecaPerformance", [1]), ("fonotecaCompositions", [1, 2]), ("playlistFolders", [1]), ("fonotecaTags", [1]), ("fonotecaGenres", [1, 2]), ("fonotecaRadioCatalogue", [1, 2]), ("fonotecaAnalysis", [1]), ("indexBasedQueue", [1]), ("transcoding", [1]), ("sonicSimilarity", [1]), ("fonotecaSmartPlaylists", [1, 2]), ("fonotecaBooklets", [1]), ("fonotecaArtistRelations", [1]) },
             (writer, extension) =>
             {
                 writer.Attr("name", extension.Name);
