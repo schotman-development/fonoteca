@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The wire contract between Fonoteca and a download provider (docs/download-providers.md).
+
+    References nothing, like Fonoteca.Domain: a provider written elsewhere reads
+    the document, and the three shipped here share these records with the server
+    so the two sides cannot drift.
+  -->
+
+</Project>
