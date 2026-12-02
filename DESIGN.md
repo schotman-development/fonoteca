@@ -82,12 +82,15 @@ hurts.
 References: the OpenSubsonic spec and Navidrome only. What the surface puts out is the one thing
 already decided.
 
-Steps: (1) protocol and the System methods, built; (2) payload types; (3) endpoints one category
-at a time, each asking a small interface of the owning module.
+Steps: (1) protocol and the System methods, built; (2) payload types, built; (3) endpoints one
+category at a time, each asking a small interface of the owning module.
 
 Chris's decisions: all four ways of signing in (token auth needs a recoverable password); the
 spec's version rule (errors 20 and 30), unlike Navidrome; failed sign-ins limited now; an xUnit
 test project with ASP.NET's test host; jsonp callbacks are plain names only, no dots.
+
+Payload types stay true to the spec (2026-12-02). Fields of Fonoteca's own extensions are added
+later, each with its extension.
 
 ## Open
 
