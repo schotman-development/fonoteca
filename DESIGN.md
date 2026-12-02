@@ -1,0 +1,96 @@
+# Backend rebuild: design notes
+
+Status: building the OpenSubsonic surface, one step at a time, when Chris says so (2026-12-02).
+
+Worktree `.claude/worktrees/backend-rebuild`, branch `rebuild/backend`, from `f3c0687`
+(`feat/smart-playlist-wire-and-booklets`). Uncommitted work in the main checkout is not in it.
+
+## Starting point
+
+C# lines at `f3c0687`, migrations excluded:
+
+| project | lines |
+| --- | --- |
+| Fonoteca.Api | 53,408 |
+| Fonoteca.Domain | 15,729 |
+| Fonoteca.Providers | 8,237 |
+| Fonoteca.Tagging | 3,610 |
+| Fonoteca.Ingest | 2,552 |
+| Fonoteca.Data (71 migration files besides) | 1,399 |
+| download providers, contract, hosting | 2,614 |
+| tests | 60,939 |
+
+The frontend is joined to the backend only by `openapi.json`. Subsonic and `/mcp` are the other outward surfaces.
+
+## Decisions
+
+1. Why: the project started as Chris's own idea and moved towards standards, and it was vibecoded.
+   Chris wants a clean restart, planned properly. This is not about particular features.
+2. All four areas stay in view: organise, serve, acquire, maintain. No feature has been dropped.
+3. Process: piece by piece. Chris steers and picks the next piece; Claude gives an opinion or tips
+   when asked. No questionnaire.
+
+## Current piece: architecture, structure, organisation (scalable, modular)
+
+Basic features as Chris listed them:
+
+- OpenSubsonic API, 100% conformance
+- OpenSubsonic extensions for additional features
+- Library management linked to ListenBrainz
+- Library organisation based on audio and trustworthy sources
+- Library expansion like Lidarr
+- Extensible: features added from outside
+
+### Settled on the features Claude raised
+
+- Library organisation includes: writing back into the files, a person's say and refusals,
+  quality, integrity and duplicates.
+- Files are the only truth. Everything known about the music lives in the files and the folders
+  beside them. A database may index it for speed; deleting it and rescanning loses nothing about
+  the library.
+- The backend serves an API for the UI and MCP for agents. MCP is very important.
+- Accounts are not a feature of their own; they tie into OpenSubsonic conformance.
+- Background work is a method, not a feature in this list.
+- Moving over what cannot be recomputed belongs to library management linked to ListenBrainz.
+- Data that is not about library contents (accounts, hearts, plays, follows) lives in the
+  database; some of it can be filled from ListenBrainz.
+- Conformance: video, podcasts, jukebox, chat, bookmarks and shares stay unwanted, given how the
+  server is used.
+- Extensible from outside: plugins adding features, providers, data sources and more.
+
+## Structure (approved by Chris, 2026-12-02)
+
+Modular monolith in .NET: one project per module, folders by feature inside it.
+
+- `Host`: composition, configuration, sign-in, plugin loading.
+- `Sdk`: the only thing a plugin references.
+- `Kernel`: ids, identity keys, events, job contracts. Small.
+- `Modules/Library` (disposable index; files lead), `Modules/Listening` (kept data, accounts,
+  ListenBrainz), `Modules/Acquisition`.
+- `Surfaces/OpenSubsonic`, `Surfaces/Api`, `Surfaces/Mcp`: translate only, no rules.
+- `plugins/`: MusicBrainz, AcoustID, Qobuz and the rest, built-in ones included.
+
+Dependencies: surfaces -> modules -> kernel. Modules do not reference each other; they meet at
+small contracts and events. Plugins see only the SDK. The index and the kept data are separate
+database schemas. Plugins load in-process: a plugin has the server's full
+access and can crash it, so only trusted ones are installed. A provider in another language runs
+as its own service behind a bridge plugin. Start with these three modules; split one only when it
+hurts.
+
+## OpenSubsonic surface
+
+References: the OpenSubsonic spec and Navidrome only. What the surface puts out is the one thing
+already decided.
+
+Steps: (1) protocol and the System methods, built; (2) payload types; (3) endpoints one category
+at a time, each asking a small interface of the owning module.
+
+Chris's decisions: all four ways of signing in (token auth needs a recoverable password); the
+spec's version rule (errors 20 and 30), unlike Navidrome; failed sign-ins limited now; an xUnit
+test project with ASP.NET's test host; jsonp callbacks are plain names only, no dots.
+
+## Open
+
+- Facts no tag holds today (other editions and their track lists, refusals, artist relations):
+  each is written beside the music, fetched again when needed, or dropped.
+- What the plugin SDK offers and what a plugin may touch.
