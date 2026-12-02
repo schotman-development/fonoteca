@@ -749,6 +749,7 @@ public static partial class SubsonicEndpoints
         // with the piece. Only a classical work names one, so a pop album
         // stays a plain list. An attribute, so before the first child.
         writer.Attr("displayComposer", song.Work?.Composer);
+        writer.Attr("displayAlbumArtist", song.DisplayAlbumArtist);
 
         // fonotecaAnalysis, and OpenSubsonic's own `bpm`: what the analyse
         // pass measured, each reading omitted where nothing measured it.
@@ -769,11 +770,10 @@ public static partial class SubsonicEndpoints
         // OpenSubsonic's: each artist the artist line bills, once, in its
         // order, with the fields the spec requires and no more. Named as
         // getArtist names them, not as the sleeve prints them.
-        writer.Children<(ArtistId Id, string Name)>("artists", song.Artists, static (artists, artist) =>
-        {
-            artists.Attr("id", SubsonicIds.Artist(artist.Id));
-            artists.Attr("name", artist.Name);
-        });
+        writer.Children<(ArtistId Id, string Name)>("artists", song.Artists, WriteBilled);
+
+        // The album's own billing, which a smart playlist's "albumArtist" asks.
+        writer.Children<(ArtistId Id, string Name)>("albumArtists", song.AlbumArtists, WriteBilled);
         writer.Children("genres", song.Genres, WriteGenre);
         writer.Children<SongPiece>("works", song.Work?.Piece is { } piece ? [piece] : [], static (works, piece) =>
         {
@@ -831,6 +831,12 @@ public static partial class SubsonicEndpoints
                 replay.Attr("albumPeak", gain.AlbumPeak);
             });
         }
+    }
+
+    private static void WriteBilled(ISubsonicWriter writer, (ArtistId Id, string Name) artist)
+    {
+        writer.Attr("id", SubsonicIds.Artist(artist.Id));
+        writer.Attr("name", artist.Name);
     }
 
     /// <summary>Each known side of a span as OpenSubsonic's ItemDate: as partial as it was stated.</summary>
@@ -933,7 +939,9 @@ internal sealed record Song(
     IReadOnlyList<string> TagIds,
     int PlayCount,
     DateTimeOffset? Played,
-    int? UserRating);
+    int? UserRating,
+    IReadOnlyList<(ArtistId Id, string Name)> AlbumArtists,
+    string? DisplayAlbumArtist);
 
 /// <summary>One credit, by the tag write's role; an artist the catalogue has no row for has no id.</summary>
 internal sealed record SongContributor(string Role, string? SubRole, ArtistId? ArtistId, string Name, Mbid? Mbid);

@@ -862,7 +862,8 @@ public static partial class SubsonicEndpoints
 
             // The depth the audio really uses, as the upgrade list trusts it.
             AudioAnalysis.Decided(row.Quality, row.Measurement)?.BitDepth,
-            row.LastModifiedUtc,
+            // First seen by the scan, as an album's is and as a smart playlist's "added" asks.
+            Minted(row.Id.Value) ?? row.LastModifiedUtc,
             FileGenres.Of(row.AlbumGenres, row.RecordingGenres),
             row.Measurement is null && album is null
                 ? null
@@ -879,7 +880,9 @@ public static partial class SubsonicEndpoints
             tagIds,
             played.Plays,
             played.Plays > 0 ? played.Last : null,
-            userRating);
+            userRating,
+            [.. row.GroupCredits.DistinctBy(credit => credit.ArtistId).Select(credit => (credit.ArtistId, credit.ArtistName))],
+            CatalogueEndpoints.CreditLine(row.GroupCredits.Select(credit => (credit.Name, credit.JoinPhrase))));
     }
 
     /// <summary>The readings of the analyse pass a song states, or null where nothing was measured.</summary>

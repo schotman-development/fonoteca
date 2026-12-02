@@ -656,7 +656,7 @@ public sealed class PlaylistEndpointTests(PostgresFixture postgres) : IAsyncLife
     public async Task ASmartPlaylistIsRewrittenWhenTheGateIsReleased()
     {
         using var client = _factory!.CreateClient();
-        await CreateSmartAsync(client, "Band", Criteria(Group("All", Condition("Artist", "Is", "Fleetwood Mac"))));
+        await CreateSmartAsync(client, "Band", Criteria(Group("All", Condition("Artist", "Is", "Stevie Nicks"))));
 
         Assert.DoesNotContain("Dreams", ReadPlaylist("Band"), StringComparison.Ordinal);
 
@@ -665,8 +665,9 @@ public sealed class PlaylistEndpointTests(PostgresFixture postgres) : IAsyncLife
 
         await using (var db = PostgresFixture.CreateContext(_connectionString))
         {
-            var band = await db.Artists.SingleAsync(Token);
-            db.ArtistCredits.Add(new ArtistCredit { Id = Guid.CreateVersion7(), ArtistId = band.Id, RecordingId = _dreams, Position = 0 });
+            var singer = new Artist { Id = ArtistId.New(), Name = "Stevie Nicks" };
+            db.Artists.Add(singer);
+            db.ArtistCredits.Add(new ArtistCredit { Id = Guid.CreateVersion7(), ArtistId = singer.Id, RecordingId = _dreams, Position = 0 });
             await db.SaveChangesAsync(Token);
         }
 

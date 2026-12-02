@@ -195,6 +195,82 @@ public sealed class SubsonicSmartPlaylistTests(PostgresFixture postgres) : IAsyn
         Assert.Equal(70, missing.GetProperty("error").GetProperty("code").GetInt32());
     }
 
+    /// <summary>A rule asked of a value a song states picks that song: client #105, items 1-2 and 4-9.</summary>
+    [Fact]
+    public async Task ARuleReadsTheValueTheSongStates()
+    {
+        var group = new ReleaseGroup { Id = ReleaseGroupId.New(), Title = "Stated Album" };
+        var singer = new Artist { Id = ArtistId.New(), Name = "Own Name", LatinName = "Latin Singer" };
+        var composer = new Artist { Id = ArtistId.New(), Name = "Чайковский", LatinName = "Tchaikovsky", Mbid = new Mbid(Guid.NewGuid()) };
+        var piece = new Work { Id = WorkId.New(), Title = "Suite" };
+        var part = new Work { Id = WorkId.New(), Title = "Suite: Dance", ParentId = piece.Id };
+        var recording = new Recording { Id = RecordingId.New(), Title = "Recording Title", WorkId = part.Id };
+        var release = new Release { Id = ReleaseId.New(), Title = "Stated Album", ReleaseGroupId = group.Id };
+        var track = new Track { Id = TrackId.New(), ReleaseId = release.Id, RecordingId = recording.Id, DiscNumber = 1, Position = 1, Title = "Track Title" };
+
+        await using (var scope = _factory!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FonotecaDbContext>();
+
+            db.AddRange(group, singer, composer, piece, part, recording, release, track);
+            db.ArtistCredits.Add(new ArtistCredit { Id = Guid.NewGuid(), ArtistId = singer.Id, ReleaseGroupId = group.Id, CreditedAs = "As Printed", Position = 0 });
+            db.Contributions.Add(new Contribution { Id = Guid.NewGuid(), WorkId = piece.Id, Type = "composer", ArtistMbid = composer.Mbid, Name = "Чайковский", Position = 0 });
+            db.MediaFiles.Add(new MediaFile
+            {
+                Id = MediaFileId.New(),
+                Path = "Stated/Album/01.flac",
+                SizeBytes = 1,
+                LastModifiedUtc = DateTimeOffset.UnixEpoch,
+                RecordingId = recording.Id,
+                ReleaseGroupId = group.Id,
+                ReleaseId = release.Id,
+                TrackId = track.Id,
+                Quality = new AudioQuality { Codec = "flac", SampleRateHz = 44_100, Channels = 2, BitDepth = 16, BitrateBps = 320_500, IsLossless = true, Duration = TimeSpan.FromSeconds(200.4) },
+                TempoAndKey = new TempoAndKey { Bpm = 119.5, BpmConfidence = 2 },
+            });
+
+            await db.SaveChangesAsync(Token);
+        }
+
+        async Task<JsonElement> Pick(string field, string op, string value) =>
+            (await CallAsync(
+                "createSmartPlaylist",
+                ("name", Guid.NewGuid().ToString("N")),
+                ("rules", $$"""{"match":"all","rules":[{"field":"album","operator":"is","value":"Stated Album"},{"field":"{{field}}","operator":"{{op}}","value":{{value}}}]}""")))
+            .GetProperty("playlist");
+
+        var song = (await Pick("title", "is", "\"Track Title\"")).GetProperty("entry")[0];
+
+        Assert.Equal("Latin Singer", song.GetProperty("artists")[0].GetProperty("name").GetString());
+        Assert.Equal("Latin Singer", song.GetProperty("albumArtists")[0].GetProperty("name").GetString());
+        Assert.Equal("As Printed", song.GetProperty("displayAlbumArtist").GetString());
+        Assert.Equal("Tchaikovsky", song.GetProperty("displayComposer").GetString());
+        Assert.Equal(120, song.GetProperty("bpm").GetInt32());
+        Assert.Equal(200, song.GetProperty("duration").GetInt32());
+        Assert.Equal(320, song.GetProperty("bitRate").GetInt32());
+        Assert.True(song.GetProperty("created").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddDays(-1));
+
+        foreach (var (field, op, value, songs) in new[]
+        {
+            ("title", "is", "\"Recording Title\"", 0),
+            ("artist", "is", "\"Latin Singer\"", 1),
+            ("artist", "is", "\"Own Name\"", 0),
+            ("albumArtist", "is", "\"Latin Singer\"", 1),
+            ("albumArtist", "is", "\"As Printed\"", 0),
+            ("composer", "is", "\"Tchaikovsky\"", 1),
+            ("composer", "isNot", "\"Tchaikovsky\"", 0),
+            ("composer", "is", "\"Чайковский\"", 0),
+            ("bpm", "is", "120", 1),
+            ("duration", "is", "200", 1),
+            ("bitRate", "is", "320", 1),
+        })
+        {
+            var count = (await Pick(field, op, value)).GetProperty("songCount").GetInt32();
+
+            Assert.True(songs == count, $"{field} {op} {value}: {count}");
+        }
+    }
+
     [Fact]
     public async Task SongsThatTieInASortComeOutByAlbumThenDiscThenTrack()
     {
@@ -211,7 +287,7 @@ public sealed class SubsonicSmartPlaylistTests(PostgresFixture postgres) : IAsyn
 
             foreach (var (disc, position) in new[] { (2, 1), (1, 2), (1, 1) })
             {
-                var recording = new Recording { Id = RecordingId.New(), Title = "Same Title" };
+                var recording = new Recording { Id = RecordingId.New(), Title = $"Same Title {9 - position - (3 * disc)}" };
                 var file = new MediaFile
                 {
                     Id = MediaFileId.New(),
@@ -233,13 +309,138 @@ public sealed class SubsonicSmartPlaylistTests(PostgresFixture postgres) : IAsyn
             await db.SaveChangesAsync(Token);
         }
 
-        const string rules = """{"match":"all","rules":[{"field":"title","operator":"is","value":"Same Title"}],"sort":{"by":"title","descending":false}}""";
+        const string rules = """{"match":"all","rules":[{"field":"title","operator":"startsWith","value":"Same Title"}],"sort":{"by":"playCount","descending":false}}""";
         var made = (await CallAsync("createSmartPlaylist", ("name", "Ties"), ("rules", rules))).GetProperty("playlist");
 
         Assert.Equal(
             [(1, 1), (1, 2), (2, 1)],
             made.GetProperty("entry").EnumerateArray().Select(entry => (entry.GetProperty("discNumber").GetInt32(), entry.GetProperty("track").GetInt32())));
     }
+
+    /// <summary>A file with no pressing track ties on its tag numbers, whatever sorts it: client #105, item 3.</summary>
+    [Theory]
+    [InlineData("title")]
+    [InlineData("playCount")]
+    [InlineData("rating")]
+    [InlineData("lastPlayed")]
+    [InlineData("album")]
+    [InlineData("year")]
+    public async Task SongsWithNoTrackTieByTheirTagNumbers(string by)
+    {
+        var group = new ReleaseGroup { Id = ReleaseGroupId.New(), Title = "Tag Album" };
+
+        await SeedAsync(db =>
+        {
+            db.ReleaseGroups.Add(group);
+
+            // Seeded last first, so neither the id nor the title gives the order away.
+            foreach (var (disc, position, title) in new[] { (2, 1, "A"), (1, 2, "B"), (1, 1, "C") })
+            {
+                var recording = new Recording { Id = RecordingId.New(), Title = by == "title" ? "Same" : title };
+
+                db.Recordings.Add(recording);
+                db.MediaFiles.Add(Held(recording, group, file =>
+                {
+                    file.TagDiscNumber = disc;
+                    file.TagTrackNumber = position;
+                }));
+            }
+        });
+
+        var made = await MadeAsync("""{"field":"album","operator":"is","value":"Tag Album"}""", by);
+
+        Assert.Equal(
+            [(1, 1), (1, 2), (2, 1)],
+            made.GetProperty("entry").EnumerateArray().Select(entry => (entry.GetProperty("discNumber").GetInt32(), entry.GetProperty("track").GetInt32())));
+    }
+
+    /// <summary>Where a song takes a value from its pressing, album or piece, so does the rule asked of it.</summary>
+    [Fact]
+    public async Task ARuleFollowsWhereASongTakesItsValueFrom()
+    {
+        var group = new ReleaseGroup { Id = ReleaseGroupId.New(), Title = "Fallback Album" };
+        var release = new Release { Id = ReleaseId.New(), Title = "Fallback Album", ReleaseGroupId = group.Id };
+        var onAlbum = new Artist { Id = ArtistId.New(), Name = "Album Billed" };
+        var onPressing = new Artist { Id = ArtistId.New(), Name = "Pressing Billed" };
+        var piece = new Work { Id = WorkId.New(), Title = "Piece" };
+        var part = new Work { Id = WorkId.New(), Title = "Piece: Part", ParentId = piece.Id };
+        var composed = new Recording { Id = RecordingId.New(), Title = "Composed", WorkId = part.Id };
+        var plain = new Recording { Id = RecordingId.New(), Title = "Plain", Duration = TimeSpan.FromSeconds(500) };
+        var track = new Track { Id = TrackId.New(), ReleaseId = release.Id, RecordingId = plain.Id, DiscNumber = 1, Position = 1, Length = TimeSpan.FromSeconds(100.4) };
+
+        await SeedAsync(db =>
+        {
+            db.AddRange(group, release, onAlbum, onPressing, piece, part, composed, plain, track);
+            db.ArtistCredits.Add(new ArtistCredit { Id = Guid.NewGuid(), ArtistId = onAlbum.Id, ReleaseGroupId = group.Id, Position = 0 });
+            db.ArtistCredits.Add(new ArtistCredit { Id = Guid.NewGuid(), ArtistId = onPressing.Id, ReleaseId = release.Id, Position = 0 });
+            db.Contributions.Add(new Contribution { Id = Guid.NewGuid(), WorkId = piece.Id, Type = "composer", Name = "Of The Piece", Position = 0 });
+            db.Contributions.Add(new Contribution { Id = Guid.NewGuid(), RecordingId = composed.Id, Type = "composer", Name = "Of The Recording", Position = 0 });
+            db.MediaFiles.Add(Held(composed, group, file => file.Quality = Lasting(100.6)));
+            db.MediaFiles.Add(Held(plain, group, file =>
+            {
+                file.ReleaseId = release.Id;
+                file.TrackId = track.Id;
+            }));
+        });
+
+        foreach (var (rule, titles) in new (string, string[])[]
+        {
+            ("""{"field":"artist","operator":"is","value":"Pressing Billed"}""", ["Plain"]),
+            ("""{"field":"artist","operator":"is","value":"Album Billed"}""", ["Composed"]),
+            ("""{"field":"composer","operator":"is","value":"Of The Recording"}""", ["Composed"]),
+            ("""{"field":"composer","operator":"is","value":"Of The Piece"}""", []),
+            ("""{"field":"duration","operator":"is","value":100}""", ["Plain"]),
+            ("""{"field":"duration","operator":"is","value":101}""", ["Composed"]),
+        })
+        {
+            var picked = (await MadeAsync(rule, "title")).GetProperty("songCount").GetInt32() == 0
+                ? []
+                : (await MadeAsync(rule, "title")).GetProperty("entry").EnumerateArray().Select(entry => entry.GetProperty("title").GetString()!).ToArray();
+
+            Assert.True(titles.SequenceEqual(picked), $"{rule}: {string.Join(", ", picked)}");
+        }
+
+        // The track's length, 100 s, sorts before the probe's 101.
+        var byLength = await MadeAsync("""{"field":"album","operator":"is","value":"Fallback Album"}""", "duration");
+
+        Assert.Equal(["Plain", "Composed"], byLength.GetProperty("entry").EnumerateArray().Select(entry => entry.GetProperty("title").GetString()));
+    }
+
+    private async Task SeedAsync(Action<FonotecaDbContext> seed)
+    {
+        await using var scope = _factory!.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FonotecaDbContext>();
+
+        seed(db);
+        await db.SaveChangesAsync(Token);
+    }
+
+    private static MediaFile Held(Recording recording, ReleaseGroup group, Action<MediaFile> with)
+    {
+        var file = new MediaFile
+        {
+            Id = MediaFileId.New(),
+            Path = $"Held/{Guid.NewGuid():N}.flac",
+            SizeBytes = 1,
+            LastModifiedUtc = DateTimeOffset.UnixEpoch,
+            RecordingId = recording.Id,
+            ReleaseGroupId = group.Id,
+        };
+
+        with(file);
+
+        return file;
+    }
+
+    private static AudioQuality Lasting(double seconds) =>
+        new() { Codec = "flac", SampleRateHz = 44_100, Channels = 2, BitDepth = 16, BitrateBps = 900_000, IsLossless = true, Duration = TimeSpan.FromSeconds(seconds) };
+
+    private async Task<JsonElement> MadeAsync(string rule, string by) =>
+        (await CallAsync(
+            "createSmartPlaylist",
+            ("name", Guid.NewGuid().ToString("N")),
+            ("rules", $$$"""{"match":"all","rules":[{{{rule}}}],"sort":{"by":"{{{by}}}","descending":false}}""")))
+        .GetProperty("playlist");
 
     private async Task<JsonElement> CallAsync(string method, params (string Name, string Value)[] parameters)
     {

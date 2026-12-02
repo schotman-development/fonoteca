@@ -47,10 +47,14 @@ internal static partial class SmartQuery
         var owned = await OwningAsync(db, owner, cancellationToken).ConfigureAwait(false);
         var stated = await CatalogueEndpoints.StatedGenresAsync(db, cancellationToken).ConfigureAwait(false);
 
+        var composers = Asks(criteria.Rules, SmartField.Composer)
+            ? await ComposersAsync(db, cancellationToken).ConfigureAwait(false)
+            : Composing.None;
+
         var files = await db.MediaFiles
             .AsNoTracking()
             .Where(file => file.RecordingId != null)
-            .Where(Predicate(criteria.Rules, now, stated, owned))
+            .Where(Predicate(criteria.Rules, now, stated, composers, owned))
             .Select(file => new
             {
                 file.Id,
@@ -61,6 +65,8 @@ internal static partial class SmartQuery
                 file.Measurement,
                 file.Integrity,
                 file.Recording!.Title,
+                TrackTitle = file.Track!.Title,
+                TrackLength = file.Track!.Length,
                 Artist = file.Recording.Credits
                     .OrderBy(credit => credit.Position)
                     .Select(credit => credit.CreditedAs ?? credit.Artist!.LatinName ?? credit.Artist!.Name)
@@ -72,8 +78,9 @@ internal static partial class SmartQuery
                         ?? file.ReleaseGroup.Releases.Where(release => release.Status == "Official").Min(release => release.ReleasedYear)
                         ?? file.ReleaseGroup.Releases.Min(release => release.ReleasedYear),
                 file.Recording.Duration,
-                Disc = (int?)file.Track!.DiscNumber,
-                Position = (int?)file.Track!.Position,
+                // As a song states them: the pressing's numbers, else the file's own tags'.
+                Disc = (int?)file.Track!.DiscNumber ?? file.TagDiscNumber,
+                Position = (int?)file.Track!.Position ?? file.TagTrackNumber,
             })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -90,14 +97,15 @@ internal static partial class SmartQuery
                 return new SmartSong(
                     group.Key,
                     best,
-                    row.Title,
+                    row.TrackTitle ?? row.Title,
                     row.Artist,
                     row.Album,
                     row.Year,
-                    best.Quality?.Duration ?? row.Duration,
+                    best.Quality?.Duration ?? row.TrackLength ?? row.Duration,
                     row.Disc,
                     row.Position,
-                    group.Select(file => file.Id.Value.ToString("N")).Max(StringComparer.Ordinal)!);
+                    // The millisecond the id was minted, which the song states as "created".
+                    best.Id.Value.ToString("N")[..12]);
             })
             .ToList();
 
@@ -108,12 +116,14 @@ internal static partial class SmartQuery
 
         IOrderedEnumerable<SmartSong> ordered = Legacy(criteria) switch
         {
-            SmartSort.Title => songs.OrderBy(song => song.Title, text).ThenBy(song => song.Artist, plain),
+            SmartSort.Title => songs.OrderBy(song => song.Title, text),
             SmartSort.Artist => songs.OrderBy(song => song.Artist, text).ThenBy(song => song.Album, plain),
             SmartSort.Album => songs.OrderBy(song => song.Album, text),
             SmartSort.Year => songs.OrderBy(song => song.Year, Known<int?>((left, right) => left!.Value.CompareTo(right!.Value), reverse))
                 .ThenBy(song => song.Album, plain),
-            SmartSort.Length => songs.OrderBy(song => song.Duration, Known<TimeSpan?>((left, right) => left!.Value.CompareTo(right!.Value), reverse)),
+            SmartSort.Length => songs.OrderBy(
+                song => song.Duration is { } length ? (int?)Math.Round(length.TotalSeconds) : null,
+                Known<int?>((left, right) => left!.Value.CompareTo(right!.Value), reverse)),
             SmartSort.Random => songs.OrderBy(song => Deal(seed, song.RecordingId), Comparer<byte[]>.Create(Bytes)),
             SmartSort.Added => reverse
                 ? songs.OrderBy(song => song.Added, StringComparer.Ordinal)
@@ -172,13 +182,80 @@ internal static partial class SmartQuery
         return [.. names];
     }
 
+    /// <summary>Who a song names as composer, as its <c>contributors</c> and <c>displayComposer</c> state them.</summary>
+    /// <param name="OnRecordings">The composers a recording's own links name.</param>
+    /// <param name="OnWorks">The composers a work's own links name.</param>
+    /// <param name="OfPieces">For a work with no composer of its own, the line of the piece it is part of.</param>
+    internal sealed record Composing(
+        ILookup<RecordingId, string> OnRecordings,
+        ILookup<WorkId, string> OnWorks,
+        IReadOnlyDictionary<WorkId, string> OfPieces)
+    {
+        internal static Composing None { get; } = new(
+            Array.Empty<string>().ToLookup(_ => default(RecordingId)),
+            Array.Empty<string>().ToLookup(_ => default(WorkId)),
+            new Dictionary<WorkId, string>());
+    }
+
+    private static bool Asks(SmartRule rule, SmartField field) =>
+        rule.Field == field || (rule.Rules?.Any(child => Asks(child, field)) ?? false);
+
+    private static async Task<Composing> ComposersAsync(FonotecaDbContext db, CancellationToken cancellationToken)
+    {
+        var links = (await db.Contributions
+                .AsNoTracking()
+                .Where(link => link.Type == CatalogueEndpoints.ComposerLink)
+                .OrderBy(link => link.Position)
+                .Select(link => new { link.RecordingId, link.WorkId, link.ArtistMbid, link.Name })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false))
+            .Where(link => link.ArtistMbid is not { } mbid || !CatalogueEndpoints.Nobody.Contains(mbid))
+            .ToList();
+
+        var names = (await db.Artists
+                .AsNoTracking()
+                .Where(artist => artist.Mbid != null
+                    && db.Contributions.Any(link => link.Type == CatalogueEndpoints.ComposerLink && link.ArtistMbid == artist.Mbid))
+                .Select(artist => new { Mbid = artist.Mbid!.Value, Name = artist.LatinName ?? artist.Name })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false))
+            .DistinctBy(artist => artist.Mbid)
+            .ToDictionary(artist => artist.Mbid, artist => artist.Name);
+
+        string Shown(Mbid? mbid, string credited) =>
+            mbid is { } id && names.TryGetValue(id, out var name) ? name : credited;
+
+        var onWorks = links
+            .Where(link => link.WorkId is not null)
+            .ToLookup(link => link.WorkId!.Value, link => Shown(link.ArtistMbid, link.Name));
+
+        var parents = await CatalogueEndpoints.WorkParentsAsync(db, cancellationToken).ConfigureAwait(false);
+        var ofPieces = parents.Keys
+            .Where(work => !onWorks.Contains(work))
+            .Select(work => (Work: work, Piece: WorkTree.Top(work, parents)))
+            .Where(part => onWorks.Contains(part.Piece))
+            .ToDictionary(part => part.Work, part => string.Join(", ", onWorks[part.Piece].Distinct()));
+
+        return new Composing(
+            links
+                .Where(link => link.RecordingId is not null)
+                .ToLookup(link => link.RecordingId!.Value, link => Shown(link.ArtistMbid, link.Name)),
+            onWorks,
+            ofPieces);
+    }
+
     /// <summary>A condition, or a group folded from its rules; an empty group matches every file.</summary>
     /// <param name="stated">The genre names the library states, which a genre condition is asked of (<see cref="Genre"/>).</param>
-    internal static Expression<Func<MediaFile, bool>> Predicate(SmartRule rule, DateTimeOffset now, IReadOnlyCollection<string> stated, Owned owned)
+    internal static Expression<Func<MediaFile, bool>> Predicate(
+        SmartRule rule,
+        DateTimeOffset now,
+        IReadOnlyCollection<string> stated,
+        Composing composers,
+        Owned owned)
     {
         if (rule.Rules is { } children)
         {
-            var parts = children.Select(child => Predicate(child, now, stated, owned)).ToList();
+            var parts = children.Select(child => Predicate(child, now, stated, composers, owned)).ToList();
 
             if (parts.Count == 0) return file => true;
 
@@ -192,6 +269,7 @@ internal static partial class SmartQuery
         {
             SmartFieldKind.Text when field == SmartField.Genre && op is not (SmartOperator.IsEmpty or SmartOperator.IsNotEmpty) =>
                 Genre(op, rule.Value?.Trim() ?? string.Empty, stated),
+            SmartFieldKind.Text when field == SmartField.Composer => Composer(op, rule.Value?.Trim() ?? string.Empty, composers),
             SmartFieldKind.Text when field == SmartField.Tag => Tagged(op, rule.Value?.Trim() ?? string.Empty, owned),
             SmartFieldKind.Text when field == SmartField.Format => Format(op, rule.Value?.Trim() ?? string.Empty),
             SmartFieldKind.Text => Text(Sources(field, owned), op, rule.Value?.Trim() ?? string.Empty),
@@ -213,17 +291,19 @@ internal static partial class SmartQuery
 
     private static IReadOnlyList<Source> Sources(SmartField field, Owned owned) => field switch
     {
-        SmartField.Title => [One(file => file.Recording!.Title)],
+        SmartField.Title => [One(file => file.Track!.Title ?? file.Recording!.Title)],
+        // The names a song's "artists" states: the recording's billing, else the pressing's, else the album's.
         SmartField.Artist =>
         [
-            Many(file => file.Recording!.Credits.Select(credit => credit.CreditedAs ?? credit.Artist!.LatinName ?? credit.Artist!.Name)),
-            Many(file => file.Recording!.Credits.Select(credit => credit.Artist!.Name)),
+            Many(file => file.Recording!.Credits.Select(credit => credit.Artist!.LatinName ?? credit.Artist!.Name)),
+            Many(file => file.Release!.Credits
+                .Where(credit => file.Recording!.Credits.Count == 0)
+                .Select(credit => credit.Artist!.LatinName ?? credit.Artist!.Name)),
+            Many(file => file.ReleaseGroup!.Credits
+                .Where(credit => file.Recording!.Credits.Count == 0 && file.Release!.Credits.Count == 0)
+                .Select(credit => credit.Artist!.LatinName ?? credit.Artist!.Name)),
         ],
-        SmartField.AlbumArtist =>
-        [
-            Many(file => file.ReleaseGroup!.Credits.Select(credit => credit.CreditedAs ?? credit.Artist!.LatinName ?? credit.Artist!.Name)),
-            Many(file => file.ReleaseGroup!.Credits.Select(credit => credit.Artist!.Name)),
-        ],
+        SmartField.AlbumArtist => [Many(file => file.ReleaseGroup!.Credits.Select(credit => credit.Artist!.LatinName ?? credit.Artist!.Name))],
         SmartField.Album => [One(file => file.ReleaseGroup!.Title)],
         SmartField.Work => [One(file => file.Recording!.Work!.Title), One(file => file.Recording!.Work!.Parent!.Title)],
         SmartField.Genre =>
@@ -370,6 +450,32 @@ internal static partial class SmartQuery
         return Expression.Lambda<Func<MediaFile, bool>>(
             op is SmartOperator.IsNot or SmartOperator.DoesNotContain ? Expression.Not(matched) : matched,
             file);
+    }
+
+    /// <summary>
+    /// A composer condition, asked of the names a song states: its recording's
+    /// and work's links, and only where neither names one, the piece's line.
+    /// </summary>
+    private static Expression<Func<MediaFile, bool>> Composer(SmartOperator op, string value, Composing composers)
+    {
+        var positive = Positive(op);
+        Func<string, bool> answers = op is SmartOperator.IsEmpty or SmartOperator.IsNotEmpty
+            ? _ => true
+            : name => Answers(positive, name, value);
+
+        var recordings = composers.OnRecordings.Where(song => song.Any(answers)).Select(song => song.Key).ToList();
+        var works = composers.OnWorks.Where(work => work.Any(answers)).Select(work => work.Key).ToList();
+        var parts = composers.OfPieces.Where(part => answers(part.Value)).Select(part => part.Key).ToList();
+        var composed = composers.OnRecordings.Select(song => song.Key).ToList();
+
+        Expression<Func<MediaFile, bool>> matched = file =>
+            recordings.Contains(file.RecordingId!.Value)
+            || (file.Recording!.WorkId != null && works.Contains(file.Recording.WorkId.Value))
+            || (file.Recording!.WorkId != null && parts.Contains(file.Recording.WorkId.Value) && !composed.Contains(file.RecordingId!.Value));
+
+        return Negated(op) || op == SmartOperator.IsEmpty
+            ? Expression.Lambda<Func<MediaFile, bool>>(Expression.Not(matched.Body), matched.Parameters)
+            : matched;
     }
 
     /// <summary>A tag condition: the song carries a tag whose own name or an ancestor's answers it.</summary>
@@ -521,16 +627,9 @@ internal static partial class SmartQuery
 
     private static Expression<Func<MediaFile, bool>> Number(SmartField field, SmartOperator op, double? value, double? to, Owned owned)
     {
-        switch (field)
+        if (field is SmartField.ArtistBeganYear or SmartField.ArtistEndedYear)
         {
-            case SmartField.Length:
-                return Compare(
-                    file => file.Quality!.Duration ?? file.Recording!.Duration,
-                    op,
-                    value is { } seconds ? TimeSpan.FromSeconds(seconds) : null,
-                    to is { } most ? TimeSpan.FromSeconds(most) : null);
-            case SmartField.ArtistBeganYear or SmartField.ArtistEndedYear:
-                return CompareAny(ArtistYears(field), op, Whole(value), Whole(to));
+            return CompareAny(ArtistYears(field), op, Whole(value), Whole(to));
         }
 
         var column = Column(field, owned);
@@ -550,7 +649,10 @@ internal static partial class SmartQuery
             : null;
     }
 
-    /// <remarks>Not <see cref="SmartField.Length"/> or the artists' years, which are not one column.</remarks>
+    /// <remarks>
+    /// Not the artists' years, which are not one column. Length, bit rate and
+    /// tempo are read in the whole units a song states them in.
+    /// </remarks>
     private static NumberColumn Column(SmartField field, Owned owned) => field switch
     {
         SmartField.Year => new(
@@ -560,6 +662,9 @@ internal static partial class SmartQuery
                     ?? file.ReleaseGroup.Releases.Where(release => release.Status == "Official").Min(release => release.ReleasedYear)
                     ?? file.ReleaseGroup.Releases.Min(release => release.ReleasedYear)),
             Whole: true),
+        SmartField.Length => new(
+            file => (double?)Math.Round((file.Quality!.Duration ?? file.Track!.Length ?? file.Recording!.Duration)!.Value.TotalSeconds),
+            Whole: true),
         SmartField.PressingYear => new(file => (double?)file.Release!.ReleasedYear, Whole: true),
         SmartField.BitDepth => new(
             file => (double?)(file.Quality!.IsLossless && file.Measurement!.EffectiveBitDepth > 0 && file.Measurement.EffectiveBitDepth < file.Quality.BitDepth
@@ -567,7 +672,7 @@ internal static partial class SmartQuery
                 : file.Quality!.BitDepth),
             Whole: true),
         SmartField.SampleRate => new(file => (double?)file.Quality!.SampleRateHz, 1000, Whole: true),
-        SmartField.Bitrate => new(file => (double?)file.Quality!.BitrateBps, 1000, Whole: true),
+        SmartField.Bitrate => new(file => (double?)(file.Quality!.BitrateBps / 1000), Whole: true),
         SmartField.Channels => new(file => (double?)file.Quality!.Channels, Whole: true),
         SmartField.DynamicRange => new(file => (double?)file.Measurement!.DynamicRange),
         SmartField.Loudness => new(file => (double?)file.Measurement!.IntegratedLufs),
@@ -576,9 +681,12 @@ internal static partial class SmartQuery
         SmartField.SamplePeak => new(file => (double?)file.Measurement!.SamplePeakDbfs),
         SmartField.LeadingSilence => new(file => (double?)file.Measurement!.LeadingSilenceSeconds),
         SmartField.TrailingSilence => new(file => (double?)file.Measurement!.TrailingSilenceSeconds),
-        SmartField.Bpm => new(file => file.TempoAndKey != null && file.TempoAndKey.BpmConfidence >= TempoAndKey.MinimumBpmConfidence
-            ? (double?)file.TempoAndKey.Bpm
-            : null),
+        // Halves go up, as TempoAndKey.TagBpm rounds a tempo.
+        SmartField.Bpm => new(
+            file => file.TempoAndKey != null && file.TempoAndKey.Bpm > 0 && file.TempoAndKey.BpmConfidence >= TempoAndKey.MinimumBpmConfidence
+                ? (double?)Math.Floor(file.TempoAndKey.Bpm + 0.5)
+                : null,
+            Whole: true),
         SmartField.FileSize => new(file => (double?)file.SizeBytes, 1_000_000, Whole: true),
         SmartField.DiscNumber => new(file => (double?)file.Track!.DiscNumber, Whole: true),
         SmartField.TrackNumber => new(file => (double?)file.Track!.Position, Whole: true),
@@ -863,7 +971,7 @@ internal static partial class SmartQuery
 }
 
 /// <summary>One song a smart playlist holds: the copy that plays it, and what it is ordered by.</summary>
-/// <param name="Added">The newest of its matching files' ids, as hex that orders by when the scan saw them.</param>
+/// <param name="Added">When the scan first saw the copy that plays it: its id's millisecond, as hex that orders by time.</param>
 internal sealed record SmartSong(
     RecordingId RecordingId,
     PlaylistCopy Copy,

@@ -48,20 +48,17 @@ internal static partial class SmartQuery
             case SmartFieldKind.Text:
                 var words = await KeysAsync(copies, TextKey(field, owned), cancellationToken).ConfigureAwait(false);
                 return songs
-                    .OrderBy(song => words.GetValueOrDefault(song.Copy.Id), Known<string>((left, right) => culture.Compare(left, right, System.Globalization.CompareOptions.IgnoreCase), reverse))
-                    .ThenBy(song => song.Title, StringComparer.OrdinalIgnoreCase);
+                    .OrderBy(song => words.GetValueOrDefault(song.Copy.Id), Known<string>((left, right) => culture.Compare(left, right, System.Globalization.CompareOptions.IgnoreCase), reverse));
 
             case SmartFieldKind.Date:
                 var moments = await KeysAsync(copies, DateKey(field, owned), cancellationToken).ConfigureAwait(false);
                 return songs
-                    .OrderBy(song => moments.GetValueOrDefault(song.Copy.Id), Known<DateTimeOffset?>((left, right) => left!.Value.CompareTo(right!.Value), !reverse))
-                    .ThenBy(song => song.Title, StringComparer.OrdinalIgnoreCase);
+                    .OrderBy(song => moments.GetValueOrDefault(song.Copy.Id), Known<DateTimeOffset?>((left, right) => left!.Value.CompareTo(right!.Value), !reverse));
 
             default:
                 var numbers = await KeysAsync(copies, NumberKey(field, owned), cancellationToken).ConfigureAwait(false);
                 return songs
-                    .OrderBy(song => numbers.GetValueOrDefault(song.Copy.Id), Known<double?>((left, right) => left!.Value.CompareTo(right!.Value), reverse))
-                    .ThenBy(song => song.Title, StringComparer.OrdinalIgnoreCase);
+                    .OrderBy(song => numbers.GetValueOrDefault(song.Copy.Id), Known<double?>((left, right) => left!.Value.CompareTo(right!.Value), reverse));
         }
     }
 
@@ -121,8 +118,6 @@ internal static partial class SmartQuery
                     typeof(double?)),
                 years.Parameters);
         }
-
-        if (field == SmartField.Length) throw new ArgumentOutOfRangeException(nameof(field), field, "Length is ordered without a query.");
 
         return Column(field, owned).Value;
     }
