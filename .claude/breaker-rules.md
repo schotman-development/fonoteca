@@ -57,3 +57,23 @@ R24. Status is `ready` only when the torrent is complete, and then lists exactly
 R25. DELETE removes only the download's tag and its state file, never the torrent or its data, and a second DELETE succeeds. A corrupt or hostile state file (bad JSON, traversal in trackIds, a non-hex albumId) gives `failed` or 404, never a 500 or a read outside StatePath. Entry: `DELETE /v1/downloads/{id}`, `GET /v1/downloads/{id}`.
 
 R26. When Prowlarr or qBittorrent is unreachable or refuses login, the route answers 503, and a POST that could not add leaves no state file and no tag. Repeated or concurrent POSTs for one album never add a second torrent and never end in `failed`; deleting one download leaves another for the same album working. Entry: `POST /v1/downloads`, all `/v1` routes.
+
+----
+
+Approved by Chris one at a time, 2026-12-02. Request: "Start by building the OpenSubsonic surface, look only at the spec and navidrome for a real world reference." (step 1 of the rebuild in `apps/server`: protocol and System methods)
+
+R27. `ping`, `getLicense` and `tokenInfo` answer ok only when exactly one valid way of signing in is used: `apiKey` alone, `u`+`p` (plain or `enc:` hex), or `u`+`t`+`s` with `t` = lowercase md5(password + salt), whether the values come in the query, the form body or both. Entry: GET/POST `/rest/{ping,getLicense,tokenInfo}[.view]`.
+
+R28. Sign-in failures carry the spec's codes: wrong password or token or unknown user 40; invalid or empty API key 44; `apiKey` with any of `u`/`p`/`t`/`s`, or `p` with `t`/`s`, 43; a missing credential (including `t` without `s`) or missing `v` or `c` 10. Entry: as R27.
+
+R29. After 5 failed sign-ins for one client address and username within 20 s, the next attempt gets 40 even with the right password (plain, hex or token). Other usernames and addresses are unaffected, the password works again after the window, API keys are never locked out, and no header or change of letter case gets around it. Entry: `/rest/ping` repeated.
+
+R30. Every answer from the four methods, errors included, is HTTP 200 and a well-formed `subsonic-response` in the asked format (XML by default, JSON for `f=json`, `callback(...)` for `f=jsonp`), with `status`, `version` 1.16.1, `type`, `serverVersion`, `openSubsonic` true, and `error.code` when failed. The one exception: a missing or unusable jsonp `callback` is answered in plain JSON (reworded by Chris, 2026-12-02). Entry: GET/POST `/rest/{ping,getLicense,tokenInfo,getOpenSubsonicExtensions}[.view]`.
+
+R31. A jsonp `callback` that is not a plain JavaScript identifier is never written back into the response. Entry: `/rest/ping?f=jsonp&callback=…`.
+
+R32. No response contains a password, API key, computed token, exception text, stack trace or server path; an unexpected failure (code 0) carries no detail (reworded by Chris, 2026-12-02); an unknown user and a wrong password get the same code and message. Entry: all routes, error paths included.
+
+R33. Any `1.x.y` with x up to 16 is accepted (the third number ignored); major 0 gives 20; minor above 16 or major 2 and up gives 30. Entry: `/rest/ping` signed in.
+
+R34. A form POST answers exactly as the same GET does, with or without `.view`, for bodies up to 10 MB with any number of repeated keys. Entry: POST `/rest/*[.view]`.
