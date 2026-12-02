@@ -1,0 +1,80 @@
+using System.Text;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
+
+namespace Fonoteca.OpenSubsonic.Protocol;
+
+/// <summary>
+/// A request's arguments, from the query string and from a form POST alike. Parsed here because
+/// ASP.NET's own readers ignore the case of a name, and its form reader has limits of its own.
+/// </summary>
+public sealed class SubsonicParameters
+{
+    private const int MaximumFormBytes = 10 * 1024 * 1024;
+    private const string FormContentType = "application/x-www-form-urlencoded";
+
+    private readonly ILookup<string, string> _values;
+
+    private SubsonicParameters(IEnumerable<(string Name, string Value)> arguments) =>
+        _values = arguments.ToLookup(argument => argument.Name, argument => argument.Value, StringComparer.Ordinal);
+
+    public static SubsonicParameters FromQuery(HttpRequest request) => new(Parse(request.QueryString.Value));
+
+    public static async Task<SubsonicParameters> ReadAsync(HttpRequest request)
+    {
+        if (!HasFormBody(request))
+        {
+            return FromQuery(request);
+        }
+
+        var body = await ReadBodyAsync(request).ConfigureAwait(false);
+        return new SubsonicParameters(Parse(request.QueryString.Value).Concat(Parse(body)));
+    }
+
+    public bool Has(string name) => _values.Contains(name);
+
+    public string? Find(string name) => _values[name].FirstOrDefault();
+
+    public string Require(string name) =>
+        Find(name) is { Length: > 0 } value ? value : throw SubsonicException.MissingParameter(name);
+
+    private static bool HasFormBody(HttpRequest request) =>
+        HttpMethods.IsPost(request.Method)
+        && string.Equals(request.ContentType?.Split(';')[0].Trim(), FormContentType, StringComparison.OrdinalIgnoreCase);
+
+    // Only the size of the body is limited, not the count: a long playlist is one `songId` per song.
+    private static async Task<string> ReadBodyAsync(HttpRequest request)
+    {
+        if (request.ContentLength > MaximumFormBytes)
+        {
+            throw TooLarge();
+        }
+
+        using var body = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted).ConfigureAwait(false)) > 0)
+        {
+            // A chunked body states no length, so it is counted as it arrives.
+            if (body.Length + read > MaximumFormBytes)
+            {
+                throw TooLarge();
+            }
+
+            body.Write(buffer, 0, read);
+        }
+
+        return Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
+    }
+
+    private static IEnumerable<(string Name, string Value)> Parse(string? encoded)
+    {
+        foreach (var pair in new QueryStringEnumerable(encoded))
+        {
+            yield return (pair.DecodeName().ToString(), pair.DecodeValue().ToString());
+        }
+    }
+
+    private static SubsonicException TooLarge() =>
+        new(SubsonicErrorCode.Generic, "The request body is too large.");
+}

@@ -1,0 +1,22 @@
+using Fonoteca.Host;
+using Fonoteca.Listening.Accounts;
+using Fonoteca.OpenSubsonic;
+
+var builder = WebApplication.CreateBuilder(args);
+
+if (!builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException("There are no real accounts yet, so this host runs in Development only.");
+}
+
+var account = StandInAccount.Create();
+builder.Services.AddSingleton<IAccountAuthentication>(account);
+builder.Services.AddOpenSubsonic();
+
+// ASP.NET's request log prints the query string, which carries the client's credentials.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+
+var app = builder.Build();
+app.MapOpenSubsonic();
+account.Announce();
+app.Run();
