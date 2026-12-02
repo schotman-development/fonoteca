@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Fonoteca.OpenSubsonic.Protocol;
 
@@ -13,6 +14,12 @@ public static class SubsonicResponse
 
     private static readonly string ServerVersion =
         typeof(SubsonicResponse).Assembly.GetName().Version!.ToString(3);
+
+    /// <summary>How a payload object becomes JSON: camel case, and an unknown field left out.</summary>
+    public static JsonSerializerOptions SerializerOptions { get; } = new(JsonSerializerOptions.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 
     public static JsonObject Succeeded(SubsonicPayload? payload)
     {
@@ -43,5 +50,5 @@ public static class SubsonicResponse
         };
 
     private static JsonNode? Serialize(object value) =>
-        JsonSerializer.SerializeToNode(value, value.GetType(), JsonSerializerOptions.Web);
+        JsonSerializer.SerializeToNode(value, value.GetType(), SerializerOptions);
 }

@@ -3,7 +3,12 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Fonoteca.OpenSubsonic.SystemInfo;
 
-public sealed record License(bool Valid);
+public sealed record License(bool Valid)
+{
+    public string? Email { get; init; }
+    public DateTimeOffset? LicenseExpires { get; init; }
+    public DateTimeOffset? TrialExpires { get; init; }
+}
 
 public sealed record TokenInfo(string Username);
 

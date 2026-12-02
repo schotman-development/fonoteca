@@ -1,0 +1,29 @@
+{
+  "openSubsonicExtensions": [
+    {
+      "name": "template",
+      "versions": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "transcodeOffset",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "name": "sonicSimilarity",
+      "versions": [
+        1
+      ]
+    },
+    {
+      "name": "topSongsByArtistId",
+      "versions": [
+        1
+      ]
+    }
+  ]
+}
