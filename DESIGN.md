@@ -86,6 +86,9 @@ Steps: (1) protocol and the System methods, built; (2) payload types, built; (3)
 category at a time, each asking a small interface of the owning module. Browsing is built but for
 artist and album info, similar songs and top songs, which need outside sources or listening history.
 Album and song lists are built, over new Library and Listening interfaces with nothing behind them.
+`search2` and `search3` are built over a new Library interface. The deprecated `search` has no route
+(2026-12-03): the spec leaves its result unwritten and Navidrome answers it 410. `search2` follows
+the folder views: albums by their folders, other folders as artists.
 
 In the folder views, `getAlbumList` and `getStarred` name an album by its folder, the deepest one
 holding all its files; an album lying directly under a root is left out (2026-12-03). What a client
