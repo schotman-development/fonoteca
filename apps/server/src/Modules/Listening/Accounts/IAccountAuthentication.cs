@@ -1,6 +1,6 @@
 namespace Fonoteca.Listening.Accounts;
 
-public sealed record Account(string Username);
+public sealed record Account(string Username, bool IsAdmin = false);
 
 /// <summary>
 /// Answers whose credentials these are, or null where they are nobody's. The check happens
