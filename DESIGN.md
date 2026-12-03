@@ -90,6 +90,11 @@ Album and song lists are built, over new Library and Listening interfaces with n
 (2026-12-03): the spec leaves its result unwritten and Navidrome answers it 410. `search2` follows
 the folder views: albums by their folders, other folders as artists.
 
+Playlists are built over a new Listening interface; the host keeps them until it stops
+(2026-12-03). Everyone sees their own and public ones and only the owner changes or deletes one;
+an admin may in addition list another user's with `username`, which gives accounts an admin flag.
+A song id the library does not hold refuses the whole request.
+
 In the folder views, `getAlbumList` and `getStarred` name an album by its folder, the deepest one
 holding all its files; an album lying directly under a root is left out (2026-12-03). What a client
 hearts by folder is an album where the folder is an album's, else an artist: Chris's answer was to

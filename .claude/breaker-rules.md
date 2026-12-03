@@ -77,3 +77,22 @@ R32. No response contains a password, API key, computed token, exception text, s
 R33. Any `1.x.y` with x up to 16 is accepted (the third number ignored); major 0 gives 20; minor above 16 or major 2 and up gives 30. Entry: `/rest/ping` signed in.
 
 R34. A form POST answers exactly as the same GET does, with or without `.view`, for bodies up to 10 MB with any number of repeated keys. Entry: POST `/rest/*[.view]`.
+
+----
+
+Approved by Chris one at a time, 2026-12-03. Request: "go" (to the Playlists category of the rebuild: getPlaylists, getPlaylist, createPlaylist, updatePlaylist, deletePlaylist). R41 was dropped.
+
+R35. A playlist is visible only to its owner, or to everyone if public; `getPlaylist` on anything else answers error 70, the same message as an id that never existed. `getPlaylists` lists exactly the visible ones, admins included. With `username=<other>`, only an admin may ask (others get 50, naming oneself is fine) and gets what that user would see, their private ones listed, though opening one still answers 70. Entry: GET/POST `/rest/{getPlaylists,getPlaylist}[.view]`.
+
+R36. Only the owner can change or delete a playlist. Anyone else, admin included, gets error 50 on a visible playlist and 70 on a private one, for `updatePlaylist`, `deletePlaylist` and `createPlaylist` with `playlistId`. Entry: those three.
+
+R37. A refused create, update or delete changes nothing: every account's playlists read the same before and after, and no new playlist exists, however many valid changes came with the one bad value. Entry: `/rest/{createPlaylist,updatePlaylist,deletePlaylist}`.
+
+R38. After `updatePlaylist` the songs are those shown before, minus the listed positions (0-based, referring to the list as shown before the request; repeats remove one song; negative or past the end ignored; songs the library no longer holds are skipped by positions and stay stored), followed by every `songIdToAdd` in order, duplicates kept. Entry: `/rest/updatePlaylist`, then `/rest/getPlaylist`.
+
+R39. On `updatePlaylist`, `public` accepts `true` or `false` in any case, anything else is error 0 (`createPlaylist` has no `public`; reworded by Chris, 2026-12-03); a `songIndexToRemove` that is not a 32-bit number is error 0. An empty or absent `name` leaves the name; an empty `comment` clears it, an absent one leaves it. `createPlaylist` without `playlistId` needs a non-empty `name` (error 10); with `playlistId` it replaces the songs with exactly the given ones and keeps the old name. Entry: `/rest/{createPlaylist,updatePlaylist}`.
+
+R40. `songCount` equals the number of entries `getPlaylist` shows and `duration` the sum of their durations; `getPlaylists` and the `createPlaylist` answer report the same count, duration, name and public flag. Entry: `/rest/{getPlaylists,getPlaylist,createPlaylist}`.
+
+R42. Whatever characters a name or comment holds (control characters, lone surrogates, markup), every later `getPlaylists` and `getPlaylist` still answers ok with well-formed XML and JSON. Entry: `/rest/{createPlaylist,updatePlaylist}`, then the two reads.
+
