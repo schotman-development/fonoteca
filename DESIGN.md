@@ -110,6 +110,16 @@ folders stay apart from the artists of the tags. An id the library does not hold
 `setRating` and `scrobble` whole; `unstar` and `rating=0` take any id. `reportPlayback` belongs to
 the `playbackReport` extension and waits for it.
 
+Media retrieval (`stream`, `download`, `getCoverArt`, `getAvatar`, `getLyrics`, `hls`) is built
+(2026-12-03). Transcoding is the first real implementation in a module (`Library/Transcoding`, one
+ffmpeg process for each stream, as many at once as there are processors): mp3, opus and aac, opus
+where a client names no format or one not offered; `download` and `format=raw` send the file as it
+is. Surround is mixed down to stereo. A transcoded stream has no length and no ranges, so `estimateContentLength` is not honoured, and
+`timeOffset` waits for the `transcodeOffset` extension. `hls` links are signed for one segment,
+expire after 12 hours and hold no credential; their key is new with each start. A user without a
+picture is error 70. `getCaptions` is video and has no route. Files, covers and lyrics are a new
+Library interface with nothing behind it; cover scaling is that implementation's job.
+
 `getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
 Navidrome's do (2026-12-02).
 
