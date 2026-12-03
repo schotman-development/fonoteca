@@ -83,7 +83,14 @@ References: the OpenSubsonic spec and Navidrome only. What the surface puts out 
 already decided.
 
 Steps: (1) protocol and the System methods, built; (2) payload types, built; (3) endpoints one
-category at a time, each asking a small interface of the owning module.
+category at a time, each asking a small interface of the owning module. Browsing is built but for
+artist and album info, similar songs and top songs, which need outside sources or listening history.
+
+`getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
+Navidrome's do (2026-12-02).
+
+The server runs with ICU, not .NET's invariant globalization, so the artist index can ignore accents
+(2026-12-02).
 
 Chris's decisions: all four ways of signing in (token auth needs a recoverable password); the
 spec's version rule (errors 20 and 30), unlike Navidrome; failed sign-ins limited now; an xUnit
