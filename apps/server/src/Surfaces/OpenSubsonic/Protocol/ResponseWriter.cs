@@ -6,13 +6,17 @@ namespace Fonoteca.OpenSubsonic.Protocol;
 /// <summary>Sends an envelope. A failure is still HTTP 200: the protocol reports it in the body.</summary>
 public static class ResponseWriter
 {
-    public static Task WriteAsync(HttpContext context, ResponseFormat format, JsonObject response)
+    public static Task WriteAsync(
+        HttpContext context,
+        ResponseFormat format,
+        JsonObject response,
+        string xmlContentType)
     {
         var (contentType, body) = format.Encoding switch
         {
             ResponseEncoding.Json => ("application/json", Json(response)),
             ResponseEncoding.Jsonp => ("application/javascript", $"{format.Callback}({Json(response)});"),
-            _ => ("application/xml", XmlEncoding.Encode(response)),
+            _ => (xmlContentType, XmlEncoding.Encode(response)),
         };
 
         context.Response.ContentType = $"{contentType}; charset=utf-8";

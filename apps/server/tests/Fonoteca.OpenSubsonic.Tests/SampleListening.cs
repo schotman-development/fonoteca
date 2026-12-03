@@ -24,7 +24,10 @@ internal sealed class SampleListening : TimeProvider, IHearts, IRatings, IPlayHi
     /// <summary>Every write asked for, in the order asked.</summary>
     public List<Write> Writes { get; } = [];
 
-    public override DateTimeOffset GetUtcNow() => Now;
+    /// <summary>How far a test has moved the clock on.</summary>
+    public TimeSpan Elapsed { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => Now + Elapsed;
 
     public async Task<IReadOnlyList<Heart>> GetHeartedAsync(Account account, CancellationToken cancellationToken) =>
         (await Of(account, Hearted)).Select((id, place) => new Heart(id, Now.AddDays(-place))).ToList();

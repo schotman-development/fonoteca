@@ -2,9 +2,11 @@ using Fonoteca.Listening.Accounts;
 using Fonoteca.OpenSubsonic.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 
 namespace Fonoteca.OpenSubsonic.Protocol;
 
@@ -21,23 +23,49 @@ public sealed record SubsonicCall(
 /// </summary>
 public static partial class SubsonicEndpoint
 {
+    private const string XmlContentType = "application/xml";
+    private const string MediaXmlContentType = "text/xml";
+
     private static readonly string[] Verbs = [HttpMethods.Get, HttpMethods.Post];
 
     public static void MapSubsonic(
         this IEndpointRouteBuilder endpoints,
         string method,
         Func<SubsonicCall, Task<SubsonicPayload?>> handle) =>
-        endpoints.Map(method, async (context, parameters) =>
+        endpoints.Map(method, XmlContentType, async (context, format, parameters) =>
         {
-            parameters.Require("c");
-            ProtocolVersion.EnsureSupported(parameters.Require("v"));
-            var authentication = context.RequestServices.GetRequiredService<SubsonicAuthentication>();
-            var address = context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
-            var account = await authentication
-                .SignInAsync(parameters, address, context.RequestAborted)
+            var call = await SignInAsync(context, parameters).ConfigureAwait(false);
+            var payload = await handle(call).ConfigureAwait(false);
+            await SucceedAsync(context, format, payload).ConfigureAwait(false);
+        });
+
+    /// <summary>
+    /// A method that answers with bytes, not the envelope. It still refuses with the envelope, which
+    /// in XML is then <c>text/xml</c>, as the spec asks of these methods.
+    /// </summary>
+    public static void MapSubsonicMedia(
+        this IEndpointRouteBuilder endpoints,
+        string method,
+        Func<SubsonicCall, Task<IResult>> handle) =>
+        endpoints.Map(method, MediaXmlContentType, async (context, _, parameters) =>
+        {
+            var call = await SignInAsync(context, parameters).ConfigureAwait(false);
+            await SendAsync(context, await handle(call).ConfigureAwait(false)).ConfigureAwait(false);
+        });
+
+    /// <summary>
+    /// A link the server made and signed itself: no sign-in, so <paramref name="handle"/> has to
+    /// check the signature before anything else.
+    /// </summary>
+    internal static void MapSubsonicLink(
+        this IEndpointRouteBuilder endpoints,
+        string method,
+        Func<SubsonicParameters, IServiceProvider, CancellationToken, Task<IResult>> handle) =>
+        endpoints.Map(method, MediaXmlContentType, async (context, _, parameters) =>
+        {
+            var result = await handle(parameters, context.RequestServices, context.RequestAborted)
                 .ConfigureAwait(false);
-            var call = new SubsonicCall(account, parameters, context.RequestServices, context.RequestAborted);
-            return await handle(call).ConfigureAwait(false);
+            await SendAsync(context, result).ConfigureAwait(false);
         });
 
     /// <summary>A method anybody may call, with no parameters required.</summary>
@@ -45,15 +73,58 @@ public static partial class SubsonicEndpoint
         this IEndpointRouteBuilder endpoints,
         string method,
         Func<SubsonicPayload?> handle) =>
-        endpoints.Map(method, (_, _) => Task.FromResult(handle()));
+        endpoints.Map(method, XmlContentType, (context, format, _) => SucceedAsync(context, format, handle()));
+
+    private static async Task<SubsonicCall> SignInAsync(HttpContext context, SubsonicParameters parameters)
+    {
+        parameters.Require("c");
+        ProtocolVersion.EnsureSupported(parameters.Require("v"));
+        var authentication = context.RequestServices.GetRequiredService<SubsonicAuthentication>();
+        var address = context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+        var account = await authentication
+            .SignInAsync(parameters, address, context.RequestAborted)
+            .ConfigureAwait(false);
+        return new SubsonicCall(account, parameters, context.RequestServices, context.RequestAborted);
+    }
+
+    private static Task SucceedAsync(HttpContext context, ResponseFormat format, SubsonicPayload? payload) =>
+        ResponseWriter.WriteAsync(context, format, SubsonicResponse.Succeeded(payload), XmlContentType);
+
+    // A tag can claim any type for a cover, so a browser is told not to guess another.
+    private static Task SendAsync(HttpContext context, IResult result)
+    {
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        IgnoreUnfitRange(context.Request.Headers, (result as FileStreamHttpResult)?.LastModified);
+        return result.ExecuteAsync(context);
+    }
+
+    // ASP.NET cuts a range in any unit as if it were bytes. It also honours one beside an If-Range
+    // later than the file's date, or beside text it cannot read, which would splice new bytes into a
+    // stale copy: no entity tag is given out, so only the file's own date matches.
+    private static void IgnoreUnfitRange(IHeaderDictionary headers, DateTimeOffset? changed)
+    {
+        var unit = headers.Range.ToString().Split('=')[0].Trim();
+        var isBytes = unit.Equals("bytes", StringComparison.OrdinalIgnoreCase);
+
+        // An HTTP date has whole seconds.
+        var isCurrent = headers.IfRange.Count == 0
+            || (HeaderUtilities.TryParseDate(headers.IfRange.ToString(), out var date)
+                && date.ToUnixTimeSeconds() == changed?.ToUnixTimeSeconds());
+        if (!isBytes || !isCurrent)
+        {
+            headers.Remove(HeaderNames.Range);
+        }
+    }
 
     private static void Map(
         this IEndpointRouteBuilder endpoints,
         string method,
-        Func<HttpContext, SubsonicParameters, Task<SubsonicPayload?>> handle)
+        string xmlContentType,
+        Func<HttpContext, ResponseFormat, SubsonicParameters, Task> handle)
     {
-        RequestDelegate respond = context => RespondAsync(context, handle);
-        foreach (var path in new[] { $"/rest/{method}", $"/rest/{method}.view" })
+        RequestDelegate respond = context => RespondAsync(context, xmlContentType, handle);
+        var paths = method.Contains('.') ? [$"/rest/{method}"] : new[] { $"/rest/{method}", $"/rest/{method}.view" };
+        foreach (var path in paths)
         {
             endpoints.MapMethods(path, Verbs, respond).AllowAnonymous();
         }
@@ -61,7 +132,8 @@ public static partial class SubsonicEndpoint
 
     private static async Task RespondAsync(
         HttpContext context,
-        Func<HttpContext, SubsonicParameters, Task<SubsonicPayload?>> handle)
+        string xmlContentType,
+        Func<HttpContext, ResponseFormat, SubsonicParameters, Task> handle)
     {
         // What an error is written as until the request has said otherwise.
         var format = ResponseFormat.Xml;
@@ -72,12 +144,12 @@ public static partial class SubsonicEndpoint
             format = ResponseFormat.ForErrors(parameters);
             format = ResponseFormat.From(parameters);
 
-            var payload = await handle(context, parameters).ConfigureAwait(false);
-            await ResponseWriter.WriteAsync(context, format, SubsonicResponse.Succeeded(payload)).ConfigureAwait(false);
+            await handle(context, format, parameters).ConfigureAwait(false);
         }
         catch (SubsonicException error)
         {
-            await ResponseWriter.WriteAsync(context, format, SubsonicResponse.Failed(error)).ConfigureAwait(false);
+            await ResponseWriter.WriteAsync(context, format, SubsonicResponse.Failed(error), xmlContentType)
+                .ConfigureAwait(false);
         }
         catch (Exception exception) when (!context.RequestAborted.IsCancellationRequested
                                           && !context.Response.HasStarted)
@@ -86,7 +158,8 @@ public static partial class SubsonicEndpoint
                 .CreateLogger(typeof(SubsonicEndpoint).FullName!);
             LogFailure(logger, exception, context.Request.Path);
             var error = new SubsonicException(SubsonicErrorCode.Generic, "Internal server error.");
-            await ResponseWriter.WriteAsync(context, format, SubsonicResponse.Failed(error)).ConfigureAwait(false);
+            await ResponseWriter.WriteAsync(context, format, SubsonicResponse.Failed(error), xmlContentType)
+                .ConfigureAwait(false);
         }
     }
 

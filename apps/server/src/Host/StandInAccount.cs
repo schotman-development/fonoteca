@@ -8,7 +8,7 @@ namespace Fonoteca.Host;
 /// One account so a client can be tried before the Listening module has accounts. Its secrets are
 /// new at every start, printed once and stored nowhere. Goes when the module arrives.
 /// </summary>
-internal sealed class StandInAccount : IAccountAuthentication
+internal sealed class StandInAccount : IAccountAuthentication, IAvatars
 {
     private const string Username = "dev";
 
@@ -18,6 +18,9 @@ internal sealed class StandInAccount : IAccountAuthentication
     private readonly string _apiKey = RandomSecret();
 
     public static StandInAccount Create() => new();
+
+    Task<Avatar?> IAvatars.FindAsync(string username, CancellationToken cancellationToken) =>
+        Task.FromResult<Avatar?>(null);
 
     public void Announce() =>
         Console.WriteLine($"Stand-in account: user {Username}, password {_password}, API key {_apiKey}");

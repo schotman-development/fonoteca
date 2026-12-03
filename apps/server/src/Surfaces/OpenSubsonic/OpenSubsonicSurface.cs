@@ -3,6 +3,7 @@ using Fonoteca.OpenSubsonic.Authentication;
 using Fonoteca.OpenSubsonic.Browsing;
 using Fonoteca.OpenSubsonic.Lists;
 using Fonoteca.OpenSubsonic.Playlists;
+using Fonoteca.OpenSubsonic.Retrieval;
 using Fonoteca.OpenSubsonic.Searching;
 using Fonoteca.OpenSubsonic.SystemInfo;
 using Microsoft.AspNetCore.Routing;
@@ -19,8 +20,11 @@ namespace Fonoteca.OpenSubsonic;
 /// <see cref="Fonoteca.Listening.Playlists.IPlaylists"/>,
 /// <see cref="Fonoteca.Library.Browsing.ILibraryFolders"/>,
 /// <see cref="Fonoteca.Library.Browsing.ILibraryCatalogue"/>,
-/// <see cref="Fonoteca.Library.Lists.ILibraryLists"/> and
-/// <see cref="Fonoteca.Library.Search.ILibrarySearch"/>.
+/// <see cref="Fonoteca.Library.Lists.ILibraryLists"/>,
+/// <see cref="Fonoteca.Library.Search.ILibrarySearch"/>,
+/// <see cref="Fonoteca.Library.Retrieval.IMediaFiles"/>,
+/// <see cref="Fonoteca.Library.Transcoding.ITranscoder"/> and
+/// <see cref="Fonoteca.Listening.Accounts.IAvatars"/>.
 /// </summary>
 public static class OpenSubsonicSurface
 {
@@ -29,6 +33,7 @@ public static class OpenSubsonicSurface
         services.AddSingleton<SignInLimiter>();
         services.AddScoped<SubsonicAuthentication>();
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<SignedLinks>();
         return services;
     }
 
@@ -40,6 +45,8 @@ public static class OpenSubsonicSurface
         endpoints.MapSearchEndpoints();
         endpoints.MapPlaylistEndpoints();
         endpoints.MapAnnotationEndpoints();
+        endpoints.MapRetrievalEndpoints();
+        endpoints.MapHlsEndpoints();
         return endpoints;
     }
 }

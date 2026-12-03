@@ -1,0 +1,97 @@
+using Fonoteca.Library.Retrieval;
+using Fonoteca.Listening.Accounts;
+
+namespace Fonoteca.OpenSubsonic.Tests;
+
+/// <summary>
+/// One song of 25 seconds on disk, <c>so-1</c>, one the library still lists whose file is gone,
+/// <c>so-gone</c>, a cover, a picture of <c>joe</c> and the words of one song.
+/// </summary>
+internal sealed class SampleMedia : IMediaFiles, IAvatars
+{
+    public const int Seconds = 25;
+    public const int SongKbps = 705;
+
+    public static readonly byte[] Picture = [0x89, 0x50, 0x4E, 0x47];
+
+    private static readonly Lazy<string> SongPath = new(WriteSong);
+
+    private static readonly Lazy<string> LockedPath = new(WriteLocked);
+
+    public static byte[] SongBytes => File.ReadAllBytes(SongPath.Value);
+
+    /// <summary>The size each cover was asked at.</summary>
+    public List<int?> AskedSizes { get; } = [];
+
+    public Task<SongFile?> FindSongFileAsync(string songId, CancellationToken cancellationToken) =>
+        Task.FromResult(songId switch
+        {
+            "so-1" => Song(SongPath.Value),
+            "so-gone" => Song(SongPath.Value + ".gone"),
+            "so-locked" => Song(LockedPath.Value),
+            "so-unmeasured" => Song(SongPath.Value) with { Duration = null },
+            _ => null,
+        });
+
+    public Task<CoverImage?> FindCoverAsync(string coverId, int? size, CancellationToken cancellationToken)
+    {
+        AskedSizes.Add(size);
+        return Task.FromResult(coverId == "al-1"
+            ? new CoverImage(Picture, "image/png", SampleLibrary.Changed)
+            : null);
+    }
+
+    public Task<SongLyrics?> FindLyricsAsync(string? artist, string? title, CancellationToken cancellationToken) =>
+        Task.FromResult(title == "Taxman" ? new SongLyrics("The Beatles", "Taxman", "One, two\nthree") : null);
+
+    public Task<Avatar?> FindAsync(string username, CancellationToken cancellationToken) =>
+        Task.FromResult(username == SurfaceUnderTest.Username ? new Avatar(Picture, "image/png") : null);
+
+    private static SongFile Song(string path) =>
+        new(path, "wav", "audio/wav", SongKbps, TimeSpan.FromSeconds(Seconds));
+
+    // A file nobody may read.
+    private static string WriteLocked()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "locked song.wav");
+        if (!File.Exists(path))
+        {
+            File.WriteAllText(path, "locked");
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.None);
+        }
+
+        return path;
+    }
+
+    // A tone in 16-bit mono PCM, written once for the whole run into the build's own folder.
+    private static string WriteSong()
+    {
+        const int Rate = 44100;
+        const int HeaderBytes = 36;
+        var samples = Rate * Seconds;
+        var path = Path.Combine(AppContext.BaseDirectory, "sample song.wav");
+        using var writer = new BinaryWriter(File.Create(path));
+        writer.Write("RIFF"u8);
+        writer.Write(HeaderBytes + (samples * 2));
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(Rate);
+        writer.Write(Rate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(samples * 2);
+        for (var sample = 0; sample < samples; sample++)
+        {
+            writer.Write((short)(8000 * Math.Sin(sample * 2 * Math.PI * 440 / Rate)));
+        }
+
+        return path;
+    }
+}

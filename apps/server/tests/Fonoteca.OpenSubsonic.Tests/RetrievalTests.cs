@@ -1,0 +1,434 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Fonoteca.Library.Retrieval;
+using Fonoteca.Library.Transcoding;
+
+namespace Fonoteca.OpenSubsonic.Tests;
+
+public sealed class RetrievalTests
+{
+    private const string SignedIn = SurfaceUnderTest.SignedIn;
+
+    private static CancellationToken Stop => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("flac", 900, null, 0, null, 0)]
+    [InlineData("flac", 900, "raw", 128, null, 0)]
+    [InlineData("flac", 900, "flac", 0, null, 0)]
+    [InlineData("flac", 900, null, 900, null, 0)]
+    [InlineData("flac", 900, null, 128, "opus", 128)]
+    [InlineData("flac", 900, "mp3", 0, "mp3", 192)]
+    [InlineData("flac", 900, "AAC", 0, "aac", 256)]
+    [InlineData("flac", 900, "ogg", 0, "opus", 128)]
+    [InlineData("flac", 900, "mp3", 9000, "mp3", 320)]
+    [InlineData("flac", 900, null, 1, "opus", 32)]
+    [InlineData("flac", 900, null, -5, null, 0)]
+    [InlineData("mp3", 320, "mp3", 128, "mp3", 128)]
+    [InlineData("mp3", 128, "mp3", 192, null, 0)]
+    [InlineData("mp3", null, null, 192, "opus", 192)]
+    public void TheFileIsTurnedIntoWhatTheClientCanTake(
+        string suffix,
+        int? kbps,
+        string? format,
+        int maximum,
+        string? expected,
+        int expectedKbps)
+    {
+        var choice = TranscodeChoice.For(new SongFile("/x", suffix, "audio/x", kbps), format, maximum);
+
+        Assert.Equal(expected, choice?.Format.Suffix);
+        Assert.Equal(expectedKbps, choice?.Kbps ?? 0);
+    }
+
+    [Theory]
+    [InlineData("stream", "id=so-1")]
+    [InlineData("stream", "id=so-1&format=raw&maxBitRate=64")]
+    [InlineData("download", "id=so-1&maxBitRate=64&format=mp3")]
+    public async Task TheFileIsSentAsItIs(string method, string query)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var answer = await GetAsync(surface, $"{method}?{SignedIn}&{query}");
+
+        Assert.Equal("audio/wav", answer.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(SampleMedia.SongBytes, await answer.Content.ReadAsByteArrayAsync(Stop));
+        Assert.Equal("nosniff", Assert.Single(answer.Headers.GetValues("X-Content-Type-Options")));
+    }
+
+    [Fact]
+    public async Task ADownloadNamesTheFileAndAStreamDoesNot()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var download = await GetAsync(surface, $"download?{SignedIn}&id=so-1");
+        using var stream = await GetAsync(surface, $"stream?{SignedIn}&id=so-1");
+
+        Assert.Equal("sample song.wav", download.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.Null(stream.Content.Headers.ContentDisposition);
+    }
+
+    [Fact]
+    public async Task APartOfTheFileCanBeAskedFor()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/rest/stream?{SignedIn}&id=so-1");
+        request.Headers.Range = new RangeHeaderValue(4, 7);
+
+        using var answer = await surface.Client.SendAsync(request, Stop);
+
+        Assert.Equal(HttpStatusCode.PartialContent, answer.StatusCode);
+        Assert.Equal(SampleMedia.SongBytes[4..8], await answer.Content.ReadAsByteArrayAsync(Stop));
+    }
+
+    [Theory]
+    [InlineData("items=0-5")]
+    [InlineData("foo=0-5")]
+    [InlineData("bytesx=0-5")]
+    public async Task ARangeInAnotherUnitIsIgnored(string range)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/rest/stream?{SignedIn}&id=so-1");
+        request.Headers.TryAddWithoutValidation("Range", range);
+
+        using var answer = await surface.Client.SendAsync(request, Stop);
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+    }
+
+    [Fact]
+    public async Task ACurrentCopyIsResumed()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        using var first = await GetAsync(surface, $"stream?{SignedIn}&id=so-1");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/rest/stream?{SignedIn}&id=so-1");
+        request.Headers.Range = new RangeHeaderValue(4, 7);
+        request.Headers.IfRange = new RangeConditionHeaderValue(first.Content.Headers.LastModified!.Value);
+
+        using var answer = await surface.Client.SendAsync(request, Stop);
+
+        Assert.Equal(HttpStatusCode.PartialContent, answer.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("\"abc\"")]
+    [InlineData("W/\"abc\"")]
+    [InlineData("Mon, 01 Jan 1990 00:00:00 GMT")]
+    [InlineData("Fri, 01 Jan 2100 00:00:00 GMT")]
+    public async Task AStaleCopyGetsTheWholeFile(string ifRange)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/rest/stream?{SignedIn}&id=so-1");
+        request.Headers.Range = new RangeHeaderValue(4, 7);
+        request.Headers.TryAddWithoutValidation("If-Range", ifRange);
+
+        using var answer = await surface.Client.SendAsync(request, Stop);
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Equal(SampleMedia.SongBytes, await answer.Content.ReadAsByteArrayAsync(Stop));
+    }
+
+    [Theory]
+    [InlineData("opus", 32)]
+    [InlineData("opus", 320)] // More than libopus takes for the sample's one channel.
+    [InlineData("opus", 64)]
+    [InlineData("mp3", 64)]
+    [InlineData("aac", 64)]
+    public async Task ATranscodeKeepsToTheBitrateAsked(string format, int kbps)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var answer = await GetAsync(surface, $"stream?{SignedIn}&id=so-1&format={format}&maxBitRate={kbps}");
+        var bytes = await answer.Content.ReadAsByteArrayAsync(Stop);
+
+        Assert.InRange(bytes.Length * 8 / SampleMedia.Seconds / 1000, 1, kbps * 5 / 4);
+    }
+
+    [Theory]
+    [InlineData("format=mp3", "audio/mpeg", "ID3")]
+    [InlineData("maxBitRate=64", "audio/ogg", "OggS")]
+    public async Task AStreamIsTranscoded(string query, string contentType, string start)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var answer = await GetAsync(surface, $"stream?{SignedIn}&id=so-1&{query}");
+        var bytes = await answer.Content.ReadAsByteArrayAsync(Stop);
+
+        Assert.Equal(contentType, answer.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(start, System.Text.Encoding.ASCII.GetString(bytes, 0, start.Length));
+        Assert.InRange(bytes.Length, 20_000, SampleMedia.SongBytes.Length / 3);
+    }
+
+    [Theory]
+    [InlineData("stream", "id=nothing", 70)]
+    [InlineData("stream", "id=so-gone", 70)]
+    [InlineData("stream", "", 10)]
+    [InlineData("download", "id=al-1", 70)]
+    [InlineData("getCoverArt", "id=nothing", 70)]
+    [InlineData("getCoverArt", "", 10)]
+    [InlineData("getAvatar", "username=ann", 70)]
+    [InlineData("getAvatar", "", 10)]
+    [InlineData("hls.m3u8", "id=nothing", 70)]
+    [InlineData("hls.m3u8", "id=so-unmeasured", 0)]
+    [InlineData("hls.m3u8", "id=so-1&bitRate=fast", 0)]
+    public async Task ARefusalIsTheEnvelope(string method, string query, int code)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var xml = await GetAsync(surface, $"{method}?{SignedIn}&{query}");
+        var json = await surface.GetJsonAsync(method, $"{SignedIn}&{query}");
+
+        Assert.Equal("text/xml", xml.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(code, json.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("stream", "id=so-1")]
+    [InlineData("download", "id=so-1")]
+    [InlineData("getCoverArt", "id=al-1")]
+    [InlineData("hls.m3u8", "id=so-1")]
+    public async Task NothingIsSentToWhoHasNotSignedIn(string method, string query)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var json = await surface.GetJsonAsync(method, $"u=joe&p=wrong&{SurfaceUnderTest.Common}&{query}");
+
+        Assert.Equal(40, json.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("&size=300", 300)]
+    [InlineData("&size=0", null)]
+    [InlineData("&size=big", null)]
+    public async Task ACoverIsSentAtTheSizeAsked(string size, int? asked)
+    {
+        var media = new SampleMedia();
+        await using var surface = await SurfaceUnderTest.StartAsync(media: media);
+
+        using var answer = await GetAsync(surface, $"getCoverArt?{SignedIn}&id=al-1{size}");
+
+        Assert.Equal("image/png", answer.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(SampleMedia.Picture, await answer.Content.ReadAsByteArrayAsync(Stop));
+        Assert.Equal(asked, Assert.Single(media.AskedSizes));
+    }
+
+    [Fact]
+    public async Task AnAvatarIsSent()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var answer = await GetAsync(surface, $"getAvatar?{SignedIn}&username=joe");
+
+        Assert.Equal(SampleMedia.Picture, await answer.Content.ReadAsByteArrayAsync(Stop));
+    }
+
+    [Fact]
+    public async Task LyricsAreFoundOrTheElementIsEmpty()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var found = (await surface.GetJsonAsync("getLyrics", $"{SignedIn}&title=Taxman")).GetProperty("lyrics");
+        var none = (await surface.GetJsonAsync("getLyrics", SignedIn)).GetProperty("lyrics");
+
+        Assert.Equal("One, two\nthree", found.GetProperty("value").GetString());
+        Assert.Equal("The Beatles", found.GetProperty("artist").GetString());
+        Assert.Equal(string.Empty, none.GetProperty("value").GetString());
+        Assert.False(none.TryGetProperty("artist", out _));
+    }
+
+    [Fact]
+    public async Task AnHlsPlaylistLinksSegmentsThatNeedNoSignIn()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var playlist = await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-1&bitRate=96");
+        var links = Links(playlist);
+        using var last = await GetAsync(surface, links[^1]);
+        var bytes = await last.Content.ReadAsByteArrayAsync(Stop);
+
+        Assert.Equal(3, links.Count);
+        Assert.Contains("#EXTINF:5.000,", playlist, StringComparison.Ordinal);
+        Assert.EndsWith("#EXT-X-ENDLIST\n", playlist, StringComparison.Ordinal);
+        Assert.DoesNotContain(SurfaceUnderTest.Password, playlist, StringComparison.Ordinal);
+        Assert.Equal("video/mp2t", last.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(0x47, bytes[0]); // What every transport stream packet starts with.
+    }
+
+    [Fact]
+    public async Task SeveralBitratesGiveAPlaylistOfPlaylists()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var playlist = await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-1&bitRate=64&bitRate=192@480x360");
+        var variants = Links(playlist);
+        var first = await surface.GetAsync($"/rest/{variants[0]}");
+
+        Assert.Contains("BANDWIDTH=64000", playlist, StringComparison.Ordinal);
+        Assert.Contains("BANDWIDTH=192000", playlist, StringComparison.Ordinal);
+        Assert.Equal(2, variants.Count);
+        Assert.Equal(3, Links(first).Count);
+    }
+
+    [Theory]
+    [InlineData("segment=0", "segment=1")]
+    [InlineData("bitRate=96", "bitRate=320")]
+    [InlineData("id=so-1", "id=so-gone")]
+    [InlineData("expires=", "expires=9")]
+    [InlineData("signature=", "signature=0")]
+    [InlineData("signature=", "unsigned=")]
+    [InlineData("expires=", "never=")]
+    [InlineData("id=so-1", "other=so-1")]
+    public async Task AChangedLinkIsRefused(string part, string changed)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        var link = Links(await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-1&bitRate=96"))[0];
+
+        var answer = await surface.GetAsync($"/rest/{link.Replace(part, changed, StringComparison.Ordinal)}&f=json");
+
+        Assert.Equal(50, Code(answer));
+    }
+
+    [Fact]
+    public async Task ALinkExpires()
+    {
+        var listening = new SampleListening();
+        await using var surface = await SurfaceUnderTest.StartAsync(listening: listening);
+        var link = Links(await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-1"))[0];
+        listening.Elapsed = TimeSpan.FromHours(11);
+        using var inTime = await GetAsync(surface, link);
+        listening.Elapsed = TimeSpan.FromHours(13);
+
+        var answer = await surface.GetAsync($"/rest/{link}&f=json");
+        Assert.Equal("video/mp2t", inTime.Content.Headers.ContentType?.MediaType);
+
+        Assert.Equal(50, Code(answer));
+    }
+
+    [Fact]
+    public async Task OnlySoManyTranscodeAtOnce()
+    {
+        using var transcoder = new FfmpegTranscoder("ffmpeg", maximumAtOnce: 1);
+        await using var surface = await SurfaceUnderTest.StartAsync(transcoder: transcoder);
+        var request = new TranscodeRequest(await SongPathAsync(), TranscodeFormat.Mp3, 128);
+
+        await using (await transcoder.OpenAsync(request, Stop))
+        {
+            var refused = await surface.GetJsonAsync("stream", $"{SignedIn}&id=so-1&format=mp3");
+            Assert.Equal(0, refused.GetProperty("error").GetProperty("code").GetInt32());
+        }
+
+        await using var again = await transcoder.OpenAsync(request, Stop);
+        Assert.True(again.CanRead);
+    }
+
+    [Theory]
+    [InlineData("ffmpeg", "/no such file")]
+    [InlineData("no-such-ffmpeg", "/no such file")]
+    public async Task WhatCannotBeTranscodedFailsBeforeAnythingIsSent(string ffmpeg, string source)
+    {
+        using var transcoder = new FfmpegTranscoder(ffmpeg, maximumAtOnce: 1);
+        var request = new TranscodeRequest(source, TranscodeFormat.Mp3, 128);
+
+        // Twice, as a failure must not use up the one place.
+        await Assert.ThrowsAsync<TranscodeException>(() => transcoder.OpenAsync(request, Stop));
+        await Assert.ThrowsAsync<TranscodeException>(() => transcoder.OpenAsync(request, Stop));
+    }
+
+    [Theory]
+    [InlineData("stream")]
+    [InlineData("download")]
+    public async Task AFileThatCannotBeReadIsRefusedWhole(string method)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/rest/{method}?{SignedIn}&id=so-locked");
+        request.Headers.Range = new RangeHeaderValue(0, 5);
+
+        using var answer = await surface.Client.SendAsync(request, Stop);
+
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Null(answer.Content.Headers.ContentRange);
+        Assert.Equal("text/xml", answer.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("code=\"0\"", await answer.Content.ReadAsStringAsync(Stop), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AMonoSongStaysMono()
+    {
+        using var transcoder = new FfmpegTranscoder("ffmpeg", maximumAtOnce: 1);
+        var request = new TranscodeRequest(await SongPathAsync(), TranscodeFormat.Mp3, 128);
+        await using var audio = await transcoder.OpenAsync(request, Stop);
+        using var bytes = new MemoryStream();
+        await audio.CopyToAsync(bytes, Stop);
+
+        var path = Path.Combine(AppContext.BaseDirectory, "mono.mp3");
+
+        Assert.Equal("1", await ChannelsAsync(bytes.ToArray(), path));
+    }
+
+    [Theory]
+    [InlineData("5.1(side)")]
+    [InlineData("quad(side)")]
+    public async Task SurroundIsTranscodedWithinTheBitrate(string layout)
+    {
+        const int Seconds = 10;
+        var source = Path.Combine(AppContext.BaseDirectory, $"surround {layout.Replace('(', '-')}.wav");
+        using (var make = System.Diagnostics.Process.Start(
+            "ffmpeg",
+            ["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", $"anoisesrc=d={Seconds},aformat=channel_layouts={layout}", source]))
+        {
+            await make.WaitForExitAsync(Stop);
+        }
+
+        using var transcoder = new FfmpegTranscoder("ffmpeg", maximumAtOnce: 1);
+        foreach (var format in new[] { TranscodeFormat.Opus, TranscodeFormat.Aac })
+        {
+            await using var audio = await transcoder.OpenAsync(new TranscodeRequest(source, format, 48), Stop);
+            using var bytes = new MemoryStream();
+            await audio.CopyToAsync(bytes, Stop);
+
+            Assert.InRange(bytes.Length * 8 / Seconds / 1000, 1, 60);
+            Assert.Equal("2", await ChannelsAsync(bytes.ToArray(), $"{source}.{format.Suffix}"));
+        }
+    }
+
+    [Fact]
+    public async Task AnHlsSegmentHoldsItsTenSecondsOnly()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        var links = Links(await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-1&bitRate=9000"));
+
+        using var first = await GetAsync(surface, links[0]);
+        var bytes = await first.Content.ReadAsByteArrayAsync(Stop);
+
+        // Ten of the song's 25 seconds, at 320 kbps at most, and a transport stream's overhead.
+        Assert.InRange(bytes.Length, 100_000, 600_000);
+        Assert.Contains("bitRate=320&", links[0], StringComparison.Ordinal);
+    }
+
+    private static async Task<string> ChannelsAsync(byte[] audio, string path)
+    {
+        await File.WriteAllBytesAsync(path, audio, Stop);
+        var start = new System.Diagnostics.ProcessStartInfo(
+            "ffprobe",
+            ["-v", "error", "-show_entries", "stream=channels", "-of", "csv=p=0", path])
+        {
+            RedirectStandardOutput = true,
+        };
+        using var probe = System.Diagnostics.Process.Start(start)!;
+        return (await probe.StandardOutput.ReadToEndAsync(Stop)).Trim();
+    }
+
+    private static async Task<string> SongPathAsync() =>
+        (await new SampleMedia().FindSongFileAsync("so-1", Stop))!.FullPath;
+
+    private static Task<HttpResponseMessage> GetAsync(SurfaceUnderTest surface, string path) =>
+        surface.Client.GetAsync($"/rest/{path}", Stop);
+
+    private static List<string> Links(string playlist) =>
+        playlist.Split('\n').Where(line => line.Length > 0 && !line.StartsWith('#')).ToList();
+
+    private static int Code(string json) => JsonDocument.Parse(json).RootElement
+        .GetProperty("subsonic-response").GetProperty("error").GetProperty("code").GetInt32();
+}

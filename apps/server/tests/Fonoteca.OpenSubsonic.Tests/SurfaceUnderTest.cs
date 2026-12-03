@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
+using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Search;
+using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
 using Fonoteca.Listening.Playlists;
@@ -41,10 +43,14 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         IAccountAuthentication? accounts = null,
         SampleLibrary? library = null,
         SampleListening? listening = null,
-        SamplePlaylists? playlists = null)
+        SamplePlaylists? playlists = null,
+        SampleMedia? media = null,
+        ITranscoder? transcoder = null)
     {
         library ??= new SampleLibrary();
         listening ??= new SampleListening();
+        media ??= new SampleMedia();
+        transcoder ??= new FfmpegTranscoder("ffmpeg", maximumAtOnce: 4);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
@@ -58,6 +64,9 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         builder.Services.AddSingleton<IPlayHistory>(listening);
         builder.Services.AddSingleton<TimeProvider>(listening);
         builder.Services.AddSingleton<IPlaylists>(playlists ?? new SamplePlaylists());
+        builder.Services.AddSingleton<IMediaFiles>(media);
+        builder.Services.AddSingleton<IAvatars>(media);
+        builder.Services.AddSingleton(transcoder);
         builder.Services.AddOpenSubsonic();
         var app = builder.Build();
         app.MapOpenSubsonic();
