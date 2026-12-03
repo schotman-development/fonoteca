@@ -1,13 +1,21 @@
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
 using Fonoteca.Library.Retrieval;
+using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
 
 namespace Fonoteca.Host;
 
 /// <summary>A library with nothing in it, until the Library module can scan one.</summary>
-internal sealed class StandInLibrary : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch, IMediaFiles
+internal sealed class StandInLibrary
+    : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch, IMediaFiles, ILibraryScan
 {
+    public Task<ScanState> GetStateAsync(MusicScope scope, CancellationToken cancellationToken) =>
+        Task.FromResult(new ScanState(IsScanning: false, SongCount: 0));
+
+    // There are no files to read, so a scan is over as soon as it is asked for.
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
     public Task<SongFile?> FindSongFileAsync(string songId, MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<SongFile?>(null);
 

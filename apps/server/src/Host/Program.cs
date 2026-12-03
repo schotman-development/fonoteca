@@ -2,6 +2,7 @@ using Fonoteca.Host;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
 using Fonoteca.Library.Retrieval;
+using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
 using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening.Accounts;
@@ -29,6 +30,7 @@ builder.Services.AddSingleton<ILibraryCatalogue>(library);
 builder.Services.AddSingleton<ILibraryLists>(library);
 builder.Services.AddSingleton<ILibrarySearch>(library);
 builder.Services.AddSingleton<IMediaFiles>(library);
+builder.Services.AddSingleton<ILibraryScan>(library);
 builder.Services.AddSingleton<ITranscoder>(
     new FfmpegTranscoder(builder.Configuration["Ffmpeg"] ?? "ffmpeg", Environment.ProcessorCount));
 builder.Services.AddSingleton<IHearts>(listening);

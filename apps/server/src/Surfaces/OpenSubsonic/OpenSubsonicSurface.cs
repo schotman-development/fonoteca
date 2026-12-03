@@ -4,6 +4,7 @@ using Fonoteca.OpenSubsonic.Browsing;
 using Fonoteca.OpenSubsonic.Lists;
 using Fonoteca.OpenSubsonic.Playlists;
 using Fonoteca.OpenSubsonic.Retrieval;
+using Fonoteca.OpenSubsonic.Scanning;
 using Fonoteca.OpenSubsonic.Searching;
 using Fonoteca.OpenSubsonic.SystemInfo;
 using Fonoteca.OpenSubsonic.Users;
@@ -25,7 +26,8 @@ namespace Fonoteca.OpenSubsonic;
 /// <see cref="Fonoteca.Library.Lists.ILibraryLists"/>,
 /// <see cref="Fonoteca.Library.Search.ILibrarySearch"/>,
 /// <see cref="Fonoteca.Library.Retrieval.IMediaFiles"/>,
-/// <see cref="Fonoteca.Library.Transcoding.ITranscoder"/> and
+/// <see cref="Fonoteca.Library.Transcoding.ITranscoder"/>,
+/// <see cref="Fonoteca.Library.Scan.ILibraryScan"/> and
 /// <see cref="Fonoteca.Listening.Accounts.IAvatars"/>.
 /// </summary>
 public static class OpenSubsonicSurface
@@ -50,6 +52,7 @@ public static class OpenSubsonicSurface
         endpoints.MapAnnotationEndpoints();
         endpoints.MapRetrievalEndpoints();
         endpoints.MapHlsEndpoints();
+        endpoints.MapScanEndpoints();
         return endpoints;
     }
 }
