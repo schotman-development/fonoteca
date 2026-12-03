@@ -33,7 +33,7 @@ public static class ListEndpoints
     private static async Task<SubsonicPayload?> GetAlbumListAsync(SubsonicCall call)
     {
         var albums = await ListAlbumsAsync(call, forFolderViews: true).ConfigureAwait(false);
-        return new("albumList", new AlbumList { Album = ToFolderEntries(albums).ToList() });
+        return new("albumList", new AlbumList { Album = AlbumEntryMapping.ToFolderEntries(albums).ToList() });
     }
 
     private static async Task<SubsonicPayload?> GetAlbumList2Async(SubsonicCall call)
@@ -44,7 +44,7 @@ public static class ListEndpoints
 
     private static async Task<SubsonicPayload?> GetRandomSongsAsync(SubsonicCall call)
     {
-        var query = new RandomSongQuery(ReadSize(call.Parameters, "size"))
+        var query = new RandomSongQuery(call.Parameters.FindCount("size", DefaultSize, MaximumSize))
         {
             Genre = call.Parameters.Find("genre") is { Length: > 0 } genre ? genre : null,
             FromYear = call.Parameters.FindNumber("fromYear"),
@@ -59,8 +59,8 @@ public static class ListEndpoints
     {
         var query = new GenreSongQuery(
             call.Parameters.Require("genre"),
-            ReadOffset(call.Parameters),
-            ReadSize(call.Parameters, "count"))
+            call.Parameters.FindOffset("offset"),
+            call.Parameters.FindCount("count", DefaultSize, MaximumSize))
         {
             RootId = await call.ReadRootIdAsync().ConfigureAwait(false),
         };
@@ -144,8 +144,8 @@ public static class ListEndpoints
         var query = new AlbumQuery(selection)
         {
             ForFolderViews = forFolderViews,
-            Offset = ReadOffset(call.Parameters),
-            Count = ReadSize(call.Parameters, "size"),
+            Offset = call.Parameters.FindOffset("offset"),
+            Count = call.Parameters.FindCount("size", DefaultSize, MaximumSize),
             RootId = await call.ReadRootIdAsync().ConfigureAwait(false),
         };
         return await Library(call).GetAlbumsAsync(query, call.CancellationToken).ConfigureAwait(false);
@@ -189,16 +189,7 @@ public static class ListEndpoints
             new AlbumQuery(new AlbumSelection.Among(ids)) { RootId = rootId, ForFolderViews = forFolderViews },
             call.CancellationToken);
 
-    private static IEnumerable<Child> ToFolderEntries(IEnumerable<AlbumSummary> albums) =>
-        albums.Where(album => album.Folder is not null)
-            .Select(album => AlbumEntryMapping.ToChild(album, album.Folder!));
-
     private static Songs ToSongs(IReadOnlyList<Song> songs) => new() { Song = songs.Select(SongMapping.ToChild).ToList() };
-
-    private static int ReadSize(SubsonicParameters parameters, string name) =>
-        Math.Clamp(parameters.FindNumber(name) ?? DefaultSize, 0, MaximumSize);
-
-    private static int ReadOffset(SubsonicParameters parameters) => Math.Max(0, parameters.FindNumber("offset") ?? 0);
 
     private static Task<IReadOnlyList<Heart>> HeartsAsync(SubsonicCall call) =>
         call.Services.GetRequiredService<IHearts>().GetHeartedAsync(call.Account, call.CancellationToken);

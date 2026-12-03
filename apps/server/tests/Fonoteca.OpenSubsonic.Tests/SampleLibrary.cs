@@ -1,10 +1,11 @@
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
+using Fonoteca.Library.Search;
 
 namespace Fonoteca.OpenSubsonic.Tests;
 
 /// <summary>One album by one artist in two roots' worth of folders, with a loose file in the first.</summary>
-internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibraryLists
+internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch
 {
     public static readonly DateTimeOffset Changed = DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_000);
 
@@ -233,5 +234,21 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
     {
         AskedRoots.Add(rootId);
         return Task.FromResult<IReadOnlyList<T>>(ids.Select(find).OfType<T>().ToList());
+    }
+
+    // Searches record the query and give what there is, whatever the text.
+    public Task<IReadOnlyList<ArtistSummary>> SearchArtistsAsync(SearchQuery query, CancellationToken stop) =>
+        Searched(query, BeatlesArtist);
+
+    public Task<IReadOnlyList<Song>> SearchSongsAsync(SearchQuery query, CancellationToken stop) =>
+        Searched(query, Taxman);
+
+    public Task<IReadOnlyList<Folder>> SearchArtistFoldersAsync(SearchQuery query, CancellationToken stop) =>
+        Searched(query, BeatlesFolder);
+
+    private Task<IReadOnlyList<T>> Searched<T>(SearchQuery query, T found)
+    {
+        Queries.Add(query);
+        return Task.FromResult<IReadOnlyList<T>>([found]);
     }
 }

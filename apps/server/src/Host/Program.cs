@@ -1,6 +1,7 @@
 using Fonoteca.Host;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
+using Fonoteca.Library.Search;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
 using Fonoteca.Listening.Plays;
@@ -19,6 +20,7 @@ var library = new StandInLibrary();
 builder.Services.AddSingleton<ILibraryFolders>(library);
 builder.Services.AddSingleton<ILibraryCatalogue>(library);
 builder.Services.AddSingleton<ILibraryLists>(library);
+builder.Services.AddSingleton<ILibrarySearch>(library);
 var listening = new StandInListening();
 builder.Services.AddSingleton<IHearts>(listening);
 builder.Services.AddSingleton<IRatings>(listening);

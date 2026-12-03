@@ -1,10 +1,11 @@
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
+using Fonoteca.Library.Search;
 
 namespace Fonoteca.Host;
 
 /// <summary>A library with nothing in it, until the Library module can scan one.</summary>
-internal sealed class StandInLibrary : ILibraryFolders, ILibraryCatalogue, ILibraryLists
+internal sealed class StandInLibrary : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch
 {
     public Task<IReadOnlyList<MusicRoot>> GetRootsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<MusicRoot>>([]);
@@ -59,4 +60,17 @@ internal sealed class StandInLibrary : ILibraryFolders, ILibraryCatalogue, ILibr
         int? rootId,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FoundFolder>>([]);
+
+    public Task<IReadOnlyList<ArtistSummary>> SearchArtistsAsync(
+        SearchQuery query,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ArtistSummary>>([]);
+
+    public Task<IReadOnlyList<Song>> SearchSongsAsync(SearchQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Song>>([]);
+
+    public Task<IReadOnlyList<Folder>> SearchArtistFoldersAsync(
+        SearchQuery query,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Folder>>([]);
 }

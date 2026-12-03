@@ -52,6 +52,12 @@ public sealed class SubsonicParameters
             ?? throw new SubsonicException(SubsonicErrorCode.Generic, $"Parameter is not a number: {name}");
     }
 
+    /// <summary>How many are asked for, from none up to <paramref name="maximum"/>.</summary>
+    public int FindCount(string name, int fallback, int maximum = int.MaxValue) =>
+        Math.Clamp(FindNumber(name) ?? fallback, 0, maximum);
+
+    public int FindOffset(string name) => Math.Max(0, FindNumber(name) ?? 0);
+
     private static bool HasFormBody(HttpRequest request) =>
         HttpMethods.IsPost(request.Method)
         && string.Equals(request.ContentType?.Split(';')[0].Trim(), FormContentType, StringComparison.OrdinalIgnoreCase);

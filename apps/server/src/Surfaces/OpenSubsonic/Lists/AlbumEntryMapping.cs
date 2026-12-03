@@ -10,6 +10,10 @@ namespace Fonoteca.OpenSubsonic.Lists;
 /// </summary>
 internal static class AlbumEntryMapping
 {
+    /// <summary>The entries of the albums that have a folder.</summary>
+    public static IEnumerable<Child> ToFolderEntries(IEnumerable<AlbumSummary> albums) =>
+        albums.Where(album => album.Folder is not null).Select(album => ToChild(album, album.Folder!));
+
     public static Child ToChild(AlbumSummary album, AlbumFolder folder)
     {
         var described = CatalogueMapping.ToAlbum(album);
