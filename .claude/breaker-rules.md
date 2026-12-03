@@ -148,3 +148,13 @@ R60. A refused `createUser` or `updateUser` changes nothing: a missing username,
 R61. After `deleteUser`, a new account of the same name starts with no stars, ratings, plays, playlists or now-playing entry, and nobody sees the deleted account's public playlists any more. A request of the deleted account that was already running when it was deleted is outside this rule. Entry: `/rest/{deleteUser,createUser}`, then `/rest/{getPlaylists,getStarred2,getAlbumList2,getNowPlaying}`.
 
 R62. For a user with a `maxBitRate` N above 0, `stream` sends nothing above N (within the quarter overshoot R53 allows), also for `format=raw`, a request `maxBitRate` of 0 or above N, and a format whose default is higher; a file already at or below N may still be sent byte for byte. `hls` links ask for no more than N (how far an HLS segment overshoots is a known open point). `download` still sends the original bytes. Entry: `/rest/{stream,hls.m3u8,download}`.
+
+----
+
+Approved by Chris one at a time, 2026-12-03. Request: "go" (to the Media library scanning category of the rebuild: getScanStatus and startScan, over a new Library interface with the host's stand-in behind it; by Chris's choice an admin or settingsRole starts a scan and count covers the caller's folders). R64 (one scan at a time) was dropped until a real scan exists.
+
+R63. `startScan` starts a scan only for an admin or an account with settingsRole. Any other account gets error 50; a request that fails sign-in, version or client checks gets its usual error; none of these starts a scan. `getScanStatus` answers ok for every signed-in account whatever its roles, and never starts a scan (reworded by Chris, 2026-12-03). Entry: GET/POST `/rest/{startScan,getScanStatus}[.view]`.
+
+R65. `count` is the number of songs in the folders the caller may see, never negative. It is the same in `getScanStatus` and in `startScan`'s answer for the same state. Two accounts limited to different folders each get their own count, and a change to a user's folders shows from the next request. Entry: `/rest/getScanStatus`, `/rest/startScan`, checked against what `/rest/search3` (empty query) or the folder browse lists as songs.
+
+R66. Both methods answer with HTTP 200 and a `subsonic-response` holding a `scanStatus` with a boolean `scanning` and a whole-number `count`, in XML (attributes `scanning="true|false"`), JSON or JSONP, refusals included as in R30. Parameters they do not define (`fullScan`, `target`, `musicFolderId`, `id`, repeated or junk values) change neither the answer nor what is started; HTTP's own limits, such as 414 for a request line over about 8 KB, aside (reworded by Chris, 2026-12-03). Entry: GET/POST `/rest/{getScanStatus,startScan}[.view]`.

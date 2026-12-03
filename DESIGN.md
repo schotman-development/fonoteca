@@ -133,6 +133,10 @@ may do when followed. Roles for excluded features are always false, the playlist
 There is always one admin, names differ by more than case, and deleting a user erases their hearts,
 ratings, plays and playlists.
 
+Media library scanning (`getScanStatus`, `startScan`) is built over a new Library interface with
+nothing behind it (2026-12-03). Chris chose: an admin or the settings role starts a scan, everybody
+reads the status; `count` is the songs within the caller's folders.
+
 `getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
 Navidrome's do (2026-12-02).
 
