@@ -49,7 +49,7 @@ internal sealed class AccountMarks
             return;
         }
 
-        var query = new AlbumQuery(new AlbumSelection.Among(asked)) { ForFolderViews = true };
+        var query = new AlbumQuery(new AlbumSelection.Among(asked), call.Scope) { ForFolderViews = true };
         var albums = await call.Services.GetRequiredService<ILibraryLists>()
             .GetAlbumsAsync(query, call.CancellationToken)
             .ConfigureAwait(false);

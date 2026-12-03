@@ -18,8 +18,4 @@ public interface ILibrarySearch
     Task<IReadOnlyList<Folder>> SearchArtistFoldersAsync(SearchQuery query, CancellationToken cancellationToken);
 }
 
-public sealed record SearchQuery(string Text, int Offset, int Count)
-{
-    /// <summary>One <see cref="ILibraryFolders.GetRootsAsync"/> names.</summary>
-    public int? RootId { get; init; }
-}
+public sealed record SearchQuery(string Text, int Offset, int Count, MusicScope Scope);

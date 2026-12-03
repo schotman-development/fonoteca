@@ -50,12 +50,12 @@ public static class ListEndpoints
 
     private static async Task<SubsonicPayload?> GetRandomSongsAsync(SubsonicCall call)
     {
-        var query = new RandomSongQuery(call.Parameters.FindCount("size", DefaultSize, MaximumSize))
+        var size = call.Parameters.FindCount("size", DefaultSize, MaximumSize);
+        var query = new RandomSongQuery(size, await call.ReadScopeAsync().ConfigureAwait(false))
         {
             Genre = call.Parameters.Find("genre") is { Length: > 0 } genre ? genre : null,
             FromYear = call.Parameters.FindNumber("fromYear"),
             ToYear = call.Parameters.FindNumber("toYear"),
-            RootId = await call.ReadRootIdAsync().ConfigureAwait(false),
         };
         var songs = await Library(call).GetRandomSongsAsync(query, call.CancellationToken).ConfigureAwait(false);
         return new("randomSongs", await ToSongsAsync(call, songs).ConfigureAwait(false));
@@ -66,10 +66,8 @@ public static class ListEndpoints
         var query = new GenreSongQuery(
             call.Parameters.Require("genre"),
             call.Parameters.FindOffset("offset"),
-            call.Parameters.FindCount("count", DefaultSize, MaximumSize))
-        {
-            RootId = await call.ReadRootIdAsync().ConfigureAwait(false),
-        };
+            call.Parameters.FindCount("count", DefaultSize, MaximumSize),
+            await call.ReadScopeAsync().ConfigureAwait(false));
         var songs = await Library(call).GetSongsByGenreAsync(query, call.CancellationToken).ConfigureAwait(false);
         return new("songsByGenre", await ToSongsAsync(call, songs).ConfigureAwait(false));
     }
@@ -78,7 +76,7 @@ public static class ListEndpoints
     {
         var playing = await History(call).GetPlayingNowAsync(call.CancellationToken).ConfigureAwait(false);
         var found = await Library(call)
-            .FindSongsAsync(playing.Select(play => play.SongId).Distinct().ToList(), null, call.CancellationToken)
+            .FindSongsAsync(playing.Select(play => play.SongId).Distinct().ToList(), call.Scope, call.CancellationToken)
             .ConfigureAwait(false);
         var songs = found.ToDictionary(song => song.Id);
         var now = call.Services.GetRequiredService<TimeProvider>().GetUtcNow();
@@ -100,11 +98,11 @@ public static class ListEndpoints
 
     private static async Task<SubsonicPayload?> GetStarredAsync(SubsonicCall call)
     {
-        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
+        var scope = await call.ReadScopeAsync().ConfigureAwait(false);
         var ids = await HeartedIdsAsync(call).ConfigureAwait(false);
-        var folders = await Library(call).FindFoldersAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
-        var albums = await FindAlbumsAsync(call, ids, rootId, forFolderViews: true).ConfigureAwait(false);
-        var songs = await Library(call).FindSongsAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
+        var folders = await Library(call).FindFoldersAsync(ids, scope, call.CancellationToken).ConfigureAwait(false);
+        var albums = await FindAlbumsAsync(call, ids, scope, forFolderViews: true).ConfigureAwait(false);
+        var songs = await Library(call).FindSongsAsync(ids, scope, call.CancellationToken).ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
 
         return new("starred", new Starred
@@ -121,11 +119,11 @@ public static class ListEndpoints
 
     private static async Task<SubsonicPayload?> GetStarred2Async(SubsonicCall call)
     {
-        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
+        var scope = await call.ReadScopeAsync().ConfigureAwait(false);
         var ids = await HeartedIdsAsync(call).ConfigureAwait(false);
-        var artists = await Library(call).FindArtistsAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
-        var albums = await FindAlbumsAsync(call, ids, rootId, forFolderViews: false).ConfigureAwait(false);
-        var songs = await Library(call).FindSongsAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
+        var artists = await Library(call).FindArtistsAsync(ids, scope, call.CancellationToken).ConfigureAwait(false);
+        var albums = await FindAlbumsAsync(call, ids, scope, forFolderViews: false).ConfigureAwait(false);
+        var songs = await Library(call).FindSongsAsync(ids, scope, call.CancellationToken).ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
 
         return new("starred2", new Starred2
@@ -139,12 +137,11 @@ public static class ListEndpoints
     private static async Task<IReadOnlyList<AlbumSummary>> ListAlbumsAsync(SubsonicCall call, bool forFolderViews)
     {
         var selection = await ReadSelectionAsync(call).ConfigureAwait(false);
-        var query = new AlbumQuery(selection)
+        var query = new AlbumQuery(selection, await call.ReadScopeAsync().ConfigureAwait(false))
         {
             ForFolderViews = forFolderViews,
             Offset = call.Parameters.FindOffset("offset"),
             Count = call.Parameters.FindCount("size", DefaultSize, MaximumSize),
-            RootId = await call.ReadRootIdAsync().ConfigureAwait(false),
         };
         return await Library(call).GetAlbumsAsync(query, call.CancellationToken).ConfigureAwait(false);
     }
@@ -180,10 +177,10 @@ public static class ListEndpoints
     private static Task<IReadOnlyList<AlbumSummary>> FindAlbumsAsync(
         SubsonicCall call,
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         bool forFolderViews) =>
         Library(call).GetAlbumsAsync(
-            new AlbumQuery(new AlbumSelection.Among(ids)) { RootId = rootId, ForFolderViews = forFolderViews },
+            new AlbumQuery(new AlbumSelection.Among(ids), scope) { ForFolderViews = forFolderViews },
             call.CancellationToken);
 
     private static async Task<Songs> ToSongsAsync(SubsonicCall call, IReadOnlyList<Song> songs)

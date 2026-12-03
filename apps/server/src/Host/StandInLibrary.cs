@@ -8,13 +8,21 @@ namespace Fonoteca.Host;
 /// <summary>A library with nothing in it, until the Library module can scan one.</summary>
 internal sealed class StandInLibrary : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch, IMediaFiles
 {
-    public Task<SongFile?> FindSongFileAsync(string songId, CancellationToken cancellationToken) =>
+    public Task<SongFile?> FindSongFileAsync(string songId, MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<SongFile?>(null);
 
-    public Task<CoverImage?> FindCoverAsync(string coverId, int? size, CancellationToken cancellationToken) =>
+    public Task<CoverImage?> FindCoverAsync(
+        string coverId,
+        int? size,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
         Task.FromResult<CoverImage?>(null);
 
-    public Task<SongLyrics?> FindLyricsAsync(string? artist, string? title, CancellationToken cancellationToken) =>
+    public Task<SongLyrics?> FindLyricsAsync(
+        string? artist,
+        string? title,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
         Task.FromResult<SongLyrics?>(null);
 
     public Task<IReadOnlyList<MusicRoot>> GetRootsAsync(CancellationToken cancellationToken) =>
@@ -23,25 +31,25 @@ internal sealed class StandInLibrary : ILibraryFolders, ILibraryCatalogue, ILibr
     public Task<DateTimeOffset> GetLastChangedAsync(CancellationToken cancellationToken) =>
         Task.FromResult(DateTimeOffset.UnixEpoch);
 
-    public Task<FolderContents> GetRootContentsAsync(int? rootId, CancellationToken cancellationToken) =>
+    public Task<FolderContents> GetRootContentsAsync(MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult(new FolderContents([], []));
 
-    public Task<FolderListing?> FindFolderAsync(string folderId, CancellationToken cancellationToken) =>
+    public Task<FolderListing?> FindFolderAsync(string folderId, MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<FolderListing?>(null);
 
-    public Task<IReadOnlyList<ArtistSummary>> GetArtistsAsync(int? rootId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<ArtistSummary>> GetArtistsAsync(MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ArtistSummary>>([]);
 
-    public Task<ArtistDetails?> FindArtistAsync(string artistId, CancellationToken cancellationToken) =>
+    public Task<ArtistDetails?> FindArtistAsync(string artistId, MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<ArtistDetails?>(null);
 
-    public Task<AlbumDetails?> FindAlbumAsync(string albumId, CancellationToken cancellationToken) =>
+    public Task<AlbumDetails?> FindAlbumAsync(string albumId, MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<AlbumDetails?>(null);
 
-    public Task<Song?> FindSongAsync(string songId, CancellationToken cancellationToken) =>
+    public Task<Song?> FindSongAsync(string songId, MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<Song?>(null);
 
-    public Task<IReadOnlyList<GenreCount>> GetGenresAsync(CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<GenreCount>> GetGenresAsync(MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<GenreCount>>([]);
 
     public Task<IReadOnlyList<AlbumSummary>> GetAlbumsAsync(AlbumQuery query, CancellationToken cancellationToken) =>
@@ -55,19 +63,19 @@ internal sealed class StandInLibrary : ILibraryFolders, ILibraryCatalogue, ILibr
 
     public Task<IReadOnlyList<ArtistSummary>> FindArtistsAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ArtistSummary>>([]);
 
     public Task<IReadOnlyList<Song>> FindSongsAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Song>>([]);
 
     public Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<FoundFolder>>([]);
 

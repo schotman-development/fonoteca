@@ -17,9 +17,12 @@ if (!builder.Environment.IsDevelopment())
     throw new InvalidOperationException("There are no real accounts yet, so this host runs in Development only.");
 }
 
-var account = StandInAccount.Create();
-builder.Services.AddSingleton<IAccountAuthentication>(account);
-builder.Services.AddSingleton<IAvatars>(account);
+var listening = new StandInListening(TimeProvider.System);
+var playlists = new StandInPlaylists();
+var accounts = new StandInAccounts(listening, playlists);
+builder.Services.AddSingleton<IAccountAuthentication>(accounts);
+builder.Services.AddSingleton<IAccounts>(accounts);
+builder.Services.AddSingleton<IAvatars>(accounts);
 var library = new StandInLibrary();
 builder.Services.AddSingleton<ILibraryFolders>(library);
 builder.Services.AddSingleton<ILibraryCatalogue>(library);
@@ -28,11 +31,10 @@ builder.Services.AddSingleton<ILibrarySearch>(library);
 builder.Services.AddSingleton<IMediaFiles>(library);
 builder.Services.AddSingleton<ITranscoder>(
     new FfmpegTranscoder(builder.Configuration["Ffmpeg"] ?? "ffmpeg", Environment.ProcessorCount));
-var listening = new StandInListening(TimeProvider.System);
 builder.Services.AddSingleton<IHearts>(listening);
 builder.Services.AddSingleton<IRatings>(listening);
 builder.Services.AddSingleton<IPlayHistory>(listening);
-builder.Services.AddSingleton<IPlaylists>(new StandInPlaylists());
+builder.Services.AddSingleton<IPlaylists>(playlists);
 builder.Services.AddOpenSubsonic();
 
 // ASP.NET's request log prints the query string, which carries the client's credentials.
@@ -40,5 +42,5 @@ builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.W
 
 var app = builder.Build();
 app.MapOpenSubsonic();
-account.Announce();
+accounts.CreateFirstAccount();
 app.Run();

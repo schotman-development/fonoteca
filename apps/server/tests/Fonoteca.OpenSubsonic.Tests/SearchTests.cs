@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
+using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
 using Fonoteca.Library.Search;
 
@@ -29,19 +30,18 @@ public sealed class SearchTests
 
         await surface.GetJsonAsync(method, $"{SignedIn}&{arguments}");
 
-        var (text, root) = forAll ? (string.Empty, (int?)null) : ("bea", 2);
+        var (text, scope) = forAll ? (string.Empty, MusicScope.Everything) : ("bea", new MusicScope([2]));
         var forFolderViews = method == "search2";
         Assert.Equal(
             [
-                new SearchQuery(text, forAll ? 0 : 2, forAll ? 20 : 1) { RootId = root },
-                new AlbumQuery(new AlbumSelection.Matching(text))
+                new SearchQuery(text, forAll ? 0 : 2, forAll ? 20 : 1, scope),
+                new AlbumQuery(new AlbumSelection.Matching(text), scope)
                 {
                     ForFolderViews = forFolderViews,
                     Offset = forAll ? 0 : 4,
                     Count = forAll ? 20 : 3,
-                    RootId = root,
                 },
-                new SearchQuery(text, forAll ? 0 : 6, forAll ? 20 : 5000) { RootId = root },
+                new SearchQuery(text, forAll ? 0 : 6, forAll ? 20 : 5000, scope),
             ],
             library.Queries);
     }
@@ -59,7 +59,7 @@ public sealed class SearchTests
 
         await surface.GetJsonAsync("search3", $"{SignedIn}&query={sent}&albumCount=0&songCount=0");
 
-        Assert.Equal([new SearchQuery(text, 0, 20)], library.Queries);
+        Assert.Equal([new SearchQuery(text, 0, 20, MusicScope.Everything)], library.Queries);
     }
 
     [Theory]

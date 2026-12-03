@@ -157,7 +157,7 @@ public static class PlaylistEndpoints
     private static async Task<Dictionary<string, Song>> FindSongsAsync(SubsonicCall call, IEnumerable<string> songIds)
     {
         var found = await call.Services.GetRequiredService<ILibraryLists>()
-            .FindSongsAsync(songIds.Distinct().ToList(), null, call.CancellationToken)
+            .FindSongsAsync(songIds.Distinct().ToList(), call.Scope, call.CancellationToken)
             .ConfigureAwait(false);
         return found.ToDictionary(song => song.Id);
     }

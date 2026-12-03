@@ -3,8 +3,7 @@ using Fonoteca.Library.Browsing;
 namespace Fonoteca.Library.Lists;
 
 /// <summary>
-/// The library picked from and paged through. A root id, where given, is one
-/// <see cref="ILibraryFolders.GetRootsAsync"/> names. The <c>Find</c> methods answer in the order
+/// The library picked from and paged through, within a <see cref="MusicScope"/>. The <c>Find</c> methods answer in the order
 /// the ids are given and skip any id that is not of the kind asked for.
 /// </summary>
 public interface ILibraryLists
@@ -22,16 +21,16 @@ public interface ILibraryLists
 
     Task<IReadOnlyList<ArtistSummary>> FindArtistsAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Song>> FindSongsAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         CancellationToken cancellationToken);
 }

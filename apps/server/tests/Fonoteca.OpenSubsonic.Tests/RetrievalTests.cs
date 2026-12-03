@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Transcoding;
 
@@ -11,6 +12,20 @@ public sealed class RetrievalTests
     private const string SignedIn = SurfaceUnderTest.SignedIn;
 
     private static CancellationToken Stop => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData(null, 0, 320, "opus", 128)]
+    [InlineData("mp3", 0, 320, "mp3", 192)]
+    [InlineData("raw", 0, 320, "opus", 128)]
+    [InlineData(null, 0, 64, "opus", 64)]
+    [InlineData("mp3", 96, 320, "mp3", 96)]
+    [InlineData("mp3", 320, 96, "mp3", 96)]
+    public void AListenersCeilingOnlyLowersTheBitrate(string? format, int maximum, int ceiling, string to, int kbps)
+    {
+        var choice = TranscodeChoice.For(new SongFile("/x", "flac", "audio/flac", 900), format, maximum, ceiling);
+
+        Assert.Equal((to, kbps), (choice!.Format.Suffix, choice.Kbps));
+    }
 
     [Theory]
     [InlineData("flac", 900, null, 0, null, 0)]
@@ -421,7 +436,7 @@ public sealed class RetrievalTests
     }
 
     private static async Task<string> SongPathAsync() =>
-        (await new SampleMedia().FindSongFileAsync("so-1", Stop))!.FullPath;
+        (await new SampleMedia().FindSongFileAsync("so-1", MusicScope.Everything, Stop))!.FullPath;
 
     private static Task<HttpResponseMessage> GetAsync(SurfaceUnderTest surface, string path) =>
         surface.Client.GetAsync($"/rest/{path}", Stop);

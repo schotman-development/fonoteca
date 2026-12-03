@@ -1,3 +1,4 @@
+using Fonoteca.Library.Browsing;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.OpenSubsonic.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -15,7 +16,20 @@ public sealed record SubsonicCall(
     Account Account,
     SubsonicParameters Parameters,
     IServiceProvider Services,
-    CancellationToken CancellationToken);
+    CancellationToken CancellationToken)
+{
+    /// <summary>The music the caller may see.</summary>
+    public MusicScope Scope => new(Account.MusicRootIds);
+
+    /// <summary>Refuses a caller without the role.</summary>
+    public void Demand(AccountRoles role)
+    {
+        if (!Account.Roles.HasFlag(role))
+        {
+            throw SubsonicException.NotAuthorized();
+        }
+    }
+}
 
 /// <summary>
 /// Maps a method under <c>/rest</c>, with and without <c>.view</c>, and does what every request

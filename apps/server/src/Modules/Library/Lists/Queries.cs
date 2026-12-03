@@ -28,10 +28,8 @@ public abstract record AlbumSelection
     public sealed record Among(IReadOnlyList<string> Ids) : AlbumSelection;
 }
 
-public sealed record AlbumQuery(AlbumSelection Selection)
+public sealed record AlbumQuery(AlbumSelection Selection, MusicScope Scope)
 {
-    public int? RootId { get; init; }
-
     /// <summary>
     /// For the folder views: albums with no folder are left out before the page is cut, and in
     /// <see cref="AlbumSelection.Among"/> the id of an album's folder names the album too.
@@ -42,18 +40,14 @@ public sealed record AlbumQuery(AlbumSelection Selection)
     public int Count { get; init; } = int.MaxValue;
 }
 
-public sealed record RandomSongQuery(int Count)
+public sealed record RandomSongQuery(int Count, MusicScope Scope)
 {
     public string? Genre { get; init; }
     public int? FromYear { get; init; }
     public int? ToYear { get; init; }
-    public int? RootId { get; init; }
 }
 
-public sealed record GenreSongQuery(string Genre, int Offset, int Count)
-{
-    public int? RootId { get; init; }
-}
+public sealed record GenreSongQuery(string Genre, int Offset, int Count, MusicScope Scope);
 
 /// <summary>A folder, and whether it is an album's own (<see cref="AlbumSummary.Folder"/>).</summary>
 public sealed record FoundFolder(Folder Folder, bool IsAlbum);

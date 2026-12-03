@@ -7,19 +7,23 @@ namespace Fonoteca.OpenSubsonic.Browsing;
 
 internal static class MusicFolderParameter
 {
-    /// <summary>The root a request is narrowed to, or null where it names none.</summary>
-    public static async Task<int?> ReadRootIdAsync(this SubsonicCall call)
+    /// <summary>
+    /// What a request looks in: the root it names, which has to be one the caller may see, else all
+    /// the caller may see.
+    /// </summary>
+    public static async Task<MusicScope> ReadScopeAsync(this SubsonicCall call)
     {
         if (call.Parameters.Find("musicFolderId") is not { Length: > 0 } text)
         {
-            return null;
+            return call.Scope;
         }
 
         var folders = call.Services.GetRequiredService<ILibraryFolders>();
         var roots = await folders.GetRootsAsync(call.CancellationToken).ConfigureAwait(false);
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
                && roots.Any(root => root.Id == id)
-            ? id
+               && call.Scope.Holds(id)
+            ? new MusicScope([id])
             : throw SubsonicException.NotFound("Music folder");
     }
 }

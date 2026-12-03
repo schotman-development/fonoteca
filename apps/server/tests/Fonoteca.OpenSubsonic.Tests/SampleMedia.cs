@@ -1,3 +1,4 @@
+using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Listening.Accounts;
 
@@ -20,11 +21,16 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
 
     public static byte[] SongBytes => File.ReadAllBytes(SongPath.Value);
 
+    /// <summary>Makes everything here lie in the first root, so a scope without it finds nothing.</summary>
+    public bool LivesInFirstRoot { get; init; }
+
+    private bool Holds(MusicScope scope) => !LivesInFirstRoot || scope.Holds(1);
+
     /// <summary>The size each cover was asked at.</summary>
     public List<int?> AskedSizes { get; } = [];
 
-    public Task<SongFile?> FindSongFileAsync(string songId, CancellationToken cancellationToken) =>
-        Task.FromResult(songId switch
+    public Task<SongFile?> FindSongFileAsync(string songId, MusicScope scope, CancellationToken cancellationToken) =>
+        Task.FromResult(!Holds(scope) ? null : songId switch
         {
             "so-1" => Song(SongPath.Value),
             "so-gone" => Song(SongPath.Value + ".gone"),
@@ -33,16 +39,20 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
             _ => null,
         });
 
-    public Task<CoverImage?> FindCoverAsync(string coverId, int? size, CancellationToken cancellationToken)
+    public Task<CoverImage?> FindCoverAsync(string coverId, int? size, MusicScope scope, CancellationToken cancellationToken)
     {
         AskedSizes.Add(size);
-        return Task.FromResult(coverId == "al-1"
+        return Task.FromResult(coverId == "al-1" && Holds(scope)
             ? new CoverImage(Picture, "image/png", SampleLibrary.Changed)
             : null);
     }
 
-    public Task<SongLyrics?> FindLyricsAsync(string? artist, string? title, CancellationToken cancellationToken) =>
-        Task.FromResult(title == "Taxman" ? new SongLyrics("The Beatles", "Taxman", "One, two\nthree") : null);
+    public Task<SongLyrics?> FindLyricsAsync(
+        string? artist,
+        string? title,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(title == "Taxman" && Holds(scope) ? new SongLyrics("The Beatles", "Taxman", "One, two\nthree") : null);
 
     public Task<Avatar?> FindAsync(string username, CancellationToken cancellationToken) =>
         Task.FromResult(username == SurfaceUnderTest.Username ? new Avatar(Picture, "image/png") : null);

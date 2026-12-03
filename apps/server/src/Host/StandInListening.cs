@@ -13,7 +13,7 @@ internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, I
 {
     private readonly ConcurrentDictionary<(string Username, string Id), DateTimeOffset> _hearts = new();
     private readonly ConcurrentDictionary<(string Username, string Id), int> _ratings = new();
-    private readonly ConcurrentQueue<(string Username, Play Play)> _plays = new();
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<Play>> _plays = new();
     private readonly ConcurrentDictionary<(string Username, string Player), (PlayingNow Entry, DateTimeOffset Until)>
         _playing = new();
 
@@ -103,9 +103,10 @@ internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, I
 
     public Task RecordAsync(Account account, IReadOnlyList<Play> plays, CancellationToken cancellationToken)
     {
+        var played = _plays.GetOrAdd(account.Username, _ => new());
         foreach (var play in plays)
         {
-            _plays.Enqueue((account.Username, play));
+            played.Enqueue(play);
         }
 
         return Task.CompletedTask;
@@ -134,11 +135,32 @@ internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, I
             .Select(playing => playing.Entry)
             .ToList());
 
+    /// <summary>Drops all that was an account's.</summary>
+    public void Forget(string username)
+    {
+        foreach (var key in _hearts.Keys.Where(key => key.Username == username))
+        {
+            _hearts.TryRemove(key, out _);
+        }
+
+        foreach (var key in _ratings.Keys.Where(key => key.Username == username))
+        {
+            _ratings.TryRemove(key, out _);
+        }
+
+        foreach (var key in _playing.Keys.Where(key => key.Username == username))
+        {
+            _playing.TryRemove(key, out _);
+        }
+
+        _plays.TryRemove(username, out _);
+    }
+
     private IEnumerable<KeyValuePair<(string Username, string Id), int>> RatingsOf(Account account) =>
         _ratings.Where(rating => rating.Key.Username == account.Username);
 
-    private IEnumerable<Play> PlaysOf(Account account) =>
-        _plays.Where(played => played.Username == account.Username).Select(played => played.Play);
+    private ConcurrentQueue<Play> PlaysOf(Account account) =>
+        _plays.GetValueOrDefault(account.Username) ?? new ConcurrentQueue<Play>();
 
     private IEnumerable<IGrouping<string, Play>> AlbumPlaysOf(Account account) =>
         PlaysOf(account).Where(play => play.AlbumId is not null).GroupBy(play => play.AlbumId!);

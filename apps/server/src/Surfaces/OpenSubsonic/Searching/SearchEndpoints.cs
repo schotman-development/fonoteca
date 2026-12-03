@@ -31,14 +31,14 @@ public static class SearchEndpoints
     private static async Task<SubsonicPayload?> Search2Async(SubsonicCall call)
     {
         var text = ReadText(call.Parameters);
-        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
+        var scope = await call.ReadScopeAsync().ConfigureAwait(false);
         var folders = await SearchAsync(
-                ReadPage(call.Parameters, "artist", text, rootId),
+                ReadPage(call.Parameters, "artist", text, scope),
                 query => Library(call).SearchArtistFoldersAsync(query, call.CancellationToken))
             .ConfigureAwait(false);
-        var albums = await SearchAlbumsAsync(call, text, rootId, forFolderViews: true).ConfigureAwait(false);
+        var albums = await SearchAlbumsAsync(call, text, scope, forFolderViews: true).ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
-        var songs = await SearchSongsAsync(call, text, rootId, marks).ConfigureAwait(false);
+        var songs = await SearchSongsAsync(call, text, scope, marks).ConfigureAwait(false);
 
         return new("searchResult2", new SearchResult2
         {
@@ -51,14 +51,14 @@ public static class SearchEndpoints
     private static async Task<SubsonicPayload?> Search3Async(SubsonicCall call)
     {
         var text = ReadText(call.Parameters);
-        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
+        var scope = await call.ReadScopeAsync().ConfigureAwait(false);
         var artists = await SearchAsync(
-                ReadPage(call.Parameters, "artist", text, rootId),
+                ReadPage(call.Parameters, "artist", text, scope),
                 query => Library(call).SearchArtistsAsync(query, call.CancellationToken))
             .ConfigureAwait(false);
-        var albums = await SearchAlbumsAsync(call, text, rootId, forFolderViews: false).ConfigureAwait(false);
+        var albums = await SearchAlbumsAsync(call, text, scope, forFolderViews: false).ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
-        var songs = await SearchSongsAsync(call, text, rootId, marks).ConfigureAwait(false);
+        var songs = await SearchSongsAsync(call, text, scope, marks).ConfigureAwait(false);
 
         return new("searchResult3", new SearchResult3
         {
@@ -71,28 +71,27 @@ public static class SearchEndpoints
     private static Task<IReadOnlyList<AlbumSummary>> SearchAlbumsAsync(
         SubsonicCall call,
         string text,
-        int? rootId,
+        MusicScope scope,
         bool forFolderViews) =>
         SearchAsync(
-            ReadPage(call.Parameters, "album", text, rootId),
+            ReadPage(call.Parameters, "album", text, scope),
             page => call.Services.GetRequiredService<ILibraryLists>().GetAlbumsAsync(
-                new AlbumQuery(new AlbumSelection.Matching(page.Text))
+                new AlbumQuery(new AlbumSelection.Matching(page.Text), page.Scope)
                 {
                     ForFolderViews = forFolderViews,
                     Offset = page.Offset,
                     Count = page.Count,
-                    RootId = page.RootId,
                 },
                 call.CancellationToken));
 
     private static async Task<IReadOnlyList<Child>> SearchSongsAsync(
         SubsonicCall call,
         string text,
-        int? rootId,
+        MusicScope scope,
         AccountMarks marks)
     {
         var songs = await SearchAsync(
-                ReadPage(call.Parameters, "song", text, rootId),
+                ReadPage(call.Parameters, "song", text, scope),
                 query => Library(call).SearchSongsAsync(query, call.CancellationToken))
             .ConfigureAwait(false);
         return songs.Select(song => SongMapping.ToChild(song, marks)).ToList();
@@ -105,11 +104,8 @@ public static class SearchEndpoints
         query.Count == 0 ? Task.FromResult<IReadOnlyList<T>>([]) : search(query);
 
     /// <summary>One kind's page, from its <c>Count</c> and <c>Offset</c> arguments.</summary>
-    private static SearchQuery ReadPage(SubsonicParameters parameters, string kind, string text, int? rootId) =>
-        new(text, parameters.FindOffset($"{kind}Offset"), parameters.FindCount($"{kind}Count", DefaultCount))
-        {
-            RootId = rootId,
-        };
+    private static SearchQuery ReadPage(SubsonicParameters parameters, string kind, string text, MusicScope scope) =>
+        new(text, parameters.FindOffset($"{kind}Offset"), parameters.FindCount($"{kind}Count", DefaultCount), scope);
 
     // The query must be there but may be empty, which asks for everything. A trailing `*` is a
     // wildcard some clients add, dropped as Navidrome drops it.

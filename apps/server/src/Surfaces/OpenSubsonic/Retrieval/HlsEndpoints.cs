@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
+using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Transcoding;
+using Fonoteca.Listening.Accounts;
 using Fonoteca.OpenSubsonic.Protocol;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -10,7 +12,9 @@ namespace Fonoteca.OpenSubsonic.Retrieval;
 
 /// <summary>
 /// <c>hls</c>: a playlist of segments, each transcoded when it is fetched, and with several
-/// bitrates a playlist of such playlists. What a playlist links to is signed, not signed in to.
+/// bitrates a playlist of such playlists. What a playlist links to is signed, not signed in to, and
+/// names the account, whose roles, folders and limit hold when the link is followed; a later account
+/// of the same name is not it.
 /// </summary>
 // ponytail: each segment is encoded on its own, which can be heard as a tick between them; one
 // ffmpeg cutting the whole song would cure it.
@@ -33,13 +37,18 @@ public static class HlsEndpoints
 
     private static async Task<IResult> GetPlaylistAsync(SubsonicCall call)
     {
+        call.Demand(AccountRoles.Stream);
         var id = call.Parameters.Require("id");
-        var bitrates = ReadBitrates(call.Parameters);
-        var duration = await FindDurationAsync(call.Services, id, call.CancellationToken).ConfigureAwait(false);
+        var bitrates = ReadBitrates(call.Parameters)
+            .Select(kbps => TranscodeChoice.Tighter(kbps, call.Account.MaximumBitRateKbps))
+            .Distinct()
+            .ToList();
+        var duration = await FindDurationAsync(call.Services, id, call.Scope, call.CancellationToken)
+            .ConfigureAwait(false);
         var links = call.Services.GetRequiredService<SignedLinks>();
         return bitrates.Count > 1
-            ? Variants(links, id, bitrates)
-            : Segments(links, id, bitrates[0], duration);
+            ? Variants(links, call.Account, id, bitrates)
+            : Segments(links, call.Account, id, bitrates[0], duration);
     }
 
     private static async Task<IResult> GetVariantAsync(
@@ -48,9 +57,13 @@ public static class HlsEndpoints
         CancellationToken cancellationToken)
     {
         var links = services.GetRequiredService<SignedLinks>();
-        var values = links.Read(VariantMethod, parameters, "id", "bitRate");
-        var duration = await FindDurationAsync(services, values[0], cancellationToken).ConfigureAwait(false);
-        return Segments(links, values[0], Number(values[1]), duration);
+        var values = links.Read(VariantMethod, parameters, "user", "account", "id", "bitRate");
+        var account = await FindStreamerAsync(services, values[0], values[1], cancellationToken)
+            .ConfigureAwait(false);
+        var duration = await FindDurationAsync(services, values[2], new(account.MusicRootIds), cancellationToken)
+            .ConfigureAwait(false);
+        var kbps = TranscodeChoice.Tighter(Number(values[3]), account.MaximumBitRateKbps);
+        return Segments(links, account, values[2], kbps, duration);
     }
 
     private static async Task<IResult> GetSegmentAsync(
@@ -59,32 +72,47 @@ public static class HlsEndpoints
         CancellationToken cancellationToken)
     {
         var values = services.GetRequiredService<SignedLinks>()
-            .Read(SegmentMethod, parameters, "id", "bitRate", "segment");
-        var file = await RetrievalEndpoints.FindSongFileAsync(services, values[0], cancellationToken)
+            .Read(SegmentMethod, parameters, "user", "account", "id", "bitRate", "segment");
+        var account = await FindStreamerAsync(services, values[0], values[1], cancellationToken)
             .ConfigureAwait(false);
-        var request = new TranscodeRequest(file.FullPath, TranscodeFormat.HlsSegment, Number(values[1]))
+        var file = await RetrievalEndpoints
+            .FindSongFileAsync(services, values[2], new(account.MusicRootIds), cancellationToken)
+            .ConfigureAwait(false);
+        var kbps = TranscodeChoice.Tighter(Number(values[3]), account.MaximumBitRateKbps);
+        var request = new TranscodeRequest(file.FullPath, TranscodeFormat.HlsSegment, kbps)
         {
-            Start = SegmentLength * Number(values[2]),
+            Start = SegmentLength * Number(values[4]),
             Length = SegmentLength,
         };
         return await RetrievalEndpoints.TranscodedAsync(services, request, cancellationToken).ConfigureAwait(false);
     }
 
-    private static IResult Variants(SignedLinks links, string id, IReadOnlyList<int> bitrates)
+    // A link outlives what it was made under: the account may be gone or no longer allowed to.
+    private static async Task<Account> FindStreamerAsync(
+        IServiceProvider services,
+        string username,
+        string accountId,
+        CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IAccounts>().FindAsync(username, cancellationToken).ConfigureAwait(false)
+            is { } account && account.Id == accountId && account.Roles.HasFlag(AccountRoles.Stream)
+            ? account
+            : throw SubsonicException.NotAuthorized();
+
+    private static IResult Variants(SignedLinks links, Account account, string id, IReadOnlyList<int> bitrates)
     {
         var playlist = new StringBuilder("#EXTM3U\n");
         foreach (var kbps in bitrates)
         {
             playlist
                 .Append(CultureInfo.InvariantCulture, $"#EXT-X-STREAM-INF:BANDWIDTH={kbps * 1000}\n")
-                .Append(links.To(VariantMethod, ("id", id), ("bitRate", Text(kbps))))
+                .Append(links.To(VariantMethod, [.. Of(account), ("id", id), ("bitRate", Text(kbps))]))
                 .Append('\n');
         }
 
         return Playlist(playlist);
     }
 
-    private static IResult Segments(SignedLinks links, string id, int kbps, TimeSpan duration)
+    private static IResult Segments(SignedLinks links, Account account, string id, int kbps, TimeSpan duration)
     {
         var playlist = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n")
             .Append(CultureInfo.InvariantCulture, $"#EXT-X-TARGETDURATION:{SegmentSeconds}\n")
@@ -95,12 +123,17 @@ public static class HlsEndpoints
             var length = Math.Min(SegmentSeconds, duration.TotalSeconds - (segment * SegmentSeconds));
             playlist
                 .Append(CultureInfo.InvariantCulture, $"#EXTINF:{length:0.000},\n")
-                .Append(links.To(SegmentMethod, ("id", id), ("bitRate", Text(kbps)), ("segment", Text(segment))))
+                .Append(links.To(
+                    SegmentMethod,
+                    [.. Of(account), ("id", id), ("bitRate", Text(kbps)), ("segment", Text(segment))]))
                 .Append('\n');
         }
 
         return Playlist(playlist.Append("#EXT-X-ENDLIST\n"));
     }
+
+    private static (string Name, string Value)[] Of(Account account) =>
+        [("user", account.Username), ("account", account.Id)];
 
     private static IResult Playlist(StringBuilder playlist) =>
         Results.Text(playlist.ToString(), PlaylistContentType, Encoding.UTF8);
@@ -108,9 +141,11 @@ public static class HlsEndpoints
     private static async Task<TimeSpan> FindDurationAsync(
         IServiceProvider services,
         string id,
+        MusicScope scope,
         CancellationToken cancellationToken)
     {
-        var file = await RetrievalEndpoints.FindSongFileAsync(services, id, cancellationToken).ConfigureAwait(false);
+        var file = await RetrievalEndpoints.FindSongFileAsync(services, id, scope, cancellationToken)
+            .ConfigureAwait(false);
         return file.Duration is { } duration && duration > TimeSpan.Zero
             ? duration
             : throw new SubsonicException(SubsonicErrorCode.Generic, "The song's length is not known.");

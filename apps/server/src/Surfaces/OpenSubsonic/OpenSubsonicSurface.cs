@@ -6,6 +6,7 @@ using Fonoteca.OpenSubsonic.Playlists;
 using Fonoteca.OpenSubsonic.Retrieval;
 using Fonoteca.OpenSubsonic.Searching;
 using Fonoteca.OpenSubsonic.SystemInfo;
+using Fonoteca.OpenSubsonic.Users;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,6 +16,7 @@ namespace Fonoteca.OpenSubsonic;
 /// <summary>
 /// The surface as the host sees it. The host also has to register an implementation of
 /// <see cref="Fonoteca.Listening.Accounts.IAccountAuthentication"/>,
+/// <see cref="Fonoteca.Listening.Accounts.IAccounts"/>,
 /// <see cref="Fonoteca.Listening.Hearts.IHearts"/>, <see cref="Fonoteca.Listening.Hearts.IRatings"/>,
 /// <see cref="Fonoteca.Listening.Plays.IPlayHistory"/>,
 /// <see cref="Fonoteca.Listening.Playlists.IPlaylists"/>,
@@ -40,6 +42,7 @@ public static class OpenSubsonicSurface
     public static IEndpointRouteBuilder MapOpenSubsonic(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapSystemEndpoints();
+        endpoints.MapUserEndpoints();
         endpoints.MapBrowsingEndpoints();
         endpoints.MapListEndpoints();
         endpoints.MapSearchEndpoints();

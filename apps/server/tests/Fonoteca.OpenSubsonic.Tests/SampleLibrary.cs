@@ -140,50 +140,58 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
 
     private AlbumSummary Album => Revolver with { Folder = AlbumFolder };
 
-    /// <summary>The root each call was narrowed to, in the order asked.</summary>
-    public List<int?> AskedRoots { get; } = [];
+    /// <summary>
+    /// Makes everything here lie in the first root, so a scope without it finds nothing. Otherwise
+    /// every scope finds everything, and only what was asked is noted.
+    /// </summary>
+    public bool LivesInFirstRoot { get; init; }
+
+    /// <summary>The scope each list of roots' calls was given, in the order asked.</summary>
+    public List<MusicScope> AskedScopes { get; } = [];
 
     public Task<IReadOnlyList<MusicRoot>> GetRootsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<MusicRoot>>([new MusicRoot(1, "Music"), new MusicRoot(2, "More")]);
 
     public Task<DateTimeOffset> GetLastChangedAsync(CancellationToken cancellationToken) => Task.FromResult(Changed);
 
-    public Task<FolderContents> GetRootContentsAsync(int? rootId, CancellationToken cancellationToken)
+    public Task<FolderContents> GetRootContentsAsync(MusicScope scope, CancellationToken cancellationToken)
     {
-        AskedRoots.Add(rootId);
-        return Task.FromResult(new FolderContents([BeatlesFolder], [Loose]));
+        AskedScopes.Add(scope);
+        return Task.FromResult(Holds(scope)
+            ? new FolderContents([BeatlesFolder], [Loose])
+            : new FolderContents([], []));
     }
 
-    public Task<FolderListing?> FindFolderAsync(string folderId, CancellationToken cancellationToken) =>
-        Task.FromResult(folderId switch
+    public Task<FolderListing?> FindFolderAsync(string folderId, MusicScope scope, CancellationToken cancellationToken) =>
+        Task.FromResult(!Holds(scope) ? null : folderId switch
         {
             "fo-1" => new FolderListing(BeatlesFolder, new FolderContents([RevolverFolder], [Loose])),
             "fo-2" => new FolderListing(RevolverFolder, new FolderContents([], [Taxman])),
             _ => null,
         });
 
-    public Task<IReadOnlyList<ArtistSummary>> GetArtistsAsync(int? rootId, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ArtistSummary>> GetArtistsAsync(MusicScope scope, CancellationToken cancellationToken)
     {
-        AskedRoots.Add(rootId);
-        return Task.FromResult<IReadOnlyList<ArtistSummary>>([BeatlesArtist]);
+        AskedScopes.Add(scope);
+        return Held(scope, BeatlesArtist);
     }
 
-    public Task<ArtistDetails?> FindArtistAsync(string artistId, CancellationToken cancellationToken) =>
-        Task.FromResult(artistId switch
+    public Task<ArtistDetails?> FindArtistAsync(string artistId, MusicScope scope, CancellationToken cancellationToken) =>
+        Task.FromResult(!Holds(scope) ? null : artistId switch
         {
             "ar-1" => new ArtistDetails(BeatlesArtist, [Revolver]),
             "ar-bare" => Bare,
             _ => null,
         });
 
-    public Task<AlbumDetails?> FindAlbumAsync(string albumId, CancellationToken cancellationToken) =>
-        Task.FromResult(albumId == "al-1" ? new AlbumDetails(Album, [Taxman]) : null);
+    public Task<AlbumDetails?> FindAlbumAsync(string albumId, MusicScope scope, CancellationToken cancellationToken) =>
+        Task.FromResult(albumId == "al-1" && Holds(scope) ? new AlbumDetails(Album, [Taxman]) : null);
 
-    public Task<Song?> FindSongAsync(string songId, CancellationToken cancellationToken) =>
-        Task.FromResult(songId == "so-1" ? Taxman : null);
+    public Task<Song?> FindSongAsync(string songId, MusicScope scope, CancellationToken cancellationToken) =>
+        Task.FromResult(songId == "so-1" && Holds(scope) ? Taxman : null);
 
-    public Task<IReadOnlyList<GenreCount>> GetGenresAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<GenreCount>>([new GenreCount("Rock", 12, 2)]);
+    public Task<IReadOnlyList<GenreCount>> GetGenresAsync(MusicScope scope, CancellationToken cancellationToken) =>
+        Held(scope, new GenreCount("Rock", 12, 2));
 
     /// <summary>Every list query, in the order asked.</summary>
     public List<object> Queries { get; } = [];
@@ -198,31 +206,31 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
             ? among.Ids.SelectMany(id => all.Where(album =>
                 album.Id == id || (query.ForFolderViews && album.Folder?.Id == id)))
             : all;
-        return Task.FromResult<IReadOnlyList<AlbumSummary>>(picked.Distinct().ToList());
+        return Task.FromResult<IReadOnlyList<AlbumSummary>>(Holds(query.Scope) ? picked.Distinct().ToList() : []);
     }
 
     public Task<IReadOnlyList<Song>> GetRandomSongsAsync(RandomSongQuery query, CancellationToken cancellationToken)
     {
         Queries.Add(query);
-        return Task.FromResult<IReadOnlyList<Song>>([Taxman]);
+        return Held(query.Scope, Taxman);
     }
 
     public Task<IReadOnlyList<Song>> GetSongsByGenreAsync(GenreSongQuery query, CancellationToken cancellationToken)
     {
         Queries.Add(query);
-        return Task.FromResult<IReadOnlyList<Song>>([Taxman]);
+        return Held(query.Scope, Taxman);
     }
 
     public Task<IReadOnlyList<ArtistSummary>> FindArtistsAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
-        CancellationToken cancellationToken) => Found(ids, rootId, id => id == "ar-1" ? BeatlesArtist : null);
+        MusicScope scope,
+        CancellationToken cancellationToken) => Found(ids, scope, id => id == "ar-1" ? BeatlesArtist : null);
 
     public Task<IReadOnlyList<Song>> FindSongsAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
+        MusicScope scope,
         CancellationToken cancellationToken) =>
-        Found(ids, rootId, id => id switch
+        Found(ids, scope, id => id switch
         {
             "so-1" when !Dropped.Contains(id) => Taxman,
             "so-2" when !Dropped.Contains(id) => Loose,
@@ -234,19 +242,24 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
 
     public Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
         IReadOnlyList<string> ids,
-        int? rootId,
-        CancellationToken cancellationToken) => Found(ids, rootId, id => id switch
+        MusicScope scope,
+        CancellationToken cancellationToken) => Found(ids, scope, id => id switch
         {
             "fo-1" => new FoundFolder(BeatlesFolder, IsAlbum: false),
             "fo-2" => new FoundFolder(RevolverFolder, IsAlbum: AlbumFolder?.Id == "fo-2"),
             _ => null,
         });
 
-    private Task<IReadOnlyList<T>> Found<T>(IReadOnlyList<string> ids, int? rootId, Func<string, T?> find)
+    private bool Holds(MusicScope scope) => !LivesInFirstRoot || scope.Holds(1);
+
+    private Task<IReadOnlyList<T>> Held<T>(MusicScope scope, T found) =>
+        Task.FromResult<IReadOnlyList<T>>(Holds(scope) ? [found] : []);
+
+    private Task<IReadOnlyList<T>> Found<T>(IReadOnlyList<string> ids, MusicScope scope, Func<string, T?> find)
         where T : class
     {
-        AskedRoots.Add(rootId);
-        return Task.FromResult<IReadOnlyList<T>>(ids.Select(find).OfType<T>().ToList());
+        AskedScopes.Add(scope);
+        return Task.FromResult<IReadOnlyList<T>>(Holds(scope) ? ids.Select(find).OfType<T>().ToList() : []);
     }
 
     // Searches record the query and give what there is, whatever the text.
@@ -262,6 +275,6 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
     private Task<IReadOnlyList<T>> Searched<T>(SearchQuery query, T found)
     {
         Queries.Add(query);
-        return Task.FromResult<IReadOnlyList<T>>([found]);
+        return Held(query.Scope, found);
     }
 }

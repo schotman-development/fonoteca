@@ -75,7 +75,8 @@ public sealed class SubsonicAuthentication(IAccountAuthentication accounts, Sign
         return () => accounts.VerifyTokenAsync(username, token, salt, cancellationToken);
     }
 
-    private static string DecodePassword(string password)
+    /// <summary>A password as the protocol sends one: in clear, or as <c>enc:</c> and hex.</summary>
+    internal static string DecodePassword(string password)
     {
         if (!password.StartsWith(HexPrefix, StringComparison.Ordinal))
         {

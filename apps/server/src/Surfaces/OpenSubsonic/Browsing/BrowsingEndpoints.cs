@@ -29,13 +29,13 @@ public static class BrowsingEndpoints
     private static async Task<SubsonicPayload?> GetMusicFoldersAsync(SubsonicCall call)
     {
         var roots = await Folders(call).GetRootsAsync(call.CancellationToken).ConfigureAwait(false);
-        var folders = roots.Select(root => new MusicFolder { Id = root.Id, Name = root.Name }).ToList();
+        var folders = roots.Where(root => call.Scope.Holds(root.Id)).Select(root => new MusicFolder { Id = root.Id, Name = root.Name }).ToList();
         return new("musicFolders", new MusicFolders { MusicFolder = folders });
     }
 
     private static async Task<SubsonicPayload?> GetIndexesAsync(SubsonicCall call)
     {
-        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
+        var scope = await call.ReadScopeAsync().ConfigureAwait(false);
         var changed = await Folders(call).GetLastChangedAsync(call.CancellationToken).ConfigureAwait(false);
         var indexes = new Indexes
         {
@@ -49,7 +49,7 @@ public static class BrowsingEndpoints
         }
 
         var contents = await Folders(call)
-            .GetRootContentsAsync(rootId, call.CancellationToken)
+            .GetRootContentsAsync(scope, call.CancellationToken)
             .ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         await marks.IncludeAlbumFoldersAsync(call, contents.Folders.Select(folder => folder.Id))
@@ -70,7 +70,7 @@ public static class BrowsingEndpoints
     private static async Task<SubsonicPayload?> GetMusicDirectoryAsync(SubsonicCall call)
     {
         var id = call.Parameters.Require("id");
-        var listing = await Folders(call).FindFolderAsync(id, call.CancellationToken).ConfigureAwait(false)
+        var listing = await Folders(call).FindFolderAsync(id, call.Scope, call.CancellationToken).ConfigureAwait(false)
             ?? throw SubsonicException.NotFound("Directory");
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         await marks.IncludeAlbumFoldersAsync(
@@ -82,8 +82,8 @@ public static class BrowsingEndpoints
 
     private static async Task<SubsonicPayload?> GetArtistsAsync(SubsonicCall call)
     {
-        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
-        var artists = await Catalogue(call).GetArtistsAsync(rootId, call.CancellationToken).ConfigureAwait(false);
+        var scope = await call.ReadScopeAsync().ConfigureAwait(false);
+        var artists = await Catalogue(call).GetArtistsAsync(scope, call.CancellationToken).ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         return new("artists", new ArtistsID3
         {
@@ -101,7 +101,7 @@ public static class BrowsingEndpoints
     private static async Task<SubsonicPayload?> GetArtistAsync(SubsonicCall call)
     {
         var id = call.Parameters.Require("id");
-        var artist = await Catalogue(call).FindArtistAsync(id, call.CancellationToken).ConfigureAwait(false)
+        var artist = await Catalogue(call).FindArtistAsync(id, call.Scope, call.CancellationToken).ConfigureAwait(false)
             ?? throw SubsonicException.NotFound("Artist");
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         return new("artist", CatalogueMapping.ToArtistWithAlbums(artist, marks));
@@ -110,7 +110,7 @@ public static class BrowsingEndpoints
     private static async Task<SubsonicPayload?> GetAlbumAsync(SubsonicCall call)
     {
         var id = call.Parameters.Require("id");
-        var album = await Catalogue(call).FindAlbumAsync(id, call.CancellationToken).ConfigureAwait(false)
+        var album = await Catalogue(call).FindAlbumAsync(id, call.Scope, call.CancellationToken).ConfigureAwait(false)
             ?? throw SubsonicException.NotFound("Album");
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         return new("album", CatalogueMapping.ToAlbumWithSongs(album, marks));
@@ -119,7 +119,7 @@ public static class BrowsingEndpoints
     private static async Task<SubsonicPayload?> GetSongAsync(SubsonicCall call)
     {
         var id = call.Parameters.Require("id");
-        var song = await Catalogue(call).FindSongAsync(id, call.CancellationToken).ConfigureAwait(false)
+        var song = await Catalogue(call).FindSongAsync(id, call.Scope, call.CancellationToken).ConfigureAwait(false)
             ?? throw SubsonicException.NotFound("Song");
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         return new("song", SongMapping.ToChild(song, marks));
@@ -127,7 +127,7 @@ public static class BrowsingEndpoints
 
     private static async Task<SubsonicPayload?> GetGenresAsync(SubsonicCall call)
     {
-        var genres = await Catalogue(call).GetGenresAsync(call.CancellationToken).ConfigureAwait(false);
+        var genres = await Catalogue(call).GetGenresAsync(call.Scope, call.CancellationToken).ConfigureAwait(false);
         return new("genres", new Genres { Genre = genres.Select(CatalogueMapping.ToGenre).ToList() });
     }
 

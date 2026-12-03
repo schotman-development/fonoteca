@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
+using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
 using Fonoteca.Listening.Plays;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,9 @@ public sealed class ListTests
 
         var query = Assert.IsType<AlbumQuery>(Assert.Single(library.Queries));
         Assert.Equal(selection, query.Selection);
-        Assert.Equal((0, 10, null, false), (query.Offset, query.Count, query.RootId, query.ForFolderViews));
+        Assert.Equal(
+            (0, 10, MusicScope.Everything, false),
+            (query.Offset, query.Count, query.Scope, query.ForFolderViews));
     }
 
     [Theory]
@@ -128,8 +131,8 @@ public sealed class ListTests
         Assert.Equal(["so-1"], Ids(response.GetProperty("randomSongs").GetProperty("song")));
         Assert.Equal(
             [
-                new RandomSongQuery(3) { Genre = "Rock", FromYear = 1960, ToYear = 1970, RootId = 2 },
-                new RandomSongQuery(10),
+                new RandomSongQuery(3, new([2])) { Genre = "Rock", FromYear = 1960, ToYear = 1970 },
+                new RandomSongQuery(10, MusicScope.Everything),
             ],
             library.Queries);
     }
@@ -145,7 +148,7 @@ public sealed class ListTests
             $"{SignedIn}&genre=Rock&count=900&offset=20&musicFolderId=1");
 
         Assert.Equal(["so-1"], Ids(response.GetProperty("songsByGenre").GetProperty("song")));
-        Assert.Equal([new GenreSongQuery("Rock", 20, 500) { RootId = 1 }], library.Queries);
+        Assert.Equal([new GenreSongQuery("Rock", 20, 500, new([1]))], library.Queries);
     }
 
     [Fact]
@@ -189,8 +192,8 @@ public sealed class ListTests
         Assert.Equal([DaysAgo(2)], Starred(starred.GetProperty("artist")));
         Assert.Equal([DaysAgo(1)], Starred(starred.GetProperty("album")));
         Assert.Equal([DaysAgo(0)], Starred(starred.GetProperty("song")));
-        Assert.Equal([2, 2], library.AskedRoots);
-        Assert.Equal(2, Assert.IsType<AlbumQuery>(Assert.Single(library.Queries)).RootId);
+        Assert.Equal([new([2]), new([2])], library.AskedScopes);
+        Assert.Equal(new([2]), Assert.IsType<AlbumQuery>(Assert.Single(library.Queries)).Scope);
     }
 
     [Fact]
@@ -228,8 +231,8 @@ public sealed class ListTests
         Assert.Equal([DaysAgo(3)], Starred(starred.GetProperty("artist")));
         Assert.Equal([DaysAgo(2), DaysAgo(4)], Starred(starred.GetProperty("album")));
         Assert.Equal([DaysAgo(0), DaysAgo(5)], Starred(starred.GetProperty("song")));
-        Assert.Equal([2, 2], library.AskedRoots);
-        Assert.Equal(2, Assert.IsType<AlbumQuery>(Assert.Single(library.Queries)).RootId);
+        Assert.Equal([new([2]), new([2])], library.AskedScopes);
+        Assert.Equal(new([2]), Assert.IsType<AlbumQuery>(Assert.Single(library.Queries)).Scope);
     }
 
     [Theory]

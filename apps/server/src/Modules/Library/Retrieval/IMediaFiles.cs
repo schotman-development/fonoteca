@@ -1,18 +1,28 @@
+using Fonoteca.Library.Browsing;
+
 namespace Fonoteca.Library.Retrieval;
 
 /// <summary>The bytes behind what the library lists.</summary>
 public interface IMediaFiles
 {
-    Task<SongFile?> FindSongFileAsync(string songId, CancellationToken cancellationToken);
+    Task<SongFile?> FindSongFileAsync(string songId, MusicScope scope, CancellationToken cancellationToken);
 
     /// <summary>
     /// The cover of a <c>coverArt</c> id, no side longer than <paramref name="size"/> pixels where
     /// one is given.
     /// </summary>
-    Task<CoverImage?> FindCoverAsync(string coverId, int? size, CancellationToken cancellationToken);
+    Task<CoverImage?> FindCoverAsync(
+        string coverId,
+        int? size,
+        MusicScope scope,
+        CancellationToken cancellationToken);
 
     /// <summary>The words of the song by this artist under this title.</summary>
-    Task<SongLyrics?> FindLyricsAsync(string? artist, string? title, CancellationToken cancellationToken);
+    Task<SongLyrics?> FindLyricsAsync(
+        string? artist,
+        string? title,
+        MusicScope scope,
+        CancellationToken cancellationToken);
 }
 
 /// <summary><see cref="FullPath"/> is absolute; <see cref="Suffix"/> has no dot.</summary>

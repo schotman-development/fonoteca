@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
+using Fonoteca.Library.Browsing;
 
 namespace Fonoteca.OpenSubsonic.Tests;
 
@@ -75,7 +76,7 @@ public sealed class BrowsingTests
             Assert.Equal(70, ErrorCode(response));
         }
 
-        Assert.Equal([null, 2], library.AskedRoots);
+        Assert.Equal([MusicScope.Everything, new([2])], library.AskedScopes);
     }
 
     [Fact]

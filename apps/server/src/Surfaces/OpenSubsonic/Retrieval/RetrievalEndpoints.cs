@@ -1,3 +1,4 @@
+using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening.Accounts;
@@ -26,11 +27,13 @@ public static class RetrievalEndpoints
 
     private static async Task<IResult> StreamAsync(SubsonicCall call)
     {
+        call.Demand(AccountRoles.Stream);
         var file = await FindSongFileAsync(call, call.Parameters.Require("id")).ConfigureAwait(false);
         var choice = TranscodeChoice.For(
             file,
             call.Parameters.Find("format"),
-            call.Parameters.FindNumber("maxBitRate") ?? 0);
+            call.Parameters.FindNumber("maxBitRate") ?? 0,
+            call.Account.MaximumBitRateKbps);
         if (choice is null)
         {
             return Original(file);
@@ -42,6 +45,7 @@ public static class RetrievalEndpoints
 
     private static async Task<IResult> DownloadAsync(SubsonicCall call)
     {
+        call.Demand(AccountRoles.Download);
         var file = await FindSongFileAsync(call, call.Parameters.Require("id")).ConfigureAwait(false);
         return Original(file, Path.GetFileName(file.FullPath));
     }
@@ -50,7 +54,7 @@ public static class RetrievalEndpoints
     {
         var id = call.Parameters.Require("id");
         var size = call.Parameters.FindNumber("size") is > 0 and var asked ? asked : (int?)null;
-        var cover = await Files(call).FindCoverAsync(id, size, call.CancellationToken).ConfigureAwait(false)
+        var cover = await Files(call).FindCoverAsync(id, size, call.Scope, call.CancellationToken).ConfigureAwait(false)
             ?? throw SubsonicException.NotFound("Cover art");
         return Results.Bytes(cover.Content, cover.ContentType, lastModified: cover.Changed);
     }
@@ -69,7 +73,7 @@ public static class RetrievalEndpoints
     {
         var artist = call.Parameters.Find("artist");
         var title = call.Parameters.Find("title");
-        var lyrics = await Files(call).FindLyricsAsync(artist, title, call.CancellationToken).ConfigureAwait(false);
+        var lyrics = await Files(call).FindLyricsAsync(artist, title, call.Scope, call.CancellationToken).ConfigureAwait(false);
 
         // No words is an answer, not a failure: the element comes empty.
         return new("lyrics", lyrics is null
@@ -78,15 +82,16 @@ public static class RetrievalEndpoints
     }
 
     internal static async Task<SongFile> FindSongFileAsync(SubsonicCall call, string songId) =>
-        await FindSongFileAsync(call.Services, songId, call.CancellationToken).ConfigureAwait(false);
+        await FindSongFileAsync(call.Services, songId, call.Scope, call.CancellationToken).ConfigureAwait(false);
 
     internal static async Task<SongFile> FindSongFileAsync(
         IServiceProvider services,
         string songId,
+        MusicScope scope,
         CancellationToken cancellationToken)
     {
         var file = await services.GetRequiredService<IMediaFiles>()
-            .FindSongFileAsync(songId, cancellationToken)
+            .FindSongFileAsync(songId, scope, cancellationToken)
             .ConfigureAwait(false);
 
         // The index may be behind the disk.

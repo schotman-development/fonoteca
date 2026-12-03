@@ -1,5 +1,6 @@
 using System.Globalization;
 using Fonoteca.Library.Lists;
+using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
 using Fonoteca.Listening.Plays;
 using Fonoteca.OpenSubsonic.Protocol;
@@ -46,6 +47,7 @@ public static class AnnotationEndpoints
 
     private static async Task<SubsonicPayload?> SetRatingAsync(SubsonicCall call)
     {
+        call.Demand(AccountRoles.Comment);
         string[] ids = [call.Parameters.Require("id")];
         var rating = call.Parameters.RequireNumber("rating");
         if (rating is < 0 or > HighestRating)
@@ -71,7 +73,7 @@ public static class AnnotationEndpoints
         var times = ReadTimes(parameters, ids.Count);
 
         var found = await call.Services.GetRequiredService<ILibraryLists>()
-            .FindSongsAsync(ids.Distinct().ToList(), null, call.CancellationToken)
+            .FindSongsAsync(ids.Distinct().ToList(), call.Scope, call.CancellationToken)
             .ConfigureAwait(false);
         var songs = found.ToDictionary(song => song.Id);
         if (!ids.All(songs.ContainsKey))

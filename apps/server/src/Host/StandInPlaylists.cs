@@ -41,6 +41,15 @@ internal sealed class StandInPlaylists : IPlaylists
         return Task.CompletedTask;
     }
 
+    /// <summary>Drops the playlists of an account.</summary>
+    public void Forget(string owner)
+    {
+        foreach (var playlist in _playlists.Values.Where(playlist => playlist.Owner == owner))
+        {
+            _playlists.TryRemove(playlist.Id, out _);
+        }
+    }
+
     public Task DeleteAsync(string playlistId, CancellationToken cancellationToken)
     {
         _playlists.TryRemove(playlistId, out _);

@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
@@ -17,8 +15,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Fonoteca.OpenSubsonic.Tests;
 
-/// <summary>The surface on an in-memory server, with one account whose secrets the tests know
-/// and a small library.</summary>
+/// <summary>The surface on an in-memory server, with accounts whose secrets the tests know and a
+/// small library.</summary>
 internal sealed class SurfaceUnderTest : IAsyncDisposable
 {
     public const string Username = "joe";
@@ -45,8 +43,10 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         SampleListening? listening = null,
         SamplePlaylists? playlists = null,
         SampleMedia? media = null,
-        ITranscoder? transcoder = null)
+        ITranscoder? transcoder = null,
+        SampleAccounts? users = null)
     {
+        users ??= new SampleAccounts();
         library ??= new SampleLibrary();
         listening ??= new SampleListening();
         media ??= new SampleMedia();
@@ -54,7 +54,8 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
-        builder.Services.AddSingleton(accounts ?? new OneAccount());
+        builder.Services.AddSingleton(accounts ?? users);
+        builder.Services.AddSingleton<IAccounts>(users);
         builder.Services.AddSingleton<ILibraryFolders>(library);
         builder.Services.AddSingleton<ILibraryCatalogue>(library);
         builder.Services.AddSingleton<ILibraryLists>(library);
@@ -85,26 +86,4 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
-
-    private sealed class OneAccount : IAccountAuthentication
-    {
-        public Task<Account?> FindByApiKeyAsync(string apiKey, CancellationToken cancellationToken) =>
-            Answer(Username, apiKey == ApiKey);
-
-        public Task<Account?> VerifyPasswordAsync(string username, string password, CancellationToken token) =>
-            Answer(username, password == Password);
-
-        public Task<Account?> VerifyTokenAsync(string username, string token, string salt, CancellationToken stop)
-        {
-#pragma warning disable CA5351 // The protocol defines the token as an MD5.
-            var expected = Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(Password + salt)));
-#pragma warning restore CA5351
-            return Answer(username, token == expected);
-        }
-
-        private static Task<Account?> Answer(string username, bool isSecretRight) => Task.FromResult(
-            isSecretRight && username is Username or Other or Admin
-                ? new Account(username, IsAdmin: username == Admin)
-                : null);
-    }
 }
