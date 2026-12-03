@@ -23,5 +23,8 @@ public sealed class SubsonicException(SubsonicErrorCode code, string message) : 
     public static SubsonicException MissingParameter(string name) =>
         new(SubsonicErrorCode.MissingParameter, $"Required parameter is missing: {name}");
 
+    public static SubsonicException NotAuthorized() =>
+        new(SubsonicErrorCode.NotAuthorized, "Not authorised for this operation.");
+
     public static SubsonicException NotFound(string what) => new(SubsonicErrorCode.NotFound, $"{what} not found.");
 }

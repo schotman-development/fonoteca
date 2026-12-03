@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Fonoteca.OpenSubsonic.Media;
 
 namespace Fonoteca.OpenSubsonic.Playlists;
@@ -21,6 +22,16 @@ public record Playlist
 
 public sealed record PlaylistWithSongs : Playlist
 {
+    public PlaylistWithSongs()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public PlaylistWithSongs(Playlist playlist)
+        : base(playlist)
+    {
+    }
+
     public IReadOnlyList<Child>? Entry { get; init; }
 }
 

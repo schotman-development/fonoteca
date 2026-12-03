@@ -6,6 +6,7 @@ using Fonoteca.Library.Lists;
 using Fonoteca.Library.Search;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
+using Fonoteca.Listening.Playlists;
 using Fonoteca.Listening.Plays;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -23,6 +24,8 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
     public const string ApiKey = "43504ab81e2bfae1";
     public const string Common = "v=1.16.1&c=tests";
     public const string SignedIn = $"u={Username}&p={Password}&{Common}";
+    public const string Other = "ann";
+    public const string Admin = "boss";
 
     private readonly WebApplication _app;
 
@@ -37,7 +40,8 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
     public static async Task<SurfaceUnderTest> StartAsync(
         IAccountAuthentication? accounts = null,
         SampleLibrary? library = null,
-        SampleListening? listening = null)
+        SampleListening? listening = null,
+        SamplePlaylists? playlists = null)
     {
         library ??= new SampleLibrary();
         listening ??= new SampleListening();
@@ -53,6 +57,7 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         builder.Services.AddSingleton<IRatings>(listening);
         builder.Services.AddSingleton<IPlayHistory>(listening);
         builder.Services.AddSingleton<TimeProvider>(listening);
+        builder.Services.AddSingleton<IPlaylists>(playlists ?? new SamplePlaylists());
         builder.Services.AddOpenSubsonic();
         var app = builder.Build();
         app.MapOpenSubsonic();
@@ -75,20 +80,22 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
     private sealed class OneAccount : IAccountAuthentication
     {
         public Task<Account?> FindByApiKeyAsync(string apiKey, CancellationToken cancellationToken) =>
-            Answer(apiKey == ApiKey);
+            Answer(Username, apiKey == ApiKey);
 
         public Task<Account?> VerifyPasswordAsync(string username, string password, CancellationToken token) =>
-            Answer(username == Username && password == Password);
+            Answer(username, password == Password);
 
         public Task<Account?> VerifyTokenAsync(string username, string token, string salt, CancellationToken stop)
         {
 #pragma warning disable CA5351 // The protocol defines the token as an MD5.
             var expected = Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(Password + salt)));
 #pragma warning restore CA5351
-            return Answer(username == Username && token == expected);
+            return Answer(username, token == expected);
         }
 
-        private static Task<Account?> Answer(bool isRight) =>
-            Task.FromResult(isRight ? new Account(Username) : null);
+        private static Task<Account?> Answer(string username, bool isSecretRight) => Task.FromResult(
+            isSecretRight && username is Username or Other or Admin
+                ? new Account(username, IsAdmin: username == Admin)
+                : null);
     }
 }

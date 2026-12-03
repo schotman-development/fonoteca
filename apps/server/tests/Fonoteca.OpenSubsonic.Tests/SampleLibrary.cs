@@ -217,7 +217,15 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
         IReadOnlyList<string> ids,
         int? rootId,
         CancellationToken cancellationToken) =>
-        Found(ids, rootId, id => id switch { "so-1" => Taxman, "so-2" => Loose, _ => null });
+        Found(ids, rootId, id => id switch
+        {
+            "so-1" when !Dropped.Contains(id) => Taxman,
+            "so-2" when !Dropped.Contains(id) => Loose,
+            _ => null,
+        });
+
+    /// <summary>Songs the library no longer holds.</summary>
+    public HashSet<string> Dropped { get; } = [];
 
     public Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
         IReadOnlyList<string> ids,

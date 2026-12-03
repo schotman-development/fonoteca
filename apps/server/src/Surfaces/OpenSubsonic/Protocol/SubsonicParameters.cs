@@ -36,6 +36,9 @@ public sealed class SubsonicParameters
 
     public string? Find(string name) => _values[name].FirstOrDefault();
 
+    /// <summary>Every value of a name that may be repeated, in the order given.</summary>
+    public IReadOnlyList<string> FindAll(string name) => _values[name].ToList();
+
     public string Require(string name) =>
         Find(name) is { Length: > 0 } value ? value : throw SubsonicException.MissingParameter(name);
 

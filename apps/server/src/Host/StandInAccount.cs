@@ -12,7 +12,7 @@ internal sealed class StandInAccount : IAccountAuthentication
 {
     private const string Username = "dev";
 
-    private static readonly Account Account = new(Username);
+    private static readonly Account Account = new(Username, IsAdmin: true);
 
     private readonly string _password = RandomSecret();
     private readonly string _apiKey = RandomSecret();
