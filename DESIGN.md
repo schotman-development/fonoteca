@@ -95,14 +95,20 @@ Playlists are built over a new Listening interface; the host keeps them until it
 an admin may in addition list another user's with `username`, which gives accounts an admin flag.
 A song id the library does not hold refuses the whole request.
 
-In the folder views, `getAlbumList` and `getStarred` name an album by its folder, the deepest one
-holding all its files; an album lying directly under a root is left out (2026-12-03). What a client
+In the folder views, `getAlbumList`, `getStarred` and `search2` name an album by its own folder,
+the deepest one holding all its files and no other music; an album without one, as where it lies
+directly under a root or shares its folder, is left out (2026-12-03). What a client
 hearts by folder is an album where the folder is an album's, else an artist: Chris's answer was to
 follow the spec, whose `star` takes a folder as `id` and an album or artist of the tags as
 `albumId` or `artistId`.
 
-`getStarred` and `getStarred2` date each entry with `starred`. The other methods send no `starred`,
-`userRating` or `playCount`; those come with media annotation.
+Media annotation (`star`, `unstar`, `setRating`, `scrobble`) is built over the Listening
+interfaces; the host keeps what they record until it stops (2026-12-03). Songs, albums, artists and
+folders carry the caller's `starred`, `userRating`, `playCount` and `played`, each left out where
+there is nothing to say. An album folder's id is the album's: one mark shows in both views. Artist
+folders stay apart from the artists of the tags. An id the library does not hold refuses `star`,
+`setRating` and `scrobble` whole; `unstar` and `rating=0` take any id. `reportPlayback` belongs to
+the `playbackReport` extension and waits for it.
 
 `getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
 Navidrome's do (2026-12-02).

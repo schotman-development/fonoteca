@@ -96,3 +96,19 @@ R40. `songCount` equals the number of entries `getPlaylist` shows and `duration`
 
 R42. Whatever characters a name or comment holds (control characters, lone surrogates, markup), every later `getPlaylists` and `getPlaylist` still answers ok with well-formed XML and JSON. Entry: `/rest/{createPlaylist,updatePlaylist}`, then the two reads.
 
+
+----
+
+Approved by Chris one at a time, 2026-12-03. Request: "go" (to the Media annotation category of the rebuild: star, unstar, setRating, scrobble).
+
+R43. Each account sees only its own marks. Whatever one account stars, rates or scrobbles never changes another account's `starred`, `userRating`, `playCount` or `played` on any song, album, artist or folder, and never changes what another account gets from `getStarred`, `getStarred2` or `getAlbumList2` type=starred|highest|frequent|recent. `getNowPlaying` is the one exception. Entry: `/rest/{star,unstar,setRating,scrobble}`, then the reads as a second account.
+
+R44. A refused `star`, `setRating` or `scrobble` records nothing, for any id in the request. That covers an unknown id (error 70), an `albumId` that is not an album or an `artistId` that is not an artist (70), a playlist id given to `setRating` (70), a non-song id given to `scrobble` (70), a rating outside 0..5 (error 0), and a `time` count that is neither 0 nor the number of ids (0). A parameter that takes one value (`rating`, `submission`, and `id` on `setRating`) counts by its first value (reworded by Chris, 2026-12-03). Entry: those three methods, then every read.
+
+R45. An album folder's id and its album id carry one mark (an album folder here is one holding that album and nothing else; Chris, 2026-12-03). Starring or rating either one shows on `getMusicDirectory` and on `getAlbum`/`getAlbumList2`, and removing it from either side clears both. An artist folder's mark never appears on a tag artist, and a tag artist's never appears on an artist folder. Entry: `star`/`unstar`/`setRating`, then `getMusicDirectory`, `getAlbum`, `getStarred`, `getStarred2`.
+
+R46. Starring is idempotent. Starring an item already starred keeps its first `starred` time, and listing an id twice in one request does the same. `star` with no ids, and `unstar` of any id (unknown, never starred, or mixed with real ones), answer ok and clear only what was starred. After an unstar, `starred` is gone and the item leaves `getStarred`/`getStarred2`. Entry: `star`/`unstar`, then `getStarred2`, `getSong`, `getAlbum`.
+
+R47. After `setRating` with 1..5, `userRating` shows exactly that value on the item and in `getAlbumList2` type=highest. After `rating=0`, `userRating` is absent and the item leaves `highest`. `userRating` is never output as 0. A rating that is not a whole number in 0..5 gets error 0, an empty or absent one error 10, and either leaves the previous rating as it was (reworded by Chris, 2026-12-03). Entry: `setRating`, then `getSong`, `getAlbum`, `getMusicDirectory`, `getAlbumList2?type=highest`.
+
+R48. Each submitted `scrobble` adds one play per id given, repeats included. `playCount` rises by that amount, the song's album shows in `frequent` and `recent`, and `played` is the latest of its play times (the given `time`, or now when none is given). `submission=false` records no play. It shows only the first id in `getNowPlaying` under the caller and client `c`, replacing that account and client's earlier entry, alongside other clients' entries. The entry is gone once the song's length has passed (10 minutes when unknown). A repeated `submission` counts by its first value (reworded by Chris, 2026-12-03). Entry: `scrobble`, then `getSong`, `getAlbumList2?type=frequent|recent`, `getNowPlaying`.
