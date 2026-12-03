@@ -27,7 +27,14 @@ public sealed record AlbumSummary
     public ExplicitStatus? Explicit { get; init; }
     public string? MusicBrainzId { get; init; }
     public bool HasCover { get; init; }
+
+    /// <summary>
+    /// The deepest folder holding all the album's files, null where that is a root itself.
+    /// </summary>
+    public AlbumFolder? Folder { get; init; }
 }
+
+public sealed record AlbumFolder(string Id, string? ParentId);
 
 public sealed record AlbumDetails(AlbumSummary Album, IReadOnlyList<Song> Songs);
 
