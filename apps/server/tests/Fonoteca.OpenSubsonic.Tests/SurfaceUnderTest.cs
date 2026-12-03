@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
+using Fonoteca.Library.Radio;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
@@ -46,7 +47,8 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         SampleMedia? media = null,
         ITranscoder? transcoder = null,
         SampleAccounts? users = null,
-        SampleScan? scan = null)
+        SampleScan? scan = null,
+        SampleRadio? radio = null)
     {
         users ??= new SampleAccounts();
         library ??= new SampleLibrary();
@@ -71,6 +73,7 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         builder.Services.AddSingleton<IAvatars>(media);
         builder.Services.AddSingleton(transcoder);
         builder.Services.AddSingleton<ILibraryScan>(scan ?? new SampleScan());
+        builder.Services.AddSingleton<IRadioStations>(radio ?? new SampleRadio());
         builder.Services.AddOpenSubsonic();
         var app = builder.Build();
         app.MapOpenSubsonic();

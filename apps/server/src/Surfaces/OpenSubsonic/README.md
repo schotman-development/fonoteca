@@ -7,6 +7,6 @@ category but for artist and album info, similar songs and top songs, `Lists/` th
 lists, `Searching/` search2 and search3,
 `Playlists/` the playlist methods, `Annotation/` stars, ratings and scrobbles, with the marks
 every payload carries, `Retrieval/` songs, covers, avatars, lyrics and HLS, `Users/` user
-management and `Scanning/` the library scan. The other folders hold the payload types, named as the spec names them except where .NET already has the name (`FolderIndex`,
+management, `Scanning/` the library scan and `Radio/` the internet radio stations. The other folders hold the payload types, named as the spec names them except where .NET already has the name (`FolderIndex`,
 `MusicDirectory`, `PlainLyrics`, `LyricLine`, `LyricCue`, `LyricAgent`, `PlaylistList`, `UserList`).
 Where XML differs from what JSON suggests, `Protocol/XmlEncoding.cs` lists the element.
