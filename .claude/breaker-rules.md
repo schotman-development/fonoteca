@@ -158,3 +158,19 @@ R63. `startScan` starts a scan only for an admin or an account with settingsRole
 R65. `count` is the number of songs in the folders the caller may see, never negative. It is the same in `getScanStatus` and in `startScan`'s answer for the same state. Two accounts limited to different folders each get their own count, and a change to a user's folders shows from the next request. Entry: `/rest/getScanStatus`, `/rest/startScan`, checked against what `/rest/search3` (empty query) or the folder browse lists as songs.
 
 R66. Both methods answer with HTTP 200 and a `subsonic-response` holding a `scanStatus` with a boolean `scanning` and a whole-number `count`, in XML (attributes `scanning="true|false"`), JSON or JSONP, refusals included as in R30. Parameters they do not define (`fullScan`, `target`, `musicFolderId`, `id`, repeated or junk values) change neither the answer nor what is started; HTTP's own limits, such as 414 for a request line over about 8 KB, aside (reworded by Chris, 2026-12-03). Entry: GET/POST `/rest/{getScanStatus,startScan}[.view]`.
+
+----
+
+Approved by Chris one at a time, 2026-12-03. Request: "go" (to the Internet radio category of the rebuild: getInternetRadioStations and create-, update- and deleteInternetRadioStation, over a new Library interface with an in-memory stand-in behind it; by Chris's choice the URLs are http or https only and an update without homepageUrl clears the home page).
+
+R67. Any signed-in account, whatever its roles or music folders, gets every station from `getInternetRadioStations`. A non-admin gets error 50 from `createInternetRadioStation`, `updateInternetRadioStation` and `deleteInternetRadioStation` whatever other parameters it sends (missing, unknown id or bad URL included), and the station list stays the same. Entry: GET/POST `/rest/{getInternetRadioStations,createInternetRadioStation,updateInternetRadioStation,deleteInternetRadioStation}[.view]`.
+
+R68. A refused create, update or delete changes nothing: every station reads the same before and after, and no new station appears. This covers a missing or empty required parameter (10), an unknown id on update or delete, ids of other kinds of item included (70), and a URL refused under R69 (0). Entry: `/rest/{create,update,delete}InternetRadioStation`, then `/rest/getInternetRadioStations`.
+
+R69. `streamUrl` and a non-empty `homepageUrl` are accepted only as an absolute `http` or `https` URL with a host and without whitespace, control or invisible format characters, and are stored as sent. Anything else is error 0 (edited with Chris's approval, 2026-12-03; format characters added by Chris, 2026-12-03). Entry: `/rest/{create,update}InternetRadioStation`.
+
+R70. After a successful create, the list holds exactly one new station with an id no other station has, and the `name`, `streamUrl` and `homePageUrl` sent; `homePageUrl` is absent when `homepageUrl` was absent or empty. After an update that station shows exactly the new values, and `homePageUrl` is gone when the update left it out. After a delete the station is gone and a second delete gives 70. No other station changes. Entry: the four radio methods.
+
+R71. Whatever characters a station's name or URL holds (markup, quotes, `&`, control characters, very long values), every later `getInternetRadioStations` answers ok with well-formed XML, JSON and JSONP, and no value breaks out of its attribute or string. Entry: `/rest/{create,update}InternetRadioStation`, then the list in each format.
+
+R72. Every answer of the four radio methods is HTTP 200 with a `subsonic-response` in the format asked for, refusals included, HTTP's own limits such as 414 aside. A successful create, update or delete has no child element. Each listed station has `id`, `name` and `streamUrl`, the home page field is spelled `homePageUrl`, and parameters outside the spec (`coverArt`, `id` on create, `musicFolderId`) change nothing. Entry: the four radio methods.

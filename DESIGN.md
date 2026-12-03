@@ -137,6 +137,12 @@ Media library scanning (`getScanStatus`, `startScan`) is built over a new Librar
 nothing behind it (2026-12-03). Chris chose: an admin or the settings role starts a scan, everybody
 reads the status; `count` is the songs within the caller's folders.
 
+Internet radio (`get`, `create`, `update` and `deleteInternetRadioStation`) is built over a new
+Library interface with an in-memory stand-in behind it (2026-12-03). Chris chose: stations are the
+Library's, as files beside the music; stream and home page URLs are absolute http or https ones without whitespace or invisible format characters; an
+update states the whole station, so a home page left out is removed. As the spec says, only an admin
+changes them.
+
 `getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
 Navidrome's do (2026-12-02).
 
