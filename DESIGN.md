@@ -120,6 +120,19 @@ expire after 12 hours and hold no credential; their key is new with each start. 
 picture is error 70. `getCaptions` is video and has no route. Files, covers and lyrics are a new
 Library interface with nothing behind it; cover scaling is that implementation's job.
 
+User management is built over new Listening interfaces; the host keeps the accounts until it stops
+(2026-12-03). Chris chose: roles are enforced (`stream`, `hls`, `download`, `setRating`, changing
+one's own password, and everything on other users takes admin); users can be limited to music
+folders, so every Library read takes a `MusicScope` and what is outside it does not exist for that
+user, playlists and now-playing included; the folders named are exactly the user's, also where all
+were named, and a folder added later is not theirs; `maxBitRate` is enforced on `stream` and `hls`, also over
+`format=raw`, and only ever lowers a bitrate, while `download` sends the file. Changing one's own
+password with `changePassword` takes the settings role, an admin's too; an admin can still set it with
+`updateUser`. HLS links name the account and are held to what it
+may do when followed. Roles for excluded features are always false, the playlist role always true.
+There is always one admin, names differ by more than case, and deleting a user erases their hearts,
+ratings, plays and playlists.
+
 `getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
 Navidrome's do (2026-12-02).
 
