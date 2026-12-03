@@ -13,8 +13,6 @@ namespace Fonoteca.OpenSubsonic.Browsing;
 /// </summary>
 public static class BrowsingEndpoints
 {
-    private const string RootParameter = "musicFolderId";
-
     public static void MapBrowsingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapSubsonic("getMusicFolders", GetMusicFoldersAsync);
@@ -36,7 +34,7 @@ public static class BrowsingEndpoints
 
     private static async Task<SubsonicPayload?> GetIndexesAsync(SubsonicCall call)
     {
-        var rootId = await ReadRootIdAsync(call).ConfigureAwait(false);
+        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
         var changed = await Folders(call).GetLastChangedAsync(call.CancellationToken).ConfigureAwait(false);
         var indexes = new Indexes
         {
@@ -75,7 +73,7 @@ public static class BrowsingEndpoints
 
     private static async Task<SubsonicPayload?> GetArtistsAsync(SubsonicCall call)
     {
-        var rootId = await ReadRootIdAsync(call).ConfigureAwait(false);
+        var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
         var artists = await Catalogue(call).GetArtistsAsync(rootId, call.CancellationToken).ConfigureAwait(false);
         return new("artists", new ArtistsID3
         {
@@ -124,21 +122,6 @@ public static class BrowsingEndpoints
 
     private static ILibraryCatalogue Catalogue(SubsonicCall call) =>
         call.Services.GetRequiredService<ILibraryCatalogue>();
-
-    /// <summary>The root a request is narrowed to, or null where it names none.</summary>
-    private static async Task<int?> ReadRootIdAsync(SubsonicCall call)
-    {
-        if (call.Parameters.Find(RootParameter) is not { Length: > 0 } text)
-        {
-            return null;
-        }
-
-        var roots = await Folders(call).GetRootsAsync(call.CancellationToken).ConfigureAwait(false);
-        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-               && roots.Any(root => root.Id == id)
-            ? id
-            : throw SubsonicException.NotFound("Music folder");
-    }
 
     // A value that is no number says nothing about what the client has, so it gets everything.
     private static bool IsUnchanged(SubsonicParameters parameters, long lastModified) =>

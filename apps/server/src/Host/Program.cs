@@ -1,6 +1,9 @@
 using Fonoteca.Host;
 using Fonoteca.Library.Browsing;
+using Fonoteca.Library.Lists;
 using Fonoteca.Listening.Accounts;
+using Fonoteca.Listening.Hearts;
+using Fonoteca.Listening.Plays;
 using Fonoteca.OpenSubsonic;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,6 +18,11 @@ builder.Services.AddSingleton<IAccountAuthentication>(account);
 var library = new StandInLibrary();
 builder.Services.AddSingleton<ILibraryFolders>(library);
 builder.Services.AddSingleton<ILibraryCatalogue>(library);
+builder.Services.AddSingleton<ILibraryLists>(library);
+var listening = new StandInListening();
+builder.Services.AddSingleton<IHearts>(listening);
+builder.Services.AddSingleton<IRatings>(listening);
+builder.Services.AddSingleton<IPlayHistory>(listening);
 builder.Services.AddOpenSubsonic();
 
 // ASP.NET's request log prints the query string, which carries the client's credentials.

@@ -2,7 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Fonoteca.Library.Browsing;
+using Fonoteca.Library.Lists;
 using Fonoteca.Listening.Accounts;
+using Fonoteca.Listening.Hearts;
+using Fonoteca.Listening.Plays;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,15 +35,22 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
 
     public static async Task<SurfaceUnderTest> StartAsync(
         IAccountAuthentication? accounts = null,
-        SampleLibrary? library = null)
+        SampleLibrary? library = null,
+        SampleListening? listening = null)
     {
         library ??= new SampleLibrary();
+        listening ??= new SampleListening();
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(accounts ?? new OneAccount());
         builder.Services.AddSingleton<ILibraryFolders>(library);
         builder.Services.AddSingleton<ILibraryCatalogue>(library);
+        builder.Services.AddSingleton<ILibraryLists>(library);
+        builder.Services.AddSingleton<IHearts>(listening);
+        builder.Services.AddSingleton<IRatings>(listening);
+        builder.Services.AddSingleton<IPlayHistory>(listening);
+        builder.Services.AddSingleton<TimeProvider>(listening);
         builder.Services.AddOpenSubsonic();
         var app = builder.Build();
         app.MapOpenSubsonic();

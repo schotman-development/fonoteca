@@ -1,9 +1,10 @@
 using Fonoteca.Library.Browsing;
+using Fonoteca.Library.Lists;
 
 namespace Fonoteca.OpenSubsonic.Tests;
 
 /// <summary>One album by one artist in two roots' worth of folders, with a loose file in the first.</summary>
-internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue
+internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibraryLists
 {
     public static readonly DateTimeOffset Changed = DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_000);
 
@@ -19,7 +20,7 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue
         HasCover = true,
     };
 
-    private static readonly Folder AlbumFolder = new()
+    private static readonly Folder RevolverFolder = new()
     {
         Id = "fo-2",
         ParentId = "fo-1",
@@ -104,6 +105,17 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue
         Moods = ["bright"],
         MusicBrainzId = "mb-album",
         HasCover = true,
+        Folder = new AlbumFolder("fo-2", "fo-1"),
+    };
+
+    /// <summary>An album whose files lie directly under a root.</summary>
+    private static readonly AlbumSummary Rootless = new()
+    {
+        Id = "al-2",
+        Name = "Rootless",
+        SongCount = 1,
+        Duration = TimeSpan.Zero,
+        Added = Added,
     };
 
     private static readonly ArtistSummary BeatlesArtist = new()
@@ -139,8 +151,8 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue
     public Task<FolderListing?> FindFolderAsync(string folderId, CancellationToken cancellationToken) =>
         Task.FromResult(folderId switch
         {
-            "fo-1" => new FolderListing(BeatlesFolder, new FolderContents([AlbumFolder], [Loose])),
-            "fo-2" => new FolderListing(AlbumFolder, new FolderContents([], [Taxman])),
+            "fo-1" => new FolderListing(BeatlesFolder, new FolderContents([RevolverFolder], [Loose])),
+            "fo-2" => new FolderListing(RevolverFolder, new FolderContents([], [Taxman])),
             _ => null,
         });
 
@@ -166,4 +178,60 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue
 
     public Task<IReadOnlyList<GenreCount>> GetGenresAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<GenreCount>>([new GenreCount("Rock", 12, 2)]);
+
+    /// <summary>Every list query, in the order asked.</summary>
+    public List<object> Queries { get; } = [];
+
+    // Honours the selection by ids, a folder's id included; other selections give both albums.
+    // The rootless album is given to the folder views too, so the surface's own filter shows.
+    public Task<IReadOnlyList<AlbumSummary>> GetAlbumsAsync(AlbumQuery query, CancellationToken cancellationToken)
+    {
+        Queries.Add(query);
+        IReadOnlyList<AlbumSummary> all = [Revolver, Rootless];
+        var picked = query.Selection is AlbumSelection.Among among
+            ? among.Ids.SelectMany(id => all.Where(album =>
+                album.Id == id || (query.ForFolderViews && album.Folder?.Id == id)))
+            : all;
+        return Task.FromResult<IReadOnlyList<AlbumSummary>>(picked.Distinct().ToList());
+    }
+
+    public Task<IReadOnlyList<Song>> GetRandomSongsAsync(RandomSongQuery query, CancellationToken cancellationToken)
+    {
+        Queries.Add(query);
+        return Task.FromResult<IReadOnlyList<Song>>([Taxman]);
+    }
+
+    public Task<IReadOnlyList<Song>> GetSongsByGenreAsync(GenreSongQuery query, CancellationToken cancellationToken)
+    {
+        Queries.Add(query);
+        return Task.FromResult<IReadOnlyList<Song>>([Taxman]);
+    }
+
+    public Task<IReadOnlyList<ArtistSummary>> FindArtistsAsync(
+        IReadOnlyList<string> ids,
+        int? rootId,
+        CancellationToken cancellationToken) => Found(ids, rootId, id => id == "ar-1" ? BeatlesArtist : null);
+
+    public Task<IReadOnlyList<Song>> FindSongsAsync(
+        IReadOnlyList<string> ids,
+        int? rootId,
+        CancellationToken cancellationToken) =>
+        Found(ids, rootId, id => id switch { "so-1" => Taxman, "so-2" => Loose, _ => null });
+
+    public Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
+        IReadOnlyList<string> ids,
+        int? rootId,
+        CancellationToken cancellationToken) => Found(ids, rootId, id => id switch
+        {
+            "fo-1" => new FoundFolder(BeatlesFolder, IsAlbum: false),
+            "fo-2" => new FoundFolder(RevolverFolder, IsAlbum: true),
+            _ => null,
+        });
+
+    private Task<IReadOnlyList<T>> Found<T>(IReadOnlyList<string> ids, int? rootId, Func<string, T?> find)
+        where T : class
+    {
+        AskedRoots.Add(rootId);
+        return Task.FromResult<IReadOnlyList<T>>(ids.Select(find).OfType<T>().ToList());
+    }
 }

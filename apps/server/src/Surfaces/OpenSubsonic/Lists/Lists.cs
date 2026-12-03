@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Fonoteca.OpenSubsonic.Browsing;
 using Fonoteca.OpenSubsonic.Media;
 
@@ -29,6 +30,19 @@ public sealed record Starred2
 
 public sealed record NowPlayingEntry : Child
 {
+    public NowPlayingEntry()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public NowPlayingEntry(Child song, string username, int minutesAgo, int playerId)
+        : base(song)
+    {
+        Username = username;
+        MinutesAgo = minutesAgo;
+        PlayerId = playerId;
+    }
+
     public required string Username { get; init; }
     public required int MinutesAgo { get; init; }
     public required int PlayerId { get; init; }

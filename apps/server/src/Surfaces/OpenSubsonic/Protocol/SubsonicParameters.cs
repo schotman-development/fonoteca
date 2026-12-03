@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
@@ -37,6 +38,19 @@ public sealed class SubsonicParameters
 
     public string Require(string name) =>
         Find(name) is { Length: > 0 } value ? value : throw SubsonicException.MissingParameter(name);
+
+    /// <summary>The number given, or null where there is none or it is no number.</summary>
+    public int? FindNumber(string name) =>
+        int.TryParse(Find(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null;
+
+    public int RequireNumber(string name)
+    {
+        Require(name);
+        return FindNumber(name)
+            ?? throw new SubsonicException(SubsonicErrorCode.Generic, $"Parameter is not a number: {name}");
+    }
 
     private static bool HasFormBody(HttpRequest request) =>
         HttpMethods.IsPost(request.Method)

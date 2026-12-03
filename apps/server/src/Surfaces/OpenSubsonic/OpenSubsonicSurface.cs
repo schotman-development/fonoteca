@@ -1,16 +1,21 @@
 using Fonoteca.OpenSubsonic.Authentication;
 using Fonoteca.OpenSubsonic.Browsing;
+using Fonoteca.OpenSubsonic.Lists;
 using Fonoteca.OpenSubsonic.SystemInfo;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Fonoteca.OpenSubsonic;
 
 /// <summary>
-/// The surface as the host sees it. The host also has to register an
-/// <see cref="Fonoteca.Listening.Accounts.IAccountAuthentication"/>, an
-/// <see cref="Fonoteca.Library.Browsing.ILibraryFolders"/> and an
-/// <see cref="Fonoteca.Library.Browsing.ILibraryCatalogue"/>.
+/// The surface as the host sees it. The host also has to register an implementation of
+/// <see cref="Fonoteca.Listening.Accounts.IAccountAuthentication"/>,
+/// <see cref="Fonoteca.Listening.Hearts.IHearts"/>, <see cref="Fonoteca.Listening.Hearts.IRatings"/>,
+/// <see cref="Fonoteca.Listening.Plays.IPlayHistory"/>,
+/// <see cref="Fonoteca.Library.Browsing.ILibraryFolders"/>,
+/// <see cref="Fonoteca.Library.Browsing.ILibraryCatalogue"/> and
+/// <see cref="Fonoteca.Library.Lists.ILibraryLists"/>.
 /// </summary>
 public static class OpenSubsonicSurface
 {
@@ -18,6 +23,7 @@ public static class OpenSubsonicSurface
     {
         services.AddSingleton<SignInLimiter>();
         services.AddScoped<SubsonicAuthentication>();
+        services.TryAddSingleton(TimeProvider.System);
         return services;
     }
 
@@ -25,6 +31,7 @@ public static class OpenSubsonicSurface
     {
         endpoints.MapSystemEndpoints();
         endpoints.MapBrowsingEndpoints();
+        endpoints.MapListEndpoints();
         return endpoints;
     }
 }
