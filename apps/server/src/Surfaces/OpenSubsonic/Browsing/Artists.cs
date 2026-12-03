@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Fonoteca.OpenSubsonic.Browsing;
 
 public record ArtistID3
@@ -18,6 +20,17 @@ public record ArtistID3
 
 public sealed record ArtistWithAlbumsID3 : ArtistID3
 {
+    public ArtistWithAlbumsID3()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public ArtistWithAlbumsID3(ArtistID3 artist)
+        : base(artist)
+    {
+        Album = [];
+    }
+
     public required IReadOnlyList<AlbumID3> Album { get; init; }
 }
 

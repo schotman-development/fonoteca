@@ -1,4 +1,5 @@
 using Fonoteca.Host;
+using Fonoteca.Library.Browsing;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.OpenSubsonic;
 
@@ -11,6 +12,9 @@ if (!builder.Environment.IsDevelopment())
 
 var account = StandInAccount.Create();
 builder.Services.AddSingleton<IAccountAuthentication>(account);
+var library = new StandInLibrary();
+builder.Services.AddSingleton<ILibraryFolders>(library);
+builder.Services.AddSingleton<ILibraryCatalogue>(library);
 builder.Services.AddOpenSubsonic();
 
 // ASP.NET's request log prints the query string, which carries the client's credentials.

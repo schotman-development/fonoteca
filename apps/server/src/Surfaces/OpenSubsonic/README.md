@@ -2,7 +2,8 @@
 
 The conformant API and Fonoteca's extensions. Video, podcasts, jukebox, chat, bookmarks and shares are not wanted.
 
-`Protocol/`, `Authentication/` and `SystemInfo/` carry every request. The other folders hold the
+`Protocol/`, `Authentication/` and `SystemInfo/` carry every request. `Browsing/` serves its
+category but for artist and album info, similar songs and top songs. The other folders hold the
 payload types, named as the spec names them except where .NET already has the name (`FolderIndex`,
 `MusicDirectory`, `PlainLyrics`, `LyricLine`, `LyricCue`, `LyricAgent`, `PlaylistList`, `UserList`).
 Where XML differs from what JSON suggests, `Protocol/XmlEncoding.cs` lists the element.

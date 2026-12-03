@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Fonoteca.Library.Browsing;
 using Fonoteca.Listening.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -9,7 +10,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Fonoteca.OpenSubsonic.Tests;
 
-/// <summary>The surface on an in-memory server, with one account whose secrets the tests know.</summary>
+/// <summary>The surface on an in-memory server, with one account whose secrets the tests know
+/// and a small library.</summary>
 internal sealed class SurfaceUnderTest : IAsyncDisposable
 {
     public const string Username = "joe";
@@ -28,12 +30,17 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
 
     public HttpClient Client { get; }
 
-    public static async Task<SurfaceUnderTest> StartAsync(IAccountAuthentication? accounts = null)
+    public static async Task<SurfaceUnderTest> StartAsync(
+        IAccountAuthentication? accounts = null,
+        SampleLibrary? library = null)
     {
+        library ??= new SampleLibrary();
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(accounts ?? new OneAccount());
+        builder.Services.AddSingleton<ILibraryFolders>(library);
+        builder.Services.AddSingleton<ILibraryCatalogue>(library);
         builder.Services.AddOpenSubsonic();
         var app = builder.Build();
         app.MapOpenSubsonic();

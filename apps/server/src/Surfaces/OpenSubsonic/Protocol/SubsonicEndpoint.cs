@@ -9,7 +9,11 @@ using Microsoft.Extensions.Logging;
 namespace Fonoteca.OpenSubsonic.Protocol;
 
 /// <summary>What a method that needs an account is given.</summary>
-public sealed record SubsonicCall(Account Account, SubsonicParameters Parameters, CancellationToken CancellationToken);
+public sealed record SubsonicCall(
+    Account Account,
+    SubsonicParameters Parameters,
+    IServiceProvider Services,
+    CancellationToken CancellationToken);
 
 /// <summary>
 /// Maps a method under <c>/rest</c>, with and without <c>.view</c>, and does what every request
@@ -32,7 +36,8 @@ public static partial class SubsonicEndpoint
             var account = await authentication
                 .SignInAsync(parameters, address, context.RequestAborted)
                 .ConfigureAwait(false);
-            return await handle(new SubsonicCall(account, parameters, context.RequestAborted)).ConfigureAwait(false);
+            var call = new SubsonicCall(account, parameters, context.RequestServices, context.RequestAborted);
+            return await handle(call).ConfigureAwait(false);
         });
 
     /// <summary>A method anybody may call, with no parameters required.</summary>

@@ -1,0 +1,147 @@
+using System.Globalization;
+using Fonoteca.Library.Browsing;
+using Fonoteca.OpenSubsonic.Media;
+using Fonoteca.OpenSubsonic.Protocol;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fonoteca.OpenSubsonic.Browsing;
+
+/// <summary>
+/// The spec's Browsing category. <c>getIndexes</c> and <c>getMusicDirectory</c> show the folders on
+/// disk, the others artists, albums and songs.
+/// </summary>
+public static class BrowsingEndpoints
+{
+    private const string RootParameter = "musicFolderId";
+
+    public static void MapBrowsingEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapSubsonic("getMusicFolders", GetMusicFoldersAsync);
+        endpoints.MapSubsonic("getIndexes", GetIndexesAsync);
+        endpoints.MapSubsonic("getMusicDirectory", GetMusicDirectoryAsync);
+        endpoints.MapSubsonic("getArtists", GetArtistsAsync);
+        endpoints.MapSubsonic("getArtist", GetArtistAsync);
+        endpoints.MapSubsonic("getAlbum", GetAlbumAsync);
+        endpoints.MapSubsonic("getSong", GetSongAsync);
+        endpoints.MapSubsonic("getGenres", GetGenresAsync);
+    }
+
+    private static async Task<SubsonicPayload?> GetMusicFoldersAsync(SubsonicCall call)
+    {
+        var roots = await Folders(call).GetRootsAsync(call.CancellationToken).ConfigureAwait(false);
+        var folders = roots.Select(root => new MusicFolder { Id = root.Id, Name = root.Name }).ToList();
+        return new("musicFolders", new MusicFolders { MusicFolder = folders });
+    }
+
+    private static async Task<SubsonicPayload?> GetIndexesAsync(SubsonicCall call)
+    {
+        var rootId = await ReadRootIdAsync(call).ConfigureAwait(false);
+        var changed = await Folders(call).GetLastChangedAsync(call.CancellationToken).ConfigureAwait(false);
+        var indexes = new Indexes
+        {
+            IgnoredArticles = NameIndex.IgnoredArticles,
+            LastModified = changed.ToUnixTimeMilliseconds(),
+        };
+
+        if (IsUnchanged(call.Parameters, indexes.LastModified))
+        {
+            return new("indexes", indexes);
+        }
+
+        var contents = await Folders(call)
+            .GetRootContentsAsync(rootId, call.CancellationToken)
+            .ConfigureAwait(false);
+        return new("indexes", indexes with
+        {
+            Index = NameIndex.Group(contents.Folders, folder => folder.Name)
+                .Select(group => new FolderIndex
+                {
+                    Name = group.Key,
+                    Artist = group.Select(FolderMapping.ToArtist).ToList(),
+                })
+                .ToList(),
+            Child = contents.Songs.Select(SongMapping.ToChild).ToList(),
+        });
+    }
+
+    private static async Task<SubsonicPayload?> GetMusicDirectoryAsync(SubsonicCall call)
+    {
+        var id = call.Parameters.Require("id");
+        var listing = await Folders(call).FindFolderAsync(id, call.CancellationToken).ConfigureAwait(false)
+            ?? throw SubsonicException.NotFound("Directory");
+        return new("directory", FolderMapping.ToDirectory(listing));
+    }
+
+    private static async Task<SubsonicPayload?> GetArtistsAsync(SubsonicCall call)
+    {
+        var rootId = await ReadRootIdAsync(call).ConfigureAwait(false);
+        var artists = await Catalogue(call).GetArtistsAsync(rootId, call.CancellationToken).ConfigureAwait(false);
+        return new("artists", new ArtistsID3
+        {
+            IgnoredArticles = NameIndex.IgnoredArticles,
+            Index = NameIndex.Group(artists, artist => artist.Name)
+                .Select(group => new IndexID3
+                {
+                    Name = group.Key,
+                    Artist = group.Select(CatalogueMapping.ToArtist).ToList(),
+                })
+                .ToList(),
+        });
+    }
+
+    private static async Task<SubsonicPayload?> GetArtistAsync(SubsonicCall call)
+    {
+        var id = call.Parameters.Require("id");
+        var artist = await Catalogue(call).FindArtistAsync(id, call.CancellationToken).ConfigureAwait(false)
+            ?? throw SubsonicException.NotFound("Artist");
+        return new("artist", CatalogueMapping.ToArtistWithAlbums(artist));
+    }
+
+    private static async Task<SubsonicPayload?> GetAlbumAsync(SubsonicCall call)
+    {
+        var id = call.Parameters.Require("id");
+        var album = await Catalogue(call).FindAlbumAsync(id, call.CancellationToken).ConfigureAwait(false)
+            ?? throw SubsonicException.NotFound("Album");
+        return new("album", CatalogueMapping.ToAlbumWithSongs(album));
+    }
+
+    private static async Task<SubsonicPayload?> GetSongAsync(SubsonicCall call)
+    {
+        var id = call.Parameters.Require("id");
+        var song = await Catalogue(call).FindSongAsync(id, call.CancellationToken).ConfigureAwait(false)
+            ?? throw SubsonicException.NotFound("Song");
+        return new("song", SongMapping.ToChild(song));
+    }
+
+    private static async Task<SubsonicPayload?> GetGenresAsync(SubsonicCall call)
+    {
+        var genres = await Catalogue(call).GetGenresAsync(call.CancellationToken).ConfigureAwait(false);
+        return new("genres", new Genres { Genre = genres.Select(CatalogueMapping.ToGenre).ToList() });
+    }
+
+    private static ILibraryFolders Folders(SubsonicCall call) => call.Services.GetRequiredService<ILibraryFolders>();
+
+    private static ILibraryCatalogue Catalogue(SubsonicCall call) =>
+        call.Services.GetRequiredService<ILibraryCatalogue>();
+
+    /// <summary>The root a request is narrowed to, or null where it names none.</summary>
+    private static async Task<int?> ReadRootIdAsync(SubsonicCall call)
+    {
+        if (call.Parameters.Find(RootParameter) is not { Length: > 0 } text)
+        {
+            return null;
+        }
+
+        var roots = await Folders(call).GetRootsAsync(call.CancellationToken).ConfigureAwait(false);
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+               && roots.Any(root => root.Id == id)
+            ? id
+            : throw SubsonicException.NotFound("Music folder");
+    }
+
+    // A value that is no number says nothing about what the client has, so it gets everything.
+    private static bool IsUnchanged(SubsonicParameters parameters, long lastModified) =>
+        long.TryParse(parameters.Find("ifModifiedSince"), CultureInfo.InvariantCulture, out var since)
+        && lastModified <= since;
+}

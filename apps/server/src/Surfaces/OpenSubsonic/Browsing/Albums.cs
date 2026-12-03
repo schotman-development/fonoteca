@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Fonoteca.OpenSubsonic.Media;
 
 namespace Fonoteca.OpenSubsonic.Browsing;
@@ -37,6 +38,17 @@ public record AlbumID3
 
 public sealed record AlbumID3WithSongs : AlbumID3
 {
+    public AlbumID3WithSongs()
+    {
+    }
+
+    [SetsRequiredMembers]
+    public AlbumID3WithSongs(AlbumID3 album)
+        : base(album)
+    {
+        Song = [];
+    }
+
     public required IReadOnlyList<Child> Song { get; init; }
 }
 

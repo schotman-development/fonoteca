@@ -1,0 +1,169 @@
+using Fonoteca.Library.Browsing;
+
+namespace Fonoteca.OpenSubsonic.Tests;
+
+/// <summary>One album by one artist in two roots' worth of folders, with a loose file in the first.</summary>
+internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue
+{
+    public static readonly DateTimeOffset Changed = DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_000);
+
+    private static readonly DateTimeOffset Added = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+
+    private static readonly ArtistReference Beatles = new("ar-1", "The Beatles");
+
+    private static readonly Folder BeatlesFolder = new()
+    {
+        Id = "fo-1",
+        Name = "The Beatles",
+        Added = Added,
+        HasCover = true,
+    };
+
+    private static readonly Folder AlbumFolder = new()
+    {
+        Id = "fo-2",
+        ParentId = "fo-1",
+        Name = "Revolver",
+        Added = Added,
+    };
+
+    private static readonly Song Taxman = new()
+    {
+        Id = "so-1",
+        Title = "Taxman",
+        Added = Added,
+        FolderId = "fo-2",
+        Path = "The Beatles/Revolver/01 Taxman.flac",
+        Size = 5_000_000_000,
+        Suffix = "flac",
+        ContentType = "audio/flac",
+        Duration = TimeSpan.FromSeconds(159.6),
+        BitRateKbps = 900,
+        BitDepth = 16,
+        SamplingRate = 44100,
+        ChannelCount = 2,
+        AlbumId = "al-1",
+        Album = "Revolver",
+        Artist = "The Beatles",
+        ArtistId = "ar-1",
+        Artists = [Beatles],
+        AlbumArtist = "The Beatles",
+        AlbumArtists = [Beatles],
+        Composer = "George Harrison",
+        Credits = [new Credit("performer", new ArtistReference("ar-2", "Paul McCartney"), "bass")],
+        Track = 1,
+        Disc = 2,
+        Year = 1966,
+        Bpm = 132,
+        Comment = "mono",
+        SortName = "taxman",
+        Moods = ["wry"],
+        Groupings = ["side one"],
+        Genres = ["Rock", "Pop"],
+        Isrcs = ["GBAYE0601498"],
+        Works = [new SongWork("Taxman", "mb-work")],
+        Movements = [new SongMovement("Allegro", 1, 4)],
+        Loudness = new Loudness(-6.5, -7, 0.98, 0.99),
+        Explicit = ExplicitStatus.Clean,
+        MusicBrainzId = "mb-song",
+        HasCover = true,
+    };
+
+    private static readonly Song Loose = new()
+    {
+        Id = "so-2",
+        Title = "Loose",
+        Added = Added,
+        Path = "loose.mp3",
+        Size = 100,
+        Suffix = "mp3",
+        ContentType = "audio/mpeg",
+    };
+
+    private static readonly AlbumSummary Revolver = new()
+    {
+        Id = "al-1",
+        Name = "Revolver",
+        SongCount = 1,
+        Duration = TimeSpan.FromSeconds(159.6),
+        Added = Added,
+        Artist = "The Beatles",
+        ArtistId = "ar-1",
+        Artists = [Beatles],
+        Year = 1966,
+        ReleaseDate = new PartialDate(1966, 8),
+        OriginalReleaseDate = new PartialDate(1966, 8, 5),
+        Explicit = ExplicitStatus.Explicit,
+        Genres = ["Rock"],
+        RecordLabels = ["Parlophone"],
+        DiscNames = [new DiscName(1, "Side one")],
+        ReleaseTypes = ["Album"],
+        IsCompilation = true,
+        Version = "Mono",
+        SortName = "revolver",
+        Moods = ["bright"],
+        MusicBrainzId = "mb-album",
+        HasCover = true,
+    };
+
+    private static readonly ArtistSummary BeatlesArtist = new()
+    {
+        Id = "ar-1",
+        Name = "The Beatles",
+        AlbumCount = 1,
+        Roles = ["albumartist"],
+        SortName = "Beatles, The",
+        Disambiguation = "UK band",
+        MusicBrainzId = "mb-artist",
+    };
+
+    /// <summary>An artist and an album the library knows nothing about beyond what it has to.</summary>
+    private static readonly ArtistDetails Bare = new(
+        new ArtistSummary { Id = "ar-bare", Name = "Bare", AlbumCount = 1 },
+        [new AlbumSummary { Id = "al-bare", Name = "Bare", SongCount = 0, Duration = TimeSpan.Zero, Added = Added }]);
+
+    /// <summary>The root each call was narrowed to, in the order asked.</summary>
+    public List<int?> AskedRoots { get; } = [];
+
+    public Task<IReadOnlyList<MusicRoot>> GetRootsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<MusicRoot>>([new MusicRoot(1, "Music"), new MusicRoot(2, "More")]);
+
+    public Task<DateTimeOffset> GetLastChangedAsync(CancellationToken cancellationToken) => Task.FromResult(Changed);
+
+    public Task<FolderContents> GetRootContentsAsync(int? rootId, CancellationToken cancellationToken)
+    {
+        AskedRoots.Add(rootId);
+        return Task.FromResult(new FolderContents([BeatlesFolder], [Loose]));
+    }
+
+    public Task<FolderListing?> FindFolderAsync(string folderId, CancellationToken cancellationToken) =>
+        Task.FromResult(folderId switch
+        {
+            "fo-1" => new FolderListing(BeatlesFolder, new FolderContents([AlbumFolder], [Loose])),
+            "fo-2" => new FolderListing(AlbumFolder, new FolderContents([], [Taxman])),
+            _ => null,
+        });
+
+    public Task<IReadOnlyList<ArtistSummary>> GetArtistsAsync(int? rootId, CancellationToken cancellationToken)
+    {
+        AskedRoots.Add(rootId);
+        return Task.FromResult<IReadOnlyList<ArtistSummary>>([BeatlesArtist]);
+    }
+
+    public Task<ArtistDetails?> FindArtistAsync(string artistId, CancellationToken cancellationToken) =>
+        Task.FromResult(artistId switch
+        {
+            "ar-1" => new ArtistDetails(BeatlesArtist, [Revolver]),
+            "ar-bare" => Bare,
+            _ => null,
+        });
+
+    public Task<AlbumDetails?> FindAlbumAsync(string albumId, CancellationToken cancellationToken) =>
+        Task.FromResult(albumId == "al-1" ? new AlbumDetails(Revolver, [Taxman]) : null);
+
+    public Task<Song?> FindSongAsync(string songId, CancellationToken cancellationToken) =>
+        Task.FromResult(songId == "so-1" ? Taxman : null);
+
+    public Task<IReadOnlyList<GenreCount>> GetGenresAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<GenreCount>>([new GenreCount("Rock", 12, 2)]);
+}
