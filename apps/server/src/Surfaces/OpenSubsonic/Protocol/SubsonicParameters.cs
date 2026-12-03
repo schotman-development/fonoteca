@@ -55,6 +55,20 @@ public sealed class SubsonicParameters
             ?? throw new SubsonicException(SubsonicErrorCode.Generic, $"Parameter is not a number: {name}");
     }
 
+    /// <summary>The yes or no given, in any case, or null where there is none.</summary>
+    public bool? FindFlag(string name)
+    {
+        if (Find(name) is not { } text)
+        {
+            return null;
+        }
+
+        var isTrue = text.Equals("true", StringComparison.OrdinalIgnoreCase);
+        return isTrue || text.Equals("false", StringComparison.OrdinalIgnoreCase)
+            ? isTrue
+            : throw new SubsonicException(SubsonicErrorCode.Generic, $"Parameter is not true or false: {name}");
+    }
+
     /// <summary>How many are asked for, from none up to <paramref name="maximum"/>.</summary>
     public int FindCount(string name, int fallback, int maximum = int.MaxValue) =>
         Math.Clamp(FindNumber(name) ?? fallback, 0, maximum);

@@ -1,6 +1,7 @@
 using Fonoteca.Library.Browsing;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Playlists;
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Media;
 
 namespace Fonoteca.OpenSubsonic.Playlists;
@@ -26,6 +27,10 @@ internal static class PlaylistMapping
     public static PlaylistWithSongs ToPlaylistWithSongs(
         SavedPlaylist playlist,
         IReadOnlyList<Song> shown,
-        Account caller) =>
-        new(ToPlaylist(playlist, shown, caller)) { Entry = shown.Select(SongMapping.ToChild).ToList() };
+        Account caller,
+        AccountMarks marks) =>
+        new(ToPlaylist(playlist, shown, caller))
+        {
+            Entry = shown.Select(song => SongMapping.ToChild(song, marks)).ToList(),
+        };
 }

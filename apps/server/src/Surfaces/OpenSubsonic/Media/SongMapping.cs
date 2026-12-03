@@ -1,4 +1,5 @@
 using Fonoteca.Library.Browsing;
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Browsing;
 
 namespace Fonoteca.OpenSubsonic.Media;
@@ -6,7 +7,19 @@ namespace Fonoteca.OpenSubsonic.Media;
 /// <summary>A library song as the <c>Child</c> every method names songs with.</summary>
 internal static class SongMapping
 {
-    public static Child ToChild(Song song) => new Child
+    public static Child ToChild(Song song, AccountMarks marks)
+    {
+        var own = marks.Of(song.Id);
+        return Describe(song) with
+        {
+            Starred = own.Starred,
+            UserRating = own.UserRating,
+            PlayCount = own.PlayCount,
+            Played = own.Played,
+        };
+    }
+
+    private static Child Describe(Song song) => new Child
     {
         Id = song.Id,
         Parent = song.FolderId,

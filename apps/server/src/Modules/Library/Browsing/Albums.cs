@@ -29,7 +29,8 @@ public sealed record AlbumSummary
     public bool HasCover { get; init; }
 
     /// <summary>
-    /// The deepest folder holding all the album's files, null where that is a root itself.
+    /// The album's own folder: the deepest one holding all its files, where it holds no other
+    /// music. Null where there is none, as where that deepest folder is a root.
     /// </summary>
     public AlbumFolder? Folder { get; init; }
 }

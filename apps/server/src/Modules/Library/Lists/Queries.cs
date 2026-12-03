@@ -55,5 +55,5 @@ public sealed record GenreSongQuery(string Genre, int Offset, int Count)
     public int? RootId { get; init; }
 }
 
-/// <summary>A folder, and whether it is the folder of an album.</summary>
+/// <summary>A folder, and whether it is an album's own (<see cref="AlbumSummary.Folder"/>).</summary>
 public sealed record FoundFolder(Folder Folder, bool IsAlbum);

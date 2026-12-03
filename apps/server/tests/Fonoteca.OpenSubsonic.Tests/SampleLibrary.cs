@@ -135,6 +135,11 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
         new ArtistSummary { Id = "ar-bare", Name = "Bare", AlbumCount = 1 },
         [new AlbumSummary { Id = "al-bare", Name = "Bare", SongCount = 0, Duration = TimeSpan.Zero, Added = Added }]);
 
+    /// <summary>The album's own folder, null where its folder holds other music too.</summary>
+    public AlbumFolder? AlbumFolder { get; init; } = Revolver.Folder;
+
+    private AlbumSummary Album => Revolver with { Folder = AlbumFolder };
+
     /// <summary>The root each call was narrowed to, in the order asked.</summary>
     public List<int?> AskedRoots { get; } = [];
 
@@ -172,7 +177,7 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
         });
 
     public Task<AlbumDetails?> FindAlbumAsync(string albumId, CancellationToken cancellationToken) =>
-        Task.FromResult(albumId == "al-1" ? new AlbumDetails(Revolver, [Taxman]) : null);
+        Task.FromResult(albumId == "al-1" ? new AlbumDetails(Album, [Taxman]) : null);
 
     public Task<Song?> FindSongAsync(string songId, CancellationToken cancellationToken) =>
         Task.FromResult(songId == "so-1" ? Taxman : null);
@@ -188,7 +193,7 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
     public Task<IReadOnlyList<AlbumSummary>> GetAlbumsAsync(AlbumQuery query, CancellationToken cancellationToken)
     {
         Queries.Add(query);
-        IReadOnlyList<AlbumSummary> all = [Revolver, Rootless];
+        IReadOnlyList<AlbumSummary> all = [Album, Rootless];
         var picked = query.Selection is AlbumSelection.Among among
             ? among.Ids.SelectMany(id => all.Where(album =>
                 album.Id == id || (query.ForFolderViews && album.Folder?.Id == id)))
@@ -233,7 +238,7 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
         CancellationToken cancellationToken) => Found(ids, rootId, id => id switch
         {
             "fo-1" => new FoundFolder(BeatlesFolder, IsAlbum: false),
-            "fo-2" => new FoundFolder(RevolverFolder, IsAlbum: true),
+            "fo-2" => new FoundFolder(RevolverFolder, IsAlbum: AlbumFolder?.Id == "fo-2"),
             _ => null,
         });
 

@@ -1,4 +1,5 @@
 using Fonoteca.Library.Browsing;
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Browsing;
 using Fonoteca.OpenSubsonic.Media;
 
@@ -11,12 +12,12 @@ namespace Fonoteca.OpenSubsonic.Lists;
 internal static class AlbumEntryMapping
 {
     /// <summary>The entries of the albums that have a folder.</summary>
-    public static IEnumerable<Child> ToFolderEntries(IEnumerable<AlbumSummary> albums) =>
-        albums.Where(album => album.Folder is not null).Select(album => ToChild(album, album.Folder!));
+    public static IEnumerable<Child> ToFolderEntries(IEnumerable<AlbumSummary> albums, AccountMarks marks) =>
+        albums.Where(album => album.Folder is not null).Select(album => ToChild(album, album.Folder!, marks));
 
-    public static Child ToChild(AlbumSummary album, AlbumFolder folder)
+    private static Child ToChild(AlbumSummary album, AlbumFolder folder, AccountMarks marks)
     {
-        var described = CatalogueMapping.ToAlbum(album);
+        var described = CatalogueMapping.ToAlbum(album, marks);
         return new Child
         {
             Id = folder.Id,
@@ -43,6 +44,10 @@ internal static class AlbumEntryMapping
             MusicBrainzId = described.MusicBrainzId,
             ExplicitStatus = described.ExplicitStatus,
             CoverArt = described.CoverArt,
+            Starred = described.Starred,
+            UserRating = described.UserRating,
+            PlayCount = described.PlayCount,
+            Played = described.Played,
         }.WithEverySupportedField();
     }
 }

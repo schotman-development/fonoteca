@@ -4,7 +4,8 @@ namespace Fonoteca.OpenSubsonic.Media;
 
 /// <summary>
 /// An OpenSubsonic field the server supports is sent even where nothing is known, empty, so a
-/// client can tell what is supported. Fields not served yet, such as play counts, stay out.
+/// client can tell what is supported. The account's marks and fields not served yet stay out where
+/// nothing is known, as a date or a rating has no empty value.
 /// </summary>
 internal static class SupportedFields
 {

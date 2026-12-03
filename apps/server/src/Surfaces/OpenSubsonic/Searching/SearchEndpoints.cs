@@ -1,6 +1,7 @@
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
 using Fonoteca.Library.Search;
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Browsing;
 using Fonoteca.OpenSubsonic.Lists;
 using Fonoteca.OpenSubsonic.Media;
@@ -36,12 +37,13 @@ public static class SearchEndpoints
                 query => Library(call).SearchArtistFoldersAsync(query, call.CancellationToken))
             .ConfigureAwait(false);
         var albums = await SearchAlbumsAsync(call, text, rootId, forFolderViews: true).ConfigureAwait(false);
-        var songs = await SearchSongsAsync(call, text, rootId).ConfigureAwait(false);
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
+        var songs = await SearchSongsAsync(call, text, rootId, marks).ConfigureAwait(false);
 
         return new("searchResult2", new SearchResult2
         {
-            Artist = folders.Select(FolderMapping.ToArtist).ToList(),
-            Album = AlbumEntryMapping.ToFolderEntries(albums).ToList(),
+            Artist = folders.Select(folder => FolderMapping.ToArtist(folder, marks)).ToList(),
+            Album = AlbumEntryMapping.ToFolderEntries(albums, marks).ToList(),
             Song = songs,
         });
     }
@@ -55,12 +57,13 @@ public static class SearchEndpoints
                 query => Library(call).SearchArtistsAsync(query, call.CancellationToken))
             .ConfigureAwait(false);
         var albums = await SearchAlbumsAsync(call, text, rootId, forFolderViews: false).ConfigureAwait(false);
-        var songs = await SearchSongsAsync(call, text, rootId).ConfigureAwait(false);
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
+        var songs = await SearchSongsAsync(call, text, rootId, marks).ConfigureAwait(false);
 
         return new("searchResult3", new SearchResult3
         {
-            Artist = artists.Select(CatalogueMapping.ToArtist).ToList(),
-            Album = albums.Select(CatalogueMapping.ToAlbum).ToList(),
+            Artist = artists.Select(artist => CatalogueMapping.ToArtist(artist, marks)).ToList(),
+            Album = albums.Select(album => CatalogueMapping.ToAlbum(album, marks)).ToList(),
             Song = songs,
         });
     }
@@ -82,13 +85,17 @@ public static class SearchEndpoints
                 },
                 call.CancellationToken));
 
-    private static async Task<IReadOnlyList<Child>> SearchSongsAsync(SubsonicCall call, string text, int? rootId)
+    private static async Task<IReadOnlyList<Child>> SearchSongsAsync(
+        SubsonicCall call,
+        string text,
+        int? rootId,
+        AccountMarks marks)
     {
         var songs = await SearchAsync(
                 ReadPage(call.Parameters, "song", text, rootId),
                 query => Library(call).SearchSongsAsync(query, call.CancellationToken))
             .ConfigureAwait(false);
-        return songs.Select(SongMapping.ToChild).ToList();
+        return songs.Select(song => SongMapping.ToChild(song, marks)).ToList();
     }
 
     // A client asks for none of a kind with a count of zero, so the library is not asked for it.

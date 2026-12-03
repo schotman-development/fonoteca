@@ -1,4 +1,5 @@
 using Fonoteca.Library.Browsing;
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Media;
 
 namespace Fonoteca.OpenSubsonic.Browsing;
@@ -6,9 +7,11 @@ namespace Fonoteca.OpenSubsonic.Browsing;
 /// <summary>Library artists, albums and genres as payloads.</summary>
 internal static class CatalogueMapping
 {
-    public static ArtistID3 ToArtist(ArtistSummary artist) => new ArtistID3
+    public static ArtistID3 ToArtist(ArtistSummary artist, AccountMarks marks) => new ArtistID3
     {
         Id = artist.Id,
+        Starred = marks.Of(artist.Id).Starred,
+        UserRating = marks.Of(artist.Id).UserRating,
         Name = artist.Name,
         AlbumCount = artist.AlbumCount,
         SortName = artist.SortName,
@@ -20,10 +23,22 @@ internal static class CatalogueMapping
 
     public static ArtistID3 ToArtist(ArtistReference artist) => new() { Id = artist.Id, Name = artist.Name };
 
-    public static ArtistWithAlbumsID3 ToArtistWithAlbums(ArtistDetails details) =>
-        new(ToArtist(details.Artist)) { Album = details.Albums.Select(ToAlbum).ToList() };
+    public static ArtistWithAlbumsID3 ToArtistWithAlbums(ArtistDetails details, AccountMarks marks) =>
+        new(ToArtist(details.Artist, marks)) { Album = details.Albums.Select(album => ToAlbum(album, marks)).ToList() };
 
-    public static AlbumID3 ToAlbum(AlbumSummary album) => new AlbumID3
+    public static AlbumID3 ToAlbum(AlbumSummary album, AccountMarks marks)
+    {
+        var own = marks.OfAlbum(album);
+        return Describe(album) with
+        {
+            Starred = own.Starred,
+            UserRating = own.UserRating,
+            PlayCount = own.PlayCount,
+            Played = own.Played,
+        };
+    }
+
+    private static AlbumID3 Describe(AlbumSummary album) => new AlbumID3
     {
         Id = album.Id,
         Name = album.Name,
@@ -51,8 +66,11 @@ internal static class CatalogueMapping
         CoverArt = album.HasCover ? album.Id : null,
     }.WithEverySupportedField();
 
-    public static AlbumID3WithSongs ToAlbumWithSongs(AlbumDetails details) =>
-        new(ToAlbum(details.Album)) { Song = details.Songs.Select(SongMapping.ToChild).ToList() };
+    public static AlbumID3WithSongs ToAlbumWithSongs(AlbumDetails details, AccountMarks marks) =>
+        new(ToAlbum(details.Album, marks))
+        {
+            Song = details.Songs.Select(song => SongMapping.ToChild(song, marks)).ToList(),
+        };
 
     public static Genre ToGenre(GenreCount genre) => new()
     {

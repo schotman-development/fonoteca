@@ -3,6 +3,7 @@ using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Playlists;
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Media;
 using Fonoteca.OpenSubsonic.Protocol;
 using Microsoft.AspNetCore.Routing;
@@ -73,7 +74,7 @@ public static class PlaylistEndpoints
     {
         var parameters = call.Parameters;
         var playlist = await FindOwnedAsync(call, parameters.Require("playlistId")).ConfigureAwait(false);
-        var isPublic = ReadPublic(parameters) ?? playlist.IsPublic;
+        var isPublic = parameters.FindFlag("public") ?? playlist.IsPublic;
         var positions = ReadPositionsToRemove(parameters);
         var added = parameters.FindAll("songIdToAdd");
         await EnsureHeldAsync(call, added).ConfigureAwait(false);
@@ -127,19 +128,6 @@ public static class PlaylistEndpoints
         return playlist.IsOwnedBy(call.Account.Username) ? playlist : throw SubsonicException.NotAuthorized();
     }
 
-    private static bool? ReadPublic(SubsonicParameters parameters)
-    {
-        if (parameters.Find("public") is not { } text)
-        {
-            return null;
-        }
-
-        var isPublic = text.Equals("true", StringComparison.OrdinalIgnoreCase);
-        return isPublic || text.Equals("false", StringComparison.OrdinalIgnoreCase)
-            ? isPublic
-            : throw new SubsonicException(SubsonicErrorCode.Generic, "Parameter is not true or false: public");
-    }
-
     private static HashSet<int> ReadPositionsToRemove(SubsonicParameters parameters) =>
         parameters.FindAll("songIndexToRemove")
             .Select(text => int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var at)
@@ -159,7 +147,10 @@ public static class PlaylistEndpoints
     private static async Task<SubsonicPayload> WithSongsAsync(SubsonicCall call, SavedPlaylist playlist)
     {
         var songs = await FindSongsAsync(call, playlist.SongIds).ConfigureAwait(false);
-        return new("playlist", PlaylistMapping.ToPlaylistWithSongs(playlist, Shown(playlist, songs), call.Account));
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
+        return new(
+            "playlist",
+            PlaylistMapping.ToPlaylistWithSongs(playlist, Shown(playlist, songs), call.Account, marks));
     }
 
     /// <summary>The songs among these ids that the library holds, by id.</summary>

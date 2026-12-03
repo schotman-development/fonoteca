@@ -22,7 +22,7 @@ builder.Services.AddSingleton<ILibraryFolders>(library);
 builder.Services.AddSingleton<ILibraryCatalogue>(library);
 builder.Services.AddSingleton<ILibraryLists>(library);
 builder.Services.AddSingleton<ILibrarySearch>(library);
-var listening = new StandInListening();
+var listening = new StandInListening(TimeProvider.System);
 builder.Services.AddSingleton<IHearts>(listening);
 builder.Services.AddSingleton<IRatings>(listening);
 builder.Services.AddSingleton<IPlayHistory>(listening);

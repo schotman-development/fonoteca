@@ -2,6 +2,7 @@ using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Lists;
 using Fonoteca.Listening.Hearts;
 using Fonoteca.Listening.Plays;
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Browsing;
 using Fonoteca.OpenSubsonic.Media;
 using Fonoteca.OpenSubsonic.Protocol;
@@ -33,13 +34,18 @@ public static class ListEndpoints
     private static async Task<SubsonicPayload?> GetAlbumListAsync(SubsonicCall call)
     {
         var albums = await ListAlbumsAsync(call, forFolderViews: true).ConfigureAwait(false);
-        return new("albumList", new AlbumList { Album = AlbumEntryMapping.ToFolderEntries(albums).ToList() });
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
+        return new("albumList", new AlbumList { Album = AlbumEntryMapping.ToFolderEntries(albums, marks).ToList() });
     }
 
     private static async Task<SubsonicPayload?> GetAlbumList2Async(SubsonicCall call)
     {
         var albums = await ListAlbumsAsync(call, forFolderViews: false).ConfigureAwait(false);
-        return new("albumList2", new AlbumList2 { Album = albums.Select(CatalogueMapping.ToAlbum).ToList() });
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
+        return new("albumList2", new AlbumList2
+        {
+            Album = albums.Select(album => CatalogueMapping.ToAlbum(album, marks)).ToList(),
+        });
     }
 
     private static async Task<SubsonicPayload?> GetRandomSongsAsync(SubsonicCall call)
@@ -52,7 +58,7 @@ public static class ListEndpoints
             RootId = await call.ReadRootIdAsync().ConfigureAwait(false),
         };
         var songs = await Library(call).GetRandomSongsAsync(query, call.CancellationToken).ConfigureAwait(false);
-        return new("randomSongs", ToSongs(songs));
+        return new("randomSongs", await ToSongsAsync(call, songs).ConfigureAwait(false));
     }
 
     private static async Task<SubsonicPayload?> GetSongsByGenreAsync(SubsonicCall call)
@@ -65,7 +71,7 @@ public static class ListEndpoints
             RootId = await call.ReadRootIdAsync().ConfigureAwait(false),
         };
         var songs = await Library(call).GetSongsByGenreAsync(query, call.CancellationToken).ConfigureAwait(false);
-        return new("songsByGenre", ToSongs(songs));
+        return new("songsByGenre", await ToSongsAsync(call, songs).ConfigureAwait(false));
     }
 
     private static async Task<SubsonicPayload?> GetNowPlayingAsync(SubsonicCall call)
@@ -76,11 +82,12 @@ public static class ListEndpoints
             .ConfigureAwait(false);
         var songs = found.ToDictionary(song => song.Id);
         var now = call.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
 
         var entries = playing
             .Where(play => songs.ContainsKey(play.SongId))
             .Select(play => new NowPlayingEntry(
-                SongMapping.ToChild(songs[play.SongId]),
+                SongMapping.ToChild(songs[play.SongId], marks),
                 play.Username,
                 Math.Max(0, (int)(now - play.Since).TotalMinutes),
                 play.PlayerId)
@@ -94,47 +101,38 @@ public static class ListEndpoints
     private static async Task<SubsonicPayload?> GetStarredAsync(SubsonicCall call)
     {
         var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
-        var hearts = await HeartsAsync(call).ConfigureAwait(false);
-        var ids = hearts.Select(heart => heart.Id).ToList();
+        var ids = await HeartedIdsAsync(call).ConfigureAwait(false);
         var folders = await Library(call).FindFoldersAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
         var albums = await FindAlbumsAsync(call, ids, rootId, forFolderViews: true).ConfigureAwait(false);
         var songs = await Library(call).FindSongsAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
-        var heartedAt = hearts.ToDictionary(heart => heart.Id, heart => heart.At);
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
 
         return new("starred", new Starred
         {
             Artist = folders.Where(found => !found.IsAlbum)
-                .Select(found => FolderMapping.ToArtist(found.Folder) with { Starred = heartedAt[found.Folder.Id] })
+                .Select(found => FolderMapping.ToArtist(found.Folder, marks))
                 .ToList(),
 
             // Hearted as an album or by its folder: the entry carries the folder's id either way.
-            Album = albums.Where(album => album.Folder is not null)
-                .Select(album => AlbumEntryMapping.ToChild(album, album.Folder!) with
-                {
-                    Starred = heartedAt.TryGetValue(album.Id, out var at) ? at : heartedAt[album.Folder!.Id],
-                })
-                .ToList(),
-            Song = songs.Select(song => SongMapping.ToChild(song) with { Starred = heartedAt[song.Id] }).ToList(),
+            Album = AlbumEntryMapping.ToFolderEntries(albums, marks).ToList(),
+            Song = songs.Select(song => SongMapping.ToChild(song, marks)).ToList(),
         });
     }
 
     private static async Task<SubsonicPayload?> GetStarred2Async(SubsonicCall call)
     {
         var rootId = await call.ReadRootIdAsync().ConfigureAwait(false);
-        var hearts = await HeartsAsync(call).ConfigureAwait(false);
-        var ids = hearts.Select(heart => heart.Id).ToList();
+        var ids = await HeartedIdsAsync(call).ConfigureAwait(false);
         var artists = await Library(call).FindArtistsAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
         var albums = await FindAlbumsAsync(call, ids, rootId, forFolderViews: false).ConfigureAwait(false);
         var songs = await Library(call).FindSongsAsync(ids, rootId, call.CancellationToken).ConfigureAwait(false);
-        var heartedAt = hearts.ToDictionary(heart => heart.Id, heart => heart.At);
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
 
         return new("starred2", new Starred2
         {
-            Artist = artists.Select(artist => CatalogueMapping.ToArtist(artist) with { Starred = heartedAt[artist.Id] })
-                .ToList(),
-            Album = albums.Select(album => CatalogueMapping.ToAlbum(album) with { Starred = heartedAt[album.Id] })
-                .ToList(),
-            Song = songs.Select(song => SongMapping.ToChild(song) with { Starred = heartedAt[song.Id] }).ToList(),
+            Artist = artists.Select(artist => CatalogueMapping.ToArtist(artist, marks)).ToList(),
+            Album = albums.Select(album => CatalogueMapping.ToAlbum(album, marks)).ToList(),
+            Song = songs.Select(song => SongMapping.ToChild(song, marks)).ToList(),
         });
     }
 
@@ -165,8 +163,7 @@ public static class ListEndpoints
                 parameters.RequireNumber("fromYear"),
                 parameters.RequireNumber("toYear")),
             "byGenre" => new AlbumSelection.InGenre(parameters.Require("genre")),
-            "starred" => new AlbumSelection.Among(
-                (await HeartsAsync(call).ConfigureAwait(false)).Select(heart => heart.Id).ToList()),
+            "starred" => new AlbumSelection.Among(await HeartedIdsAsync(call).ConfigureAwait(false)),
             "highest" => new AlbumSelection.Among(await call.Services.GetRequiredService<IRatings>()
                 .GetHighestRatedAsync(call.Account, call.CancellationToken)
                 .ConfigureAwait(false)),
@@ -189,10 +186,19 @@ public static class ListEndpoints
             new AlbumQuery(new AlbumSelection.Among(ids)) { RootId = rootId, ForFolderViews = forFolderViews },
             call.CancellationToken);
 
-    private static Songs ToSongs(IReadOnlyList<Song> songs) => new() { Song = songs.Select(SongMapping.ToChild).ToList() };
+    private static async Task<Songs> ToSongsAsync(SubsonicCall call, IReadOnlyList<Song> songs)
+    {
+        var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
+        return new Songs { Song = songs.Select(song => SongMapping.ToChild(song, marks)).ToList() };
+    }
 
-    private static Task<IReadOnlyList<Heart>> HeartsAsync(SubsonicCall call) =>
-        call.Services.GetRequiredService<IHearts>().GetHeartedAsync(call.Account, call.CancellationToken);
+    private static async Task<IReadOnlyList<string>> HeartedIdsAsync(SubsonicCall call)
+    {
+        var hearts = await call.Services.GetRequiredService<IHearts>()
+            .GetHeartedAsync(call.Account, call.CancellationToken)
+            .ConfigureAwait(false);
+        return hearts.Select(heart => heart.Id).ToList();
+    }
 
     private static ILibraryLists Library(SubsonicCall call) => call.Services.GetRequiredService<ILibraryLists>();
 

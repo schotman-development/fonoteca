@@ -1,3 +1,4 @@
+using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Authentication;
 using Fonoteca.OpenSubsonic.Browsing;
 using Fonoteca.OpenSubsonic.Lists;
@@ -38,6 +39,7 @@ public static class OpenSubsonicSurface
         endpoints.MapListEndpoints();
         endpoints.MapSearchEndpoints();
         endpoints.MapPlaylistEndpoints();
+        endpoints.MapAnnotationEndpoints();
         return endpoints;
     }
 }

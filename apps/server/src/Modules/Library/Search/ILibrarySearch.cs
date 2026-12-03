@@ -14,7 +14,7 @@ public interface ILibrarySearch
 
     Task<IReadOnlyList<Song>> SearchSongsAsync(SearchQuery query, CancellationToken cancellationToken);
 
-    /// <summary>Leaves out the folders of albums, before the page is cut.</summary>
+    /// <summary>Leaves out the albums' own folders, before the page is cut.</summary>
     Task<IReadOnlyList<Folder>> SearchArtistFoldersAsync(SearchQuery query, CancellationToken cancellationToken);
 }
 
