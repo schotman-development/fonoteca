@@ -21,6 +21,9 @@ public abstract record AlbumSelection
 
     public sealed record InGenre(string Genre) : AlbumSelection;
 
+    /// <summary>The albums a text matches, all of them where it is empty, in a stable order.</summary>
+    public sealed record Matching(string Text) : AlbumSelection;
+
     /// <summary>The albums among these ids, in this order, each album once.</summary>
     public sealed record Among(IReadOnlyList<string> Ids) : AlbumSelection;
 }
