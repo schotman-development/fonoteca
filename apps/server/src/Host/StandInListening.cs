@@ -1,21 +1,24 @@
 using System.Collections.Concurrent;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
+using Fonoteca.Listening.PlayQueues;
 using Fonoteca.Listening.Plays;
 
 namespace Fonoteca.Host;
 
 /// <summary>
-/// What was hearted, rated and played, kept until the host stops, until the Listening module keeps
+/// What was hearted, rated, played and queued, kept until the host stops, until the Listening module keeps
 /// any of it.
 /// </summary>
-internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, IPlayHistory
+internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, IPlayHistory, IPlayQueues
 {
     private readonly ConcurrentDictionary<(string Username, string Id), DateTimeOffset> _hearts = new();
     private readonly ConcurrentDictionary<(string Username, string Id), int> _ratings = new();
     private readonly ConcurrentDictionary<string, ConcurrentQueue<Play>> _plays = new();
     private readonly ConcurrentDictionary<(string Username, string Player), (PlayingNow Entry, DateTimeOffset Until)>
         _playing = new();
+
+    private readonly ConcurrentDictionary<string, PlayQueueSave> _queues = new();
 
     private int _players;
 
@@ -135,6 +138,19 @@ internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, I
             .Select(playing => playing.Entry)
             .ToList());
 
+    Task<PlayQueueSave?> IPlayQueues.FindAsync(Account account, CancellationToken cancellationToken) =>
+        Task.FromResult(_queues.GetValueOrDefault(account.Username));
+
+    public Task SaveAsync(
+        Account account,
+        PlayQueueState queue,
+        string changedBy,
+        CancellationToken cancellationToken)
+    {
+        _queues[account.Username] = new PlayQueueSave(queue, changedBy, time.GetUtcNow());
+        return Task.CompletedTask;
+    }
+
     /// <summary>Drops all that was an account's.</summary>
     public void Forget(string username)
     {
@@ -154,6 +170,7 @@ internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, I
         }
 
         _plays.TryRemove(username, out _);
+        _queues.TryRemove(username, out _);
     }
 
     private IEnumerable<KeyValuePair<(string Username, string Id), int>> RatingsOf(Account account) =>

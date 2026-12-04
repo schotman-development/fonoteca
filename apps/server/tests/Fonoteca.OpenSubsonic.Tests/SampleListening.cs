@@ -1,5 +1,6 @@
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
+using Fonoteca.Listening.PlayQueues;
 using Fonoteca.Listening.Plays;
 
 namespace Fonoteca.OpenSubsonic.Tests;
@@ -8,7 +9,7 @@ namespace Fonoteca.OpenSubsonic.Tests;
 /// What the account listened to, at a time that stands still. Reads give what a test set up;
 /// writes are only noted.
 /// </summary>
-internal sealed class SampleListening : TimeProvider, IHearts, IRatings, IPlayHistory
+internal sealed class SampleListening : TimeProvider, IHearts, IRatings, IPlayHistory, IPlayQueues
 {
     public static readonly DateTimeOffset Now = new(2026, 3, 4, 12, 0, 0, TimeSpan.Zero);
 
@@ -75,6 +76,17 @@ internal sealed class SampleListening : TimeProvider, IHearts, IRatings, IPlayHi
 
     public Task<IReadOnlyList<PlayingNow>> GetPlayingNowAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Playing);
+
+    private readonly Dictionary<string, PlayQueueSave> _queues = [];
+
+    Task<PlayQueueSave?> IPlayQueues.FindAsync(Account account, CancellationToken cancellationToken) =>
+        Task.FromResult(_queues.GetValueOrDefault(account.Username));
+
+    public Task SaveAsync(Account account, PlayQueueState queue, string changedBy, CancellationToken stop)
+    {
+        _queues[account.Username] = new PlayQueueSave(queue, changedBy, GetUtcNow());
+        return Task.CompletedTask;
+    }
 
     private static bool IsListener(Account account) => account.Username == SurfaceUnderTest.Username;
 

@@ -10,6 +10,7 @@ using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
 using Fonoteca.Listening.Playlists;
+using Fonoteca.Listening.PlayQueues;
 using Fonoteca.Listening.Plays;
 using Fonoteca.OpenSubsonic;
 
@@ -41,6 +42,7 @@ builder.Services.AddSingleton<IHearts>(listening);
 builder.Services.AddSingleton<IRatings>(listening);
 builder.Services.AddSingleton<IPlayHistory>(listening);
 builder.Services.AddSingleton<IPlaylists>(playlists);
+builder.Services.AddSingleton<IPlayQueues>(listening);
 builder.Services.AddOpenSubsonic();
 
 // ASP.NET's request log prints the query string, which carries the client's credentials.

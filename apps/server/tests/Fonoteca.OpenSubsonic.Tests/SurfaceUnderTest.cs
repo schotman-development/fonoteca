@@ -10,6 +10,7 @@ using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
 using Fonoteca.Listening.Playlists;
+using Fonoteca.Listening.PlayQueues;
 using Fonoteca.Listening.Plays;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -70,6 +71,7 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         builder.Services.AddSingleton<IHearts>(listening);
         builder.Services.AddSingleton<IRatings>(listening);
         builder.Services.AddSingleton<IPlayHistory>(listening);
+        builder.Services.AddSingleton<IPlayQueues>(listening);
         builder.Services.AddSingleton<TimeProvider>(listening);
         builder.Services.AddSingleton<IPlaylists>(playlists ?? new SamplePlaylists());
         builder.Services.AddSingleton<IMediaFiles>(media);
