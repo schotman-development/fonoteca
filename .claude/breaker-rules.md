@@ -242,3 +242,21 @@ R98. A missing or empty `id` is error 10. An unknown song, an id that is no song
 R99. Whatever the lyrics hold, XML, JSON and JSONP parse. Characters XML cannot hold are dropped from XML text; in `cueLine` and `cue` values and in agent ids they are dropped in JSON too. All other text, line breaks included, reads back unchanged. A voice with no usable word (none left after that dropping, or each cutting a surrogate pair) has no `cueLine` (reworded with Chris's approval, 2026-12-04). Entry: `getLyricsBySongId` in all three formats.
 
 R100. `getOpenSubsonicExtensions` lists `songLyrics` exactly once with versions `[1, 2]`, signed in or not, in XML, JSON and JSONP. Entry: `getOpenSubsonicExtensions`.
+
+Approved by Chris one at a time, 2026-12-04. Request: "go" (to the `playbackReport` extension of the rebuild: reportPlayback and the timeline fields of getNowPlaying).
+
+R101. A refused `reportPlayback` changes nothing: `getNowPlaying`, `playCount`, `played`, `frequent` and `recent` read exactly as before. Refused means: `mediaId`, `mediaType`, `positionMs` or `state` missing or empty (error 10); `podcast`, an unknown id, a non-song or a song outside the caller's folders (70); another `mediaType`, a `positionMs` that is not a whole number from 0, a `state` outside `starting`, `playing`, `paused` and `stopped`, a `playbackRate` that is 0, negative, NaN or Infinity, or an `ignoreScrobble` other than true or false in any case (0). A repeated parameter counts by its first value (reworded by Chris, 2026-12-04). Entry: `reportPlayback`, then `getNowPlaying`, `getSong`, `getAlbumList2?type=frequent|recent`.
+
+R102. A `stopped` report matching a listed playback of the same song, account and client `c`, without `ignoreScrobble=true`, adds exactly one play when `positionMs` is at least half the song or 240000 (240000 alone where the length is unknown), and none below that. The reported position is trusted even if little time has passed. The play is dated at the stop. Entry: `reportPlayback`, then `getSong`, `getAlbum`, `getAlbumList2?type=frequent|recent`.
+
+R103. A playback counts at most once through `reportPlayback`; a submitted `scrobble` counts on its own. A stop that matches nothing (another client, song or account, never started, already stopped or expired) counts and changes nothing. A stop with `ignoreScrobble=true` ends the listing without a play. Any later non-stop report opens a new playback that can count again (reworded by Chris, 2026-12-04). Entry: `reportPlayback`, then `getNowPlaying`, `getSong`.
+
+R104. After a non-stop report, `getNowPlaying` lists that song once under the caller and client `c`, with `state` and `playbackRate` as reported (1 when not given or not a number). `positionMs` is the reported position, moved on only while `playing` by elapsed time times rate, never past the song's length. `minutesAgo` counts from the last report. Entries from `scrobble` `submission=false` have no `state`, `positionMs` or `playbackRate`. Entry: `reportPlayback`, `scrobble`, `getNowPlaying`.
+
+R105. A playback with no stop stays listed until 30 minutes after its planned end, then is gone and can no longer count. The planned end is the last report's time plus the remaining length divided by the rate, in every state. An unknown length counts as 10 minutes. No listing from a report lasts more than one day after it. Entry: `reportPlayback`, `getNowPlaying`.
+
+R106. A non-stop report or a `scrobble` `submission=false` replaces only that account and client's entry; other clients' and accounts' entries stay. A matching `stopped` report still counts against an entry that a `scrobble` put there. Entry: `reportPlayback`, `scrobble`, `getNowPlaying`.
+
+R107. The account rules for `scrobble` hold for `reportPlayback`: plays go only to the reporting account, entries are hidden from users whose music folders exclude the song, and a deleted and recreated account starts with no entry and no plays. Entry: `reportPlayback`, `updateUser`, `deleteUser`, `createUser`, then the reads.
+
+R108. `getOpenSubsonicExtensions` lists `playbackReport` exactly once with versions `[1]`, signed in or not. A successful `reportPlayback` is HTTP 200 with an empty `subsonic-response` in XML, JSON and JSONP over GET and form POST, and needs no role. Entry: `getOpenSubsonicExtensions`, `reportPlayback`.

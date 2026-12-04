@@ -114,8 +114,7 @@ interfaces; the host keeps what they record until it stops (2026-12-03). Songs, 
 folders carry the caller's `starred`, `userRating`, `playCount` and `played`, each left out where
 there is nothing to say. An album folder's id is the album's: one mark shows in both views. Artist
 folders stay apart from the artists of the tags. An id the library does not hold refuses `star`,
-`setRating` and `scrobble` whole; `unstar` and `rating=0` take any id. `reportPlayback` belongs to
-the `playbackReport` extension and waits for it.
+`setRating` and `scrobble` whole; `unstar` and `rating=0` take any id.
 
 Media retrieval (`stream`, `download`, `getCoverArt`, `getAvatar`, `getLyrics`, `hls`) is built
 (2026-12-03). Transcoding is the first real implementation in a module (`Library/Transcoding`, one
@@ -172,6 +171,12 @@ Chris chose: `timeOffset` moves only a transcode, so whoever gets the original g
 seeks with ranges; an offset at or past the end plays the whole song; `getTopSongs` with an artist
 id the caller cannot see is an empty list, and an id wins over a name. The queue is one, saved by
 current id or by index: it keeps the index, so a song queued twice keeps its place.
+
+The `playbackReport` extension is built (2026-12-04). Chris chose: a `stopped` report counts a play
+at half the song or four minutes; it counts only against the same song still listed for that player
+(account and client name), so a report sent twice counts once and one arriving after the next song
+started is lost; a playback that never stops stays listed until 30 minutes past its planned end.
+The rules are the Listening module's (`PlaybackRules`), the host's stand-in keeps the playbacks.
 
 The `songLyrics` extension is built, versions 1 and 2 (2026-12-04). Chris chose: the Library hands
 over a song's lyrics as the file has them, and the surface makes them meet the spec (no times on
