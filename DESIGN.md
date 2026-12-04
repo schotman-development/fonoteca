@@ -84,7 +84,14 @@ already decided.
 
 Steps: (1) protocol and the System methods, built; (2) payload types, built; (3) endpoints one
 category at a time, each asking a small interface of the owning module. Every category that is
-wanted is built; `getPlayQueue` and `savePlayQueue` lie in Bookmarks and have no route.
+wanted is built, and so are `getPlayQueue` and `savePlayQueue`, which the spec files under
+Bookmarks; bookmarks themselves are not wanted.
+The play queue is a new Listening interface, one queue per account (2026-12-04). A save is never
+refused for its songs or `current`: a `current` that is missing or not among the songs becomes the
+first, as in Navidrome. Songs the library does not hold, or the caller may not see, are kept and
+skipped on reading; where the current one is skipped, the next one after it takes its place, else
+the one before, from its start. A queue never saved is answered empty, dated the year 1.
+
 Album and song lists are built, over new Library and Listening interfaces with nothing behind them.
 `search2` and `search3` are built over a new Library interface. The deprecated `search` has no route
 (2026-12-03): the spec leaves its result unwritten and Navidrome answers it 410. `search2` follows
