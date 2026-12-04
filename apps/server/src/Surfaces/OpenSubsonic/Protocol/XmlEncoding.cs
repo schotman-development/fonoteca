@@ -20,9 +20,20 @@ public static class XmlEncoding
     // Elements that write their single values as child elements, not attributes.
     private static readonly string[] ElementsOfElements = ["albumInfo", "artistInfo", "artistInfo2"];
 
-    public static string Encode(JsonObject response) =>
-        """<?xml version="1.0" encoding="UTF-8"?>"""
-        + Element(SubsonicResponse.RootName, response).ToString(SaveOptions.DisableFormatting);
+    // A carriage return written as itself is read back as a line feed, or not at all.
+    private static readonly XmlWriterSettings Writing =
+        new() { OmitXmlDeclaration = true, NewLineHandling = NewLineHandling.Entitize };
+
+    public static string Encode(JsonObject response)
+    {
+        var xml = new StringBuilder("""<?xml version="1.0" encoding="UTF-8"?>""");
+        using (var writer = XmlWriter.Create(xml, Writing))
+        {
+            Element(SubsonicResponse.RootName, response).WriteTo(writer);
+        }
+
+        return xml.ToString();
+    }
 
     private static XElement Element(string name, JsonNode node)
     {
@@ -63,10 +74,11 @@ public static class XmlEncoding
     private static bool IsChildElement(string element, string member) =>
         ElementsOfElements.Contains(element) || (element == "sonicMatch" && member == "similarity");
 
+    private static string Text(JsonNode value) => Writable(value.ToString());
+
     // XML 1.0 has no way to write most control characters, and a tag can hold any of them.
-    private static string Text(JsonNode value)
+    internal static string Writable(string text)
     {
-        var text = value.ToString();
         if (text.All(XmlConvert.IsXmlChar))
         {
             return text;

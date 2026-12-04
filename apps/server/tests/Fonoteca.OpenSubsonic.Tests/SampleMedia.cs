@@ -6,7 +6,7 @@ namespace Fonoteca.OpenSubsonic.Tests;
 
 /// <summary>
 /// One song of 25 seconds on disk, <c>so-1</c>, one the library still lists whose file is gone,
-/// <c>so-gone</c>, a cover, a picture of <c>joe</c> and the words of one song.
+/// <c>so-gone</c>, a cover, a picture of <c>joe</c> and the lyrics.
 /// </summary>
 internal sealed class SampleMedia : IMediaFiles, IAvatars
 {
@@ -53,6 +53,18 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
         MusicScope scope,
         CancellationToken cancellationToken) =>
         Task.FromResult(title == "Taxman" && Holds(scope) ? new SongLyrics("The Beatles", "Taxman", "One, two\nthree") : null);
+
+    public Task<IReadOnlyList<LyricsTrack>?> FindSongLyricsAsync(
+        string songId,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(!Holds(scope) ? null : songId switch
+        {
+            "so-1" => SampleLyrics.Tracks,
+            "so-odd" => SampleLyrics.Odd,
+            "so-gone" => (IReadOnlyList<LyricsTrack>)[],
+            _ => null,
+        });
 
     public Task<Avatar?> FindAsync(string username, CancellationToken cancellationToken) =>
         Task.FromResult(username == SurfaceUnderTest.Username ? new Avatar(Picture, "image/png") : null);

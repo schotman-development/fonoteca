@@ -23,6 +23,12 @@ public interface IMediaFiles
         string? title,
         MusicScope scope,
         CancellationToken cancellationToken);
+
+    /// <summary>Every set of lyrics the song has, or null where there is no such song.</summary>
+    Task<IReadOnlyList<LyricsTrack>?> FindSongLyricsAsync(
+        string songId,
+        MusicScope scope,
+        CancellationToken cancellationToken);
 }
 
 /// <summary><see cref="FullPath"/> is absolute; <see cref="Suffix"/> has no dot.</summary>

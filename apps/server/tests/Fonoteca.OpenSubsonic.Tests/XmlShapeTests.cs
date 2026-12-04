@@ -102,6 +102,16 @@ public class XmlShapeTests
         Assert.Equal("<lyrics>La</lyrics>", Xml("lyrics", lyrics));
     }
 
+    [Fact]
+    public void A_carriage_return_in_element_text_survives_being_read_back()
+    {
+        var lyrics = new PlainLyrics { Value = "L\r\na" };
+
+        var read = XDocument.Parse(XmlEncoding.Encode(SubsonicResponse.Succeeded(new("lyrics", lyrics))));
+
+        Assert.Equal("L\r\na", read.Root!.Elements().Single().Value);
+    }
+
     // Not a theory row: an attribute cannot carry half a surrogate pair.
     [Fact]
     public void Half_a_surrogate_pair_is_replaced()

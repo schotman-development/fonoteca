@@ -295,6 +295,77 @@ public sealed class RetrievalTests
     }
 
     [Fact]
+    public async Task LyricsByIdAreMainTracksWithTimedLinesInOrder()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var list = (await surface.GetJsonAsync("getLyricsBySongId", $"{SignedIn}&id=so-1")).GetProperty("lyricsList");
+
+        Assert.Equal(
+            """{"structuredLyrics":[{"lang":"eng","synced":true,"line":[{"value":"Oh\u0001 né echo","start":1000},{"value":"Second","start":5000}],"displayArtist":"The Beatles","offset":-100},{"lang":"und","synced":false,"line":[{"value":"One"},{"value":"Two"}]}]}""",
+            Compact(list));
+    }
+
+    [Fact]
+    public async Task EnhancedLyricsMeetTheSpecsMustsWhateverTheFileSays()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var tracks = (await surface.GetJsonAsync("getLyricsBySongId", $"{SignedIn}&id=so-1&enhanced=true"))
+            .GetProperty("lyricsList").GetProperty("structuredLyrics");
+        var timed = tracks[0];
+
+        Assert.Equal(["main", "main", "translation"], tracks.EnumerateArray().Select(track => track.GetProperty("kind").GetString()));
+        // The line that ends before it starts has no end; one that ends as it starts keeps it.
+        Assert.Equal(3000, timed.GetProperty("line")[0].GetProperty("end").GetInt64());
+        Assert.False(timed.GetProperty("line")[1].TryGetProperty("end", out _));
+        Assert.Equal(0, tracks[2].GetProperty("line")[0].GetProperty("end").GetInt64());
+        Assert.False(tracks[1].TryGetProperty("cueLine", out _));
+        // The unnamed voice gets a main agent and leads; the singer who sings nothing is left out.
+        Assert.Equal("""[{"id":"main","role":"main"},{"id":"back","role":"bg"}]""", Compact(timed.GetProperty("agents")));
+        Assert.Equal(
+            """[{"index":0,"start":1000,"end":3000,"value":"Oh né","agentId":"main","cue":[{"start":1000,"end":1500,"byteStart":0,"byteEnd":1,"value":"Oh"},{"start":1500,"end":3000,"byteStart":3,"byteEnd":5,"value":"né"}]},{"index":0,"start":1000,"end":3000,"value":"echo","agentId":"back","cue":[{"start":2000,"byteStart":0,"byteEnd":3,"value":"echo"}]}]""",
+            Compact(timed.GetProperty("cueLine")));
+    }
+
+    [Fact]
+    public async Task WhatIsWrongWithAPartOfALyricsTrackStaysOutOfTheAnswer()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var tracks = (await surface.GetJsonAsync("getLyricsBySongId", $"{SignedIn}&id=so-odd&enhanced=true"))
+            .GetProperty("lyricsList").GetProperty("structuredLyrics").EnumerateArray().ToList();
+
+        // The track with no lines is gone; blank and unwritable languages are unknown.
+        Assert.Equal(5, tracks.Count);
+        Assert.All(tracks, track => Assert.Equal("und", track.GetProperty("lang").GetString()));
+        Assert.False(tracks[0].TryGetProperty("cueLine", out _));
+        Assert.Equal(
+            """[{"index":0,"start":0,"value":"😀a","cue":[{"start":10,"end":10,"byteStart":4,"byteEnd":4,"value":"a"}]}]""",
+            Compact(tracks[1].GetProperty("cueLine")).Replace("\\uD83D\\uDE00", "😀", StringComparison.Ordinal));
+        Assert.False(tracks[1].TryGetProperty("agents", out _));
+        Assert.Equal("""[{"id":"x","role":"main"},{"id":"y","role":"voice"}]""", Compact(tracks[2].GetProperty("agents")));
+        Assert.Equal("""[{"id":"main","role":"main"}]""", Compact(tracks[3].GetProperty("agents")));
+        Assert.Equal("""[{"id":"main_","role":"main"},{"id":"main","role":"voice"}]""", Compact(tracks[4].GetProperty("agents")));
+    }
+
+    [Fact]
+    public async Task ASongWithoutLyricsAnswersAnEmptyListAndAnUnknownOneIsNotFound()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var none = (await surface.GetJsonAsync("getLyricsBySongId", $"{SignedIn}&id=so-gone")).GetProperty("lyricsList");
+        var unknown = (await surface.GetJsonAsync("getLyricsBySongId", $"{SignedIn}&id=nope")).GetProperty("error");
+
+        Assert.Equal("{}", Compact(none));
+        Assert.Equal(70, unknown.GetProperty("code").GetInt32());
+    }
+
+    private static string Compact(JsonElement element) => JsonSerializer.Serialize(
+        element,
+        new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+
+    [Fact]
     public async Task AnHlsPlaylistLinksSegmentsThatNeedNoSignIn()
     {
         await using var surface = await SurfaceUnderTest.StartAsync();

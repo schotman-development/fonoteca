@@ -68,6 +68,12 @@ internal sealed class StandInLibrary
         CancellationToken cancellationToken) =>
         Task.FromResult<SongLyrics?>(null);
 
+    public Task<IReadOnlyList<LyricsTrack>?> FindSongLyricsAsync(
+        string songId,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<LyricsTrack>?>(null);
+
     public Task<IReadOnlyList<MusicRoot>> GetRootsAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<MusicRoot>>([]);
 

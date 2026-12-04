@@ -23,6 +23,7 @@ public static class SystemEndpoints
         new("apiKeyAuthentication", [1]),
         new("formPost", [1]),
         new("indexBasedQueue", [1]),
+        new("songLyrics", [1, 2]),
         new("topSongsByArtistId", [1]),
         new("transcodeOffset", [1]),
     ];

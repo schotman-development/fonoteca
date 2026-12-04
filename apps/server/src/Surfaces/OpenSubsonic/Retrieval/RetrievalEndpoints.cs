@@ -23,6 +23,7 @@ public static class RetrievalEndpoints
         endpoints.MapSubsonicMedia("getCoverArt", GetCoverArtAsync);
         endpoints.MapSubsonicMedia("getAvatar", GetAvatarAsync);
         endpoints.MapSubsonic("getLyrics", GetLyricsAsync);
+        endpoints.MapSubsonic("getLyricsBySongId", GetLyricsBySongIdAsync);
     }
 
     private static async Task<IResult> StreamAsync(SubsonicCall call)
@@ -83,6 +84,15 @@ public static class RetrievalEndpoints
         return new("lyrics", lyrics is null
             ? new PlainLyrics { Value = string.Empty }
             : new PlainLyrics { Value = lyrics.Text, Artist = lyrics.Artist, Title = lyrics.Title });
+    }
+
+    private static async Task<SubsonicPayload?> GetLyricsBySongIdAsync(SubsonicCall call)
+    {
+        var id = call.Parameters.Require("id");
+        var isEnhanced = call.Parameters.FindFlag("enhanced") ?? false;
+        var tracks = await Files(call).FindSongLyricsAsync(id, call.Scope, call.CancellationToken).ConfigureAwait(false)
+            ?? throw SubsonicException.NotFound("Song");
+        return new("lyricsList", StructuredLyricsBuilder.Build(tracks, isEnhanced));
     }
 
     internal static async Task<SongFile> FindSongFileAsync(SubsonicCall call, string songId) =>
