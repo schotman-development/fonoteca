@@ -87,16 +87,16 @@ public static class HlsEndpoints
         return await RetrievalEndpoints.TranscodedAsync(services, request, cancellationToken).ConfigureAwait(false);
     }
 
-    // A link outlives what it was made under: the account may be gone or no longer allowed to.
     private static async Task<Account> FindStreamerAsync(
         IServiceProvider services,
         string username,
         string accountId,
-        CancellationToken cancellationToken) =>
-        await services.GetRequiredService<IAccounts>().FindAsync(username, cancellationToken).ConfigureAwait(false)
-            is { } account && account.Id == accountId && account.Roles.HasFlag(AccountRoles.Stream)
-            ? account
-            : throw SubsonicException.NotAuthorized();
+        CancellationToken cancellationToken)
+    {
+        var account = await SignedLinks.FindAccountAsync(services, username, accountId, cancellationToken)
+            .ConfigureAwait(false);
+        return account.Roles.HasFlag(AccountRoles.Stream) ? account : throw SubsonicException.NotAuthorized();
+    }
 
     private static IResult Variants(SignedLinks links, Account account, string id, IReadOnlyList<int> bitrates)
     {
@@ -105,7 +105,7 @@ public static class HlsEndpoints
         {
             playlist
                 .Append(CultureInfo.InvariantCulture, $"#EXT-X-STREAM-INF:BANDWIDTH={kbps * 1000}\n")
-                .Append(links.To(VariantMethod, [.. Of(account), ("id", id), ("bitRate", Text(kbps))]))
+                .Append(links.To(VariantMethod, [.. SignedLinks.Of(account), ("id", id), ("bitRate", Text(kbps))]))
                 .Append('\n');
         }
 
@@ -125,15 +125,12 @@ public static class HlsEndpoints
                 .Append(CultureInfo.InvariantCulture, $"#EXTINF:{length:0.000},\n")
                 .Append(links.To(
                     SegmentMethod,
-                    [.. Of(account), ("id", id), ("bitRate", Text(kbps)), ("segment", Text(segment))]))
+                    [.. SignedLinks.Of(account), ("id", id), ("bitRate", Text(kbps)), ("segment", Text(segment))]))
                 .Append('\n');
         }
 
         return Playlist(playlist.Append("#EXT-X-ENDLIST\n"));
     }
-
-    private static (string Name, string Value)[] Of(Account account) =>
-        [("user", account.Username), ("account", account.Id)];
 
     private static IResult Playlist(StringBuilder playlist) =>
         Results.Text(playlist.ToString(), PlaylistContentType, Encoding.UTF8);

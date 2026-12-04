@@ -1,4 +1,5 @@
 using Fonoteca.Library.Browsing;
+using Fonoteca.Library.Insights;
 using Fonoteca.Library.Lists;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
@@ -8,8 +9,35 @@ namespace Fonoteca.Host;
 
 /// <summary>A library with nothing in it, until the Library module can scan one.</summary>
 internal sealed class StandInLibrary
-    : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch, IMediaFiles, ILibraryScan
+    : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch, IMediaFiles, ILibraryScan,
+        ILibraryInsights
 {
+    public Task<ArtistInsight?> FindArtistInsightAsync(
+        string id,
+        SimilarArtistQuery query,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<ArtistInsight?>(null);
+
+    public Task<AlbumInsight?> FindAlbumInsightAsync(
+        string id,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<AlbumInsight?>(null);
+
+    public Task<IReadOnlyList<Song>?> FindSimilarSongsAsync(
+        string id,
+        int count,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Song>?>(null);
+
+    public Task<IReadOnlyList<Song>> GetTopSongsAsync(
+        string artistName,
+        int count,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Song>>([]);
+
     public Task<ScanState> GetStateAsync(MusicScope scope, CancellationToken cancellationToken) =>
         Task.FromResult(new ScanState(IsScanning: false, SongCount: 0));
 

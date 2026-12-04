@@ -16,6 +16,7 @@ public sealed record SubsonicCall(
     Account Account,
     SubsonicParameters Parameters,
     IServiceProvider Services,
+    string RestAddress,
     CancellationToken CancellationToken)
 {
     /// <summary>The music the caller may see.</summary>
@@ -98,7 +99,10 @@ public static partial class SubsonicEndpoint
         var account = await authentication
             .SignInAsync(parameters, address, context.RequestAborted)
             .ConfigureAwait(false);
-        return new SubsonicCall(account, parameters, context.RequestServices, context.RequestAborted);
+        var request = context.Request;
+        // The header as sent: request.Host throws on some hosts the server accepts, failing every method.
+        var restAddress = $"{request.Scheme}://{request.Headers.Host}{request.PathBase.ToUriComponent()}/rest/";
+        return new SubsonicCall(account, parameters, context.RequestServices, restAddress, context.RequestAborted);
     }
 
     private static Task SucceedAsync(HttpContext context, ResponseFormat format, SubsonicPayload? payload) =>

@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Fonoteca.Listening.Accounts;
 using Fonoteca.OpenSubsonic.Protocol;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fonoteca.OpenSubsonic.Retrieval;
 
@@ -42,6 +44,24 @@ internal sealed class SignedLinks(TimeProvider time)
 
         return signed[..^1].Select(value => value.Value).ToList();
     }
+
+    /// <summary>The values that name an account in a link.</summary>
+    public static (string Name, string Value)[] Of(Account account) =>
+        [("user", account.Username), ("account", account.Id)];
+
+    /// <summary>
+    /// The account a link names, as it is now: a link outlives what it was made under, so the account
+    /// may be gone, and a later one of the same name is not it.
+    /// </summary>
+    public static async Task<Account> FindAccountAsync(
+        IServiceProvider services,
+        string username,
+        string accountId,
+        CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IAccounts>().FindAsync(username, cancellationToken).ConfigureAwait(false)
+            is { } account && account.Id == accountId
+            ? account
+            : throw SubsonicException.NotAuthorized();
 
     // Each part is escaped, so that no value can run into the next and sign for another.
     private string Sign(string method, IEnumerable<(string Name, string Value)> values)

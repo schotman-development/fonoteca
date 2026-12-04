@@ -26,6 +26,7 @@ namespace Fonoteca.OpenSubsonic;
 /// <see cref="Fonoteca.Library.Browsing.ILibraryCatalogue"/>,
 /// <see cref="Fonoteca.Library.Lists.ILibraryLists"/>,
 /// <see cref="Fonoteca.Library.Search.ILibrarySearch"/>,
+/// <see cref="Fonoteca.Library.Insights.ILibraryInsights"/>,
 /// <see cref="Fonoteca.Library.Retrieval.IMediaFiles"/>,
 /// <see cref="Fonoteca.Library.Transcoding.ITranscoder"/>,
 /// <see cref="Fonoteca.Library.Scan.ILibraryScan"/>,
@@ -48,12 +49,14 @@ public static class OpenSubsonicSurface
         endpoints.MapSystemEndpoints();
         endpoints.MapUserEndpoints();
         endpoints.MapBrowsingEndpoints();
+        endpoints.MapInformationEndpoints();
         endpoints.MapListEndpoints();
         endpoints.MapSearchEndpoints();
         endpoints.MapPlaylistEndpoints();
         endpoints.MapAnnotationEndpoints();
         endpoints.MapRetrievalEndpoints();
         endpoints.MapHlsEndpoints();
+        endpoints.MapCoverLinks();
         endpoints.MapScanEndpoints();
         endpoints.MapRadioEndpoints();
         return endpoints;
