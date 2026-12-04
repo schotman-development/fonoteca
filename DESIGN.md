@@ -121,8 +121,8 @@ Media retrieval (`stream`, `download`, `getCoverArt`, `getAvatar`, `getLyrics`, 
 (2026-12-03). Transcoding is the first real implementation in a module (`Library/Transcoding`, one
 ffmpeg process for each stream, as many at once as there are processors): mp3, opus and aac, opus
 where a client names no format or one not offered; `download` and `format=raw` send the file as it
-is. Surround is mixed down to stereo. A transcoded stream has no length and no ranges, so `estimateContentLength` is not honoured, and
-`timeOffset` waits for the `transcodeOffset` extension. `hls` links are signed for one segment,
+is. Surround is mixed down to stereo. A transcoded stream has no length and no ranges, so `estimateContentLength` is not honoured.
+`hls` links are signed for one segment,
 expire after 12 hours and hold no credential; their key is new with each start. A user without a
 picture is error 70. `getCaptions` is video and has no route. Files, covers and lyrics are a new
 Library interface with nothing behind it; cover scaling is that implementation's job.
@@ -155,8 +155,7 @@ nothing behind it (2026-12-03). Chris chose: the Library owns all of it; the ima
 links to this server's own covers, holding no credential and expiring after 12 hours as the HLS ones
 do; `getArtistInfo`, a folder view method, names similar artists by their folders and leaves out
 those without one unless not-present artists are asked for. An artist not held has the id `-1`, as
-in Navidrome. `getTopSongs` takes a name; `id` waits for the `topSongsByArtistId` extension. A count
-is at most 500.
+in Navidrome. A count is at most 500.
 
 `getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
 Navidrome's do (2026-12-02).
@@ -167,6 +166,12 @@ The server runs with ICU, not .NET's invariant globalization, so the artist inde
 Chris's decisions: all four ways of signing in (token auth needs a recoverable password); the
 spec's version rule (errors 20 and 30), unlike Navidrome; failed sign-ins limited now; an xUnit
 test project with ASP.NET's test host; jsonp callbacks are plain names only, no dots.
+
+The `transcodeOffset`, `topSongsByArtistId` and `indexBasedQueue` extensions are built (2026-12-04).
+Chris chose: `timeOffset` moves only a transcode, so whoever gets the original gets it whole and
+seeks with ranges; an offset at or past the end plays the whole song; `getTopSongs` with an artist
+id the caller cannot see is an empty list, and an id wins over a name. The queue is one, saved by
+current id or by index: it keeps the index, so a song queued twice keeps its place.
 
 Payload types stay true to the spec (2026-12-02). Fields of Fonoteca's own extensions are added
 later, each with its extension.
