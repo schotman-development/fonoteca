@@ -224,3 +224,21 @@ R91. After `savePlayQueueByIndex`, `getPlayQueueByIndex` lists the visible songs
 R92. In `savePlayQueueByIndex` with ids, a `currentIndex` that is missing, not a whole number, negative or not below the number of ids sent (hidden ones counted) is error 10 and the stored queue is unchanged. A repeated one counts by its first value. With no `id` parameter the queue is cleared whatever `currentIndex` says; an empty `id=` counts as an id. A bad `position` is 0. Entry: `/rest/savePlayQueueByIndex`, then both getters.
 
 R93. R79 and R83-R85 hold for `savePlayQueueByIndex` and `getPlayQueueByIndex` too, with `playQueueByIndex` and `currentIndex` in place of `playQueue` and `current`; `currentIndex` is from 0 to the number of entries minus 1, and absent with no entries. Entry: both methods, `createUser`, `deleteUser`, `updateUser`.
+
+## 2026-12-04: songLyrics
+
+Request: "go", after "Next is the `songLyrics` extension: `getLyricsBySongId`, which returns a song's lyrics with line timings." Chris chose versions 1 and 2, with the spec's musts enforced in the surface.
+
+R94. With `enhanced=true`, whatever the file holds: the cues in a `cueLine` are in start order and never overlap; no cue ends before it starts; every cue has an `end` or none does; `byteStart` and `byteEnd` lie inside the UTF-8 bytes of `cueLine.value` and cover exactly the cue's `value`. The same holds in XML and JSON. Entry: `getLyricsBySongId`.
+
+R95. A track with `agents` has unique ids, exactly one `main`, only the roles `main`, `voice`, `bg` and `group`, and every `cueLine` names one of them; the main agent's `cueLine` comes first on a line. Without `agents` no `cueLine` has `agentId`. Two `cueLine`s on one line always mean `agents` are present, and `agents` never appear without `cueLine`s. Entry: `getLyricsBySongId` with `enhanced=true`.
+
+R96. `synced` is true only when every line of the track has a start, and synced lines are in start order. An unsynced track has no `start`, `end` or `cueLine`. A line has an `end` only where the file gave one, never before its `start`. Each `cueLine`'s `index` points at the line it was timed for, after sorting. Entry: `getLyricsBySongId`, with and without `enhanced=true`.
+
+R97. Without `enhanced`, or with `false` in any case, only main-kind tracks are listed, with no `kind`, `end`, `cueLine` or `agents`, and with the same line texts and starts as the enhanced answer. With `true` in any case every track is listed with its `kind`. Any other value, empty included, is error 0. A repeated `enhanced` counts by its first value (reworded with Chris's approval, 2026-12-04). Entry: `getLyricsBySongId`.
+
+R98. A missing or empty `id` is error 10. An unknown song, an id that is no song, or a song outside the caller's music folders is error 70. A visible song with no lyrics is ok with an empty `lyricsList`. Every track has a `lang`, `und` where the file gives none or only blanks, meaning whitespace and characters XML cannot hold (reworded with Chris's approval, 2026-12-04). HTTP 200 in XML, JSON and JSONP over GET and form POST. Entry: `getLyricsBySongId`.
+
+R99. Whatever the lyrics hold, XML, JSON and JSONP parse. Characters XML cannot hold are dropped from XML text; in `cueLine` and `cue` values and in agent ids they are dropped in JSON too. All other text, line breaks included, reads back unchanged. A voice with no usable word (none left after that dropping, or each cutting a surrogate pair) has no `cueLine` (reworded with Chris's approval, 2026-12-04). Entry: `getLyricsBySongId` in all three formats.
+
+R100. `getOpenSubsonicExtensions` lists `songLyrics` exactly once with versions `[1, 2]`, signed in or not, in XML, JSON and JSONP. Entry: `getOpenSubsonicExtensions`.

@@ -173,6 +173,12 @@ seeks with ranges; an offset at or past the end plays the whole song; `getTopSon
 id the caller cannot see is an empty list, and an id wins over a name. The queue is one, saved by
 current id or by index: it keeps the index, so a song queued twice keeps its place.
 
+The `songLyrics` extension is built, versions 1 and 2 (2026-12-04). Chris chose: the Library hands
+over a song's lyrics as the file has them, and the surface makes them meet the spec (no times on
+untimed lyrics, cues in order and never overlapping, an end on every cue of a line or on none, one
+main singer), so no source of lyrics can produce an invalid response. Lyrics are timed only where
+every line has a start. `getLyrics` is unchanged.
+
 Payload types stay true to the spec (2026-12-02). Fields of Fonoteca's own extensions are added
 later, each with its extension.
 
