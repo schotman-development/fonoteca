@@ -43,8 +43,15 @@ public sealed class SubsonicParameters
         Find(name) is { Length: > 0 } value ? value : throw SubsonicException.MissingParameter(name);
 
     /// <summary>The number given, or null where there is none or it is no number.</summary>
-    public int? FindNumber(string name) =>
-        int.TryParse(Find(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+    public int? FindNumber(string name) => FindLongNumber(name) is >= int.MinValue and <= int.MaxValue and var number
+        ? (int)number
+        : null;
+
+    /// <summary>As <see cref="FindNumber"/>, for counts that outgrow 32 bits.</summary>
+    public long? FindLongNumber(string name) =>
+        // .NET's parsers pass over trailing NULs, which would make a number of "1\0".
+        Find(name) is { } text && !text.Contains('\0')
+        && long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
             ? number
             : null;
 

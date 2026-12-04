@@ -39,7 +39,11 @@ public static class RetrievalEndpoints
             return Original(file);
         }
 
-        var request = new TranscodeRequest(file.FullPath, choice.Format, choice.Kbps);
+        var request = new TranscodeRequest(file.FullPath, choice.Format, choice.Kbps)
+        {
+            // Only a transcode starts later: whoever gets the original seeks in it with ranges.
+            Start = TranscodeStart.At(call.Parameters.FindNumber("timeOffset"), file.Duration),
+        };
         return await TranscodedAsync(call, request).ConfigureAwait(false);
     }
 

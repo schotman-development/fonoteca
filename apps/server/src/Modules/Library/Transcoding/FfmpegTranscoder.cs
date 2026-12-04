@@ -113,8 +113,8 @@ public sealed class FfmpegTranscoder(string ffmpegPath, int maximumAtOnce) : ITr
             .. request.Format.EncoderOptions,
         ]);
 
-        // A part keeps its place in the song's time, so that parts play one after the other.
-        if (request.Start is { } offset)
+        // Parts that play one after the other need their place in the song's time.
+        if (request is { KeepsPlaceInSong: true, Start: { } offset })
         {
             arguments.AddRange(["-output_ts_offset", Seconds(offset)]);
         }

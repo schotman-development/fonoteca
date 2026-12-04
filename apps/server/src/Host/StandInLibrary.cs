@@ -31,6 +31,13 @@ internal sealed class StandInLibrary
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Song>?>(null);
 
+    public Task<IReadOnlyList<Song>> GetTopSongsByArtistIdAsync(
+        string artistId,
+        int count,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Song>>([]);
+
     public Task<IReadOnlyList<Song>> GetTopSongsAsync(
         string artistName,
         int count,

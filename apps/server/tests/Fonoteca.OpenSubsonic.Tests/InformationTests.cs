@@ -145,11 +145,26 @@ public sealed class InformationTests
         var insights = new SampleInsights();
         await using var surface = await SurfaceUnderTest.StartAsync(insights: insights);
 
-        var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&artist=The+Beatles&count=5&id=ar-9"))
+        var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&artist=The+Beatles&count=5&id="))
             .GetProperty("topSongs");
 
         Assert.Equal("so-1", Assert.Single(songs.GetProperty("song").EnumerateArray()).GetProperty("id").GetString());
         Assert.Equal(("The Beatles", 5), Assert.Single(insights.Queries));
+    }
+
+    [Theory]
+    [InlineData("id=ar-1", "ar-1", 1)]
+    [InlineData("id=ar-1&artist=Wings", "ar-1", 1)]
+    [InlineData("id=ar-9&artist=The+Beatles", "ar-9", 0)]
+    public async Task TopSongsAreAskedByIdFirst(string query, string asked, int found)
+    {
+        var insights = new SampleInsights();
+        await using var surface = await SurfaceUnderTest.StartAsync(insights: insights);
+
+        var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&{query}")).GetProperty("topSongs");
+
+        Assert.Equal(found, songs.GetProperty("song").GetArrayLength());
+        Assert.Equal((asked, 50), Assert.Single(insights.Queries));
     }
 
     [Theory]
@@ -160,7 +175,7 @@ public sealed class InformationTests
     [InlineData("getAlbumInfo2", "id=nothing", 70)]
     [InlineData("getSimilarSongs", "", 10)]
     [InlineData("getSimilarSongs2", "id=nobody", 70)]
-    [InlineData("getTopSongs", "id=ar-1", 10)]
+    [InlineData("getTopSongs", "id=", 10)]
     public async Task WhatCannotBeAnsweredIsRefused(string method, string query, int code)
     {
         await using var surface = await SurfaceUnderTest.StartAsync();
@@ -189,6 +204,7 @@ public sealed class InformationTests
     [InlineData("getAlbumInfo", "id=al-1")]
     [InlineData("getSimilarSongs", "id=ar-1")]
     [InlineData("getTopSongs", "artist=The+Beatles")]
+    [InlineData("getTopSongs", "id=ar-1")]
     public async Task TheLibraryIsAskedWithinTheCallersFolders(string method, string query)
     {
         var users = new SampleAccounts().With(SurfaceUnderTest.Username, account => account with { MusicRootIds = [2] });
@@ -203,6 +219,7 @@ public sealed class InformationTests
     [Theory]
     [InlineData("getSimilarSongs", "id=ar-1&count=9999", 500)]
     [InlineData("getTopSongs", "artist=x", 50)]
+    [InlineData("getTopSongs", "id=ar-1&count=9999", 500)]
     public async Task SongCountsAreBounded(string method, string query, int count)
     {
         var insights = new SampleInsights();

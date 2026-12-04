@@ -15,10 +15,16 @@ public interface IPlayQueues
     Task SaveAsync(Account account, PlayQueueState queue, string changedBy, CancellationToken cancellationToken);
 }
 
-/// <summary>The position is within the current song.</summary>
+/// <summary>
+/// The current song is told by its place, since a song may be queued twice; it is null only where
+/// there are no songs. The position is within it.
+/// </summary>
 public sealed record PlayQueueState(
     IReadOnlyList<string> SongIds,
-    string? CurrentSongId,
-    long PositionMilliseconds);
+    int? CurrentIndex,
+    long PositionMilliseconds)
+{
+    public string? CurrentSongId => CurrentIndex is { } index ? SongIds[index] : null;
+}
 
 public sealed record PlayQueueSave(PlayQueueState State, string ChangedBy, DateTimeOffset Changed);

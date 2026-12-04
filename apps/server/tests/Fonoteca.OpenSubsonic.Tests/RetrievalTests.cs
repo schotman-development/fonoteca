@@ -176,6 +176,47 @@ public sealed class RetrievalTests
     }
 
     [Theory]
+    [InlineData(null, 25, null)]
+    [InlineData(0, 25, null)]
+    [InlineData(-3, 25, null)]
+    [InlineData(10, 25, 10)]
+    [InlineData(25, 25, null)]
+    [InlineData(99, 25, null)]
+    [InlineData(99, null, 99)]
+    [InlineData(99, 0, 99)]
+    public void ATranscodeStartsWithinTheSong(int? seconds, int? length, int? start)
+    {
+        var duration = length is { } known ? TimeSpan.FromSeconds(known) : (TimeSpan?)null;
+
+        Assert.Equal(start, (int?)TranscodeStart.At(seconds, duration)?.TotalSeconds);
+    }
+
+    [Theory]
+    [InlineData("timeOffset=20", 5)]
+    [InlineData("timeOffset=25", 25)]
+    [InlineData("timeOffset=soon", 25)]
+    public async Task ATranscodeCanStartLater(string query, int seconds)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var answer = await GetAsync(surface, $"stream?{SignedIn}&id=so-1&format=mp3&maxBitRate=64&{query}");
+        var bytes = await answer.Content.ReadAsByteArrayAsync(Stop);
+
+        // 8,000 bytes a second at 64 kbps.
+        Assert.InRange(bytes.Length, (seconds - 1) * 8000, (seconds + 1) * 8000);
+    }
+
+    [Fact]
+    public async Task TheOriginalIsSentWholeWhateverTheOffset()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        using var answer = await GetAsync(surface, $"stream?{SignedIn}&id=so-1&timeOffset=20");
+
+        Assert.Equal(SampleMedia.SongBytes, await answer.Content.ReadAsByteArrayAsync(Stop));
+    }
+
+    [Theory]
     [InlineData("stream", "id=nothing", 70)]
     [InlineData("stream", "id=so-gone", 70)]
     [InlineData("stream", "", 10)]
@@ -422,12 +463,32 @@ public sealed class RetrievalTests
         Assert.Contains("bitRate=320&", links[0], StringComparison.Ordinal);
     }
 
-    private static async Task<string> ChannelsAsync(byte[] audio, string path)
+    [Fact]
+    public async Task OnlyAnHlsPartKeepsItsPlaceInTheSong()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        var links = Links(await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-1"));
+
+        using var segment = await GetAsync(surface, links[1]);
+        using var stream = await GetAsync(surface, $"stream?{SignedIn}&id=so-1&format=opus&timeOffset=10");
+
+        Assert.InRange(await StartSecondsAsync(await segment.Content.ReadAsByteArrayAsync(Stop), "second.ts"), 9, 13);
+        Assert.InRange(await StartSecondsAsync(await stream.Content.ReadAsByteArrayAsync(Stop), "later.opus"), -1, 1);
+    }
+
+    private static async Task<double> StartSecondsAsync(byte[] audio, string name) => double.Parse(
+        await ProbeAsync(audio, Path.Combine(AppContext.BaseDirectory, name), "format=start_time"),
+        System.Globalization.CultureInfo.InvariantCulture);
+
+    private static Task<string> ChannelsAsync(byte[] audio, string path) =>
+        ProbeAsync(audio, path, "stream=channels");
+
+    private static async Task<string> ProbeAsync(byte[] audio, string path, string entry)
     {
         await File.WriteAllBytesAsync(path, audio, Stop);
         var start = new System.Diagnostics.ProcessStartInfo(
             "ffprobe",
-            ["-v", "error", "-show_entries", "stream=channels", "-of", "csv=p=0", path])
+            ["-v", "error", "-show_entries", entry, "-of", "csv=p=0", path])
         {
             RedirectStandardOutput = true,
         };

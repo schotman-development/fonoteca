@@ -79,6 +79,17 @@ internal sealed class SampleInsights : ILibraryInsights
         return Task.FromResult<IReadOnlyList<Song>?>(id == "ar-1" ? [Taxman] : null);
     }
 
+    public Task<IReadOnlyList<Song>> GetTopSongsByArtistIdAsync(
+        string artistId,
+        int count,
+        MusicScope scope,
+        CancellationToken cancellationToken)
+    {
+        Queries.Add((artistId, count));
+        AskedScopes.Add(scope);
+        return Task.FromResult<IReadOnlyList<Song>>(artistId == "ar-1" ? [Taxman] : []);
+    }
+
     public Task<IReadOnlyList<Song>> GetTopSongsAsync(
         string artistName,
         int count,

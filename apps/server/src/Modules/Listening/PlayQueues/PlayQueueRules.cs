@@ -10,14 +10,15 @@ public static class PlayQueueRules
     public static PlayQueueState ShownBy(this PlayQueueState queue, Func<string, bool> isShown)
     {
         var shown = queue.SongIds.Where(isShown).ToList();
-        if (queue.CurrentSongId is { } current && shown.Contains(current))
+        if (queue.CurrentIndex is not { } currentAt || shown.Count == 0)
         {
-            return queue with { SongIds = shown };
+            return new PlayQueueState(shown, CurrentIndex: null, PositionMilliseconds: 0);
         }
 
-        var currentAt = queue.SongIds.TakeWhile(songId => songId != queue.CurrentSongId).Count();
-        var replacement = queue.SongIds.Skip(currentAt + 1).FirstOrDefault(isShown)
-            ?? queue.SongIds.Take(currentAt).LastOrDefault(isShown);
-        return new PlayQueueState(shown, replacement, PositionMilliseconds: 0);
+        // As many shown songs come before the current one as its place among the shown.
+        var shownBefore = queue.SongIds.Take(currentAt).Count(isShown);
+        return isShown(queue.SongIds[currentAt])
+            ? queue with { SongIds = shown, CurrentIndex = shownBefore }
+            : new PlayQueueState(shown, Math.Min(shownBefore, shown.Count - 1), PositionMilliseconds: 0);
     }
 }

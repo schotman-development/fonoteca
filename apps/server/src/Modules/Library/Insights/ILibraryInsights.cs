@@ -33,6 +33,13 @@ public interface ILibraryInsights
         int count,
         MusicScope scope,
         CancellationToken cancellationToken);
+
+    /// <summary>The same for an artist's id; empty where the caller may see no such artist.</summary>
+    Task<IReadOnlyList<Song>> GetTopSongsByArtistIdAsync(
+        string artistId,
+        int count,
+        MusicScope scope,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>

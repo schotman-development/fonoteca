@@ -63,6 +63,7 @@ public sealed class PlayQueueTests
     [InlineData("id=so-1&current=so-1", "so-1", 0)]
     [InlineData("id=so-1&current=so-1&position=-5", "so-1", 0)]
     [InlineData("id=so-1&current=so-1&position=1.5", "so-1", 0)]
+    [InlineData("id=so-1&current=so-1&position=5%00", "so-1", 0)]
     [InlineData("id=so-1&current=so-1&position=5000000000", "so-1", 5000000000)]
     public async Task CurrentAndPositionAreSettledOnSaving(string saved, string current, long position)
     {
@@ -124,6 +125,70 @@ public sealed class PlayQueueTests
         Assert.Equal("car", queue.GetProperty("changedBy").GetString());
     }
 
+    [Fact]
+    public async Task ASongQueuedTwiceKeepsItsPlaceByIndex()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        await surface.GetJsonAsync("savePlayQueueByIndex", $"{SignedIn}&id=so-1&id=so-2&id=so-1&currentIndex=2&position=30");
+        var byIndex = await GetByIndexAsync(surface);
+        var byId = await GetAsync(surface, SignedIn);
+
+        Assert.Equal(2, byIndex.GetProperty("currentIndex").GetInt32());
+        Assert.Equal(30, byIndex.GetProperty("position").GetInt64());
+        Assert.Equal(["so-1", "so-2", "so-1"], Entries(byIndex));
+        Assert.Equal("so-1", byId.GetProperty("current").GetString());
+
+        await SaveAsync(surface, "id=so-2&id=so-1&id=so-1&current=so-1");
+
+        Assert.Equal(1, (await GetByIndexAsync(surface)).GetProperty("currentIndex").GetInt32());
+    }
+
+    [Fact]
+    public async Task TheIndexCountsOnlyTheSongsShown()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        await surface.GetJsonAsync(
+            "savePlayQueueByIndex",
+            $"{SignedIn}&id=so-9&id=so-1&id=so-2&id=so-1&currentIndex=3&position=8");
+        var queue = await GetByIndexAsync(surface);
+
+        Assert.Equal(2, queue.GetProperty("currentIndex").GetInt32());
+        Assert.Equal(8, queue.GetProperty("position").GetInt64());
+    }
+
+    [Theory]
+    [InlineData("id=so-1")]
+    [InlineData("id=so-1&currentIndex=1")]
+    [InlineData("id=so-1&currentIndex=-1")]
+    [InlineData("id=so-1&currentIndex=first")]
+    [InlineData("id=so-1&currentIndex=0%00")]
+    public async Task AnIndexMissingOrOutsideTheQueueIsRefused(string arguments)
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        await SaveAsync(surface, "id=so-2");
+
+        var answer = await surface.GetJsonAsync("savePlayQueueByIndex", $"{SignedIn}&{arguments}");
+
+        Assert.Equal(10, answer.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(["so-2"], Entries(await GetAsync(surface, SignedIn)));
+    }
+
+    [Fact]
+    public async Task SavingNoSongsByIndexClearsTheQueue()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+        await SaveAsync(surface, "id=so-1");
+
+        await surface.GetJsonAsync("savePlayQueueByIndex", SignedIn);
+        var queue = await GetByIndexAsync(surface);
+
+        Assert.Empty(Entries(queue));
+        Assert.False(queue.TryGetProperty("currentIndex", out _));
+        Assert.False(queue.TryGetProperty("position", out _));
+    }
+
     [Theory]
     [InlineData("a,b,c,d", "b", "a,c,d", "c", 0)]
     [InlineData("a,b,c,d", "c", "a,b", "b", 0)]
@@ -136,7 +201,8 @@ public sealed class PlayQueueTests
         string? shownCurrent,
         long position)
     {
-        var queue = new PlayQueueState(songs.Split(','), current, 12);
+        var ids = songs.Split(',');
+        var queue = new PlayQueueState(ids, Array.IndexOf(ids, current), 12);
 
         var shown = queue.ShownBy(held.Split(',').Contains);
 
@@ -151,6 +217,9 @@ public sealed class PlayQueueTests
 
     private static async Task<JsonElement> GetAsync(SurfaceUnderTest surface, string caller) =>
         (await surface.GetJsonAsync("getPlayQueue", caller)).GetProperty("playQueue");
+
+    private static async Task<JsonElement> GetByIndexAsync(SurfaceUnderTest surface) =>
+        (await surface.GetJsonAsync("getPlayQueueByIndex", SignedIn)).GetProperty("playQueueByIndex");
 
     private static IEnumerable<string?> Entries(JsonElement queue) =>
         queue.GetProperty("entry").EnumerateArray().Select(entry => entry.GetProperty("id").GetString());

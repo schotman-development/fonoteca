@@ -22,6 +22,9 @@ public static class SystemEndpoints
     [
         new("apiKeyAuthentication", [1]),
         new("formPost", [1]),
+        new("indexBasedQueue", [1]),
+        new("topSongsByArtistId", [1]),
+        new("transcodeOffset", [1]),
     ];
 
     public static void MapSystemEndpoints(this IEndpointRouteBuilder endpoints)

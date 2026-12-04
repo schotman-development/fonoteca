@@ -83,6 +83,7 @@ public static class HlsEndpoints
         {
             Start = SegmentLength * Number(values[4]),
             Length = SegmentLength,
+            KeepsPlaceInSong = true,
         };
         return await RetrievalEndpoints.TranscodedAsync(services, request, cancellationToken).ConfigureAwait(false);
     }

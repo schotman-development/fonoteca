@@ -11,7 +11,7 @@ namespace Fonoteca.OpenSubsonic.Browsing;
 /// <summary>
 /// The rest of the spec's Browsing category: artist and album info, similar songs and top songs.
 /// <c>getArtistInfo</c> belongs to the folder views, so the similar artists it names are folders.
-/// <c>getTopSongs</c> takes a name only: <c>id</c> waits for the <c>topSongsByArtistId</c> extension.
+/// <c>getTopSongs</c> takes an artist's <c>id</c> or name, the id first.
 /// </summary>
 public static class InformationEndpoints
 {
@@ -124,9 +124,12 @@ public static class InformationEndpoints
 
     private static async Task<SubsonicPayload?> GetTopSongsAsync(SubsonicCall call)
     {
-        var artist = call.Parameters.Require("artist");
+        var id = call.Parameters.Find("id") is { Length: > 0 } given ? given : null;
+        var name = id is null ? call.Parameters.Require("artist") : null;
         var count = call.Parameters.FindCount("count", DefaultSongs, MaximumCount);
-        var songs = await Insights(call).GetTopSongsAsync(artist, count, call.Scope, call.CancellationToken)
+        var songs = await (id is not null
+                ? Insights(call).GetTopSongsByArtistIdAsync(id, count, call.Scope, call.CancellationToken)
+                : Insights(call).GetTopSongsAsync(name!, count, call.Scope, call.CancellationToken))
             .ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         return new("topSongs", new Songs { Song = songs.Select(song => SongMapping.ToChild(song, marks)).ToList() });
