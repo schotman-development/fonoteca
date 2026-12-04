@@ -83,8 +83,8 @@ References: the OpenSubsonic spec and Navidrome only. What the surface puts out 
 already decided.
 
 Steps: (1) protocol and the System methods, built; (2) payload types, built; (3) endpoints one
-category at a time, each asking a small interface of the owning module. Browsing is built but for
-artist and album info, similar songs and top songs, which need outside sources or listening history.
+category at a time, each asking a small interface of the owning module. Every category that is
+wanted is built; `getPlayQueue` and `savePlayQueue` lie in Bookmarks and have no route.
 Album and song lists are built, over new Library and Listening interfaces with nothing behind them.
 `search2` and `search3` are built over a new Library interface. The deprecated `search` has no route
 (2026-12-03): the spec leaves its result unwritten and Navidrome answers it 410. `search2` follows
@@ -142,6 +142,14 @@ Library interface with an in-memory stand-in behind it (2026-12-03). Chris chose
 Library's, as files beside the music; stream and home page URLs are absolute http or https ones without whitespace or invisible format characters; an
 update states the whole station, so a home page left out is removed. As the spec says, only an admin
 changes them.
+
+Artist and album info, similar songs and top songs are built over a new Library interface with
+nothing behind it (2026-12-03). Chris chose: the Library owns all of it; the image URLs are signed
+links to this server's own covers, holding no credential and expiring after 12 hours as the HLS ones
+do; `getArtistInfo`, a folder view method, names similar artists by their folders and leaves out
+those without one unless not-present artists are asked for. An artist not held has the id `-1`, as
+in Navidrome. `getTopSongs` takes a name; `id` waits for the `topSongsByArtistId` extension. A count
+is at most 500.
 
 `getIndexes` and `getMusicDirectory` show the real folders on disk, not a tree made from the tags as
 Navidrome's do (2026-12-02).
