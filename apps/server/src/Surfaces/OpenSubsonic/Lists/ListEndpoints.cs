@@ -91,6 +91,9 @@ public static class ListEndpoints
                 play.PlayerId)
             {
                 PlayerName = play.PlayerName,
+                State = play.Timeline is { } timeline ? PlaybackParameters.NameOf(timeline.State) : null,
+                PositionMs = (long?)play.Timeline?.Position.TotalMilliseconds,
+                PlaybackRate = play.Timeline?.Rate,
             })
             .ToList();
         return new("nowPlaying", new NowPlaying { Entry = entries });

@@ -55,6 +55,13 @@ public sealed class SubsonicParameters
             ? number
             : null;
 
+    /// <summary>As <see cref="FindNumber"/>, for numbers with a fraction.</summary>
+    public double? FindDecimalNumber(string name) =>
+        Find(name) is { } text && !text.Contains('\0')
+        && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null;
+
     public int RequireNumber(string name)
     {
         Require(name);

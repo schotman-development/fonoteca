@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fonoteca.OpenSubsonic.Annotation;
 
 /// <summary>
-/// The spec's Media annotation category, but for <c>reportPlayback</c>, which belongs to an
+/// The spec's Media annotation category, with <c>reportPlayback</c> of the <c>playbackReport</c>
 /// extension. Everything a request asks for is checked before any of it is recorded.
 /// </summary>
 public static class AnnotationEndpoints
@@ -23,6 +23,7 @@ public static class AnnotationEndpoints
         endpoints.MapSubsonic("unstar", UnstarAsync);
         endpoints.MapSubsonic("setRating", SetRatingAsync);
         endpoints.MapSubsonic("scrobble", ScrobbleAsync);
+        endpoints.MapSubsonic("reportPlayback", ReportPlaybackAsync);
     }
 
     private static async Task<SubsonicPayload?> StarAsync(SubsonicCall call)
@@ -98,6 +99,41 @@ public static class AnnotationEndpoints
             .ToList();
         await history.RecordAsync(call.Account, plays, call.CancellationToken).ConfigureAwait(false);
         return null;
+    }
+
+    private static async Task<SubsonicPayload?> ReportPlaybackAsync(SubsonicCall call)
+    {
+        var parameters = call.Parameters;
+        var songId = parameters.Require("mediaId");
+        RequireSongMedia(parameters);
+        var timeline = PlaybackParameters.ReadTimeline(parameters);
+        var isScrobbleIgnored = parameters.FindFlag("ignoreScrobble") ?? false;
+        var playerName = parameters.Require("c");
+
+        var found = await call.Services.GetRequiredService<ILibraryLists>()
+            .FindSongsAsync([songId], call.Scope, call.CancellationToken)
+            .ConfigureAwait(false);
+        var song = found.Count > 0 ? found[0] : throw SubsonicException.NotFound("Song");
+
+        var report = new PlaybackReport(song.Id, song.AlbumId, song.Duration, playerName, timeline, isScrobbleIgnored);
+        await call.Services.GetRequiredService<IPlayHistory>()
+            .ReportPlaybackAsync(call.Account, report, call.CancellationToken)
+            .ConfigureAwait(false);
+        return null;
+    }
+
+    // The library holds no podcasts, so no id names one.
+    private static void RequireSongMedia(SubsonicParameters parameters)
+    {
+        switch (parameters.Require("mediaType"))
+        {
+            case "song":
+                return;
+            case "podcast":
+                throw SubsonicException.NotFound("Podcast");
+            default:
+                throw new SubsonicException(SubsonicErrorCode.Generic, "mediaType must be song or podcast.");
+        }
     }
 
     // Times are matched to ids by place, so there are as many of one as of the other, or none.

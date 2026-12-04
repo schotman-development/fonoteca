@@ -74,6 +74,15 @@ internal sealed class SampleListening : TimeProvider, IHearts, IRatings, IPlayHi
         CancellationToken cancellationToken) =>
         Note(new Write($"playing on {playerName} for {songLength}", account.Username, songId));
 
+    /// <summary>The playback reports taken in, in the order asked.</summary>
+    public List<PlaybackReport> Reports { get; } = [];
+
+    public Task ReportPlaybackAsync(Account account, PlaybackReport report, CancellationToken cancellationToken)
+    {
+        Reports.Add(report);
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<PlayingNow>> GetPlayingNowAsync(CancellationToken cancellationToken) =>
         Task.FromResult(Playing);
 
