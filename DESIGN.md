@@ -184,6 +184,18 @@ untimed lyrics, cues in order and never overlapping, an end on every cue of a li
 main singer), so no source of lyrics can produce an invalid response. Lyrics are timed only where
 every line has a start. `getLyrics` is unchanged.
 
+The `transcoding` extension is built (2026-12-04). The decision is the Library module's
+(`TranscodeDecider`); the surface reads the client's capabilities and signs what was decided. Chris
+chose: http only, so an `hls` transcoding profile is passed over; flac is a target, from lossless
+files only; a value the spec does not name is refused and a missing field is accepted. Transcode
+parameters hold for one song as the file then was, for 12 hours and until the server restarts, are
+not tied to an account, and obey the limit of whoever uses them. `getTranscodeStream` refuses with
+HTTP statuses, as the spec asks.
+
+The `sonicSimilarity` extension is built (2026-12-04) over a new Library interface with nothing
+behind it. Chris chose: it is listed now, and a song not analysed answers an empty list. The order
+of matches, their number, folder limits and a path's two ends are the interface's contract.
+
 Payload types stay true to the spec (2026-12-02). Fields of Fonoteca's own extensions are added
 later, each with its extension.
 
