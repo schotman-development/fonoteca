@@ -197,7 +197,8 @@ behind it. Chris chose: it is listed now, and a song not analysed answers an emp
 of matches, their number, folder limits and a path's two ends are the interface's contract.
 
 Payload types stay true to the spec (2026-12-02). Fields of Fonoteca's own extensions are added
-later, each with its extension.
+later, each with its extension. The current server's 13 extensions of its own are a list of features
+only: each is designed anew when its feature is built, and the client follows (2026-12-05).
 
 ## Open
 
