@@ -162,7 +162,7 @@ public class ProtocolTests
 
         var names = json.GetProperty("openSubsonicExtensions").EnumerateArray()
             .Select(extension => extension.GetProperty("name").GetString());
-        Assert.Equal(["apiKeyAuthentication", "formPost", "indexBasedQueue", "playbackReport", "songLyrics", "topSongsByArtistId", "transcodeOffset"], names);
+        Assert.Equal(["apiKeyAuthentication", "formPost", "indexBasedQueue", "playbackReport", "songLyrics", "sonicSimilarity", "topSongsByArtistId", "transcodeOffset", "transcoding"], names);
         var lyrics = json.GetProperty("openSubsonicExtensions").EnumerateArray()
             .Single(extension => extension.GetProperty("name").GetString() == "songLyrics");
         Assert.Equal([1, 2], lyrics.GetProperty("versions").EnumerateArray().Select(version => version.GetInt32()));

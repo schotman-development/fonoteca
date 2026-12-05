@@ -134,7 +134,7 @@ public static class RetrievalEndpoints
         TranscodedAsync(call.Services, request, call.CancellationToken);
 
     // Opened here, so that a file that cannot be read is refused before any header is written.
-    private static IResult Original(SongFile file, string? downloadName = null) => Results.File(
+    internal static IResult Original(SongFile file, string? downloadName = null) => Results.File(
         new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete),
         file.ContentType,
         downloadName,

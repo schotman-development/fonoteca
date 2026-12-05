@@ -6,6 +6,7 @@ using Fonoteca.Library.Radio;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
+using Fonoteca.Library.Similarity;
 using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Hearts;
@@ -51,7 +52,8 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         SampleAccounts? users = null,
         SampleScan? scan = null,
         SampleRadio? radio = null,
-        SampleInsights? insights = null)
+        SampleInsights? insights = null,
+        SampleSonic? sonic = null)
     {
         users ??= new SampleAccounts();
         library ??= new SampleLibrary();
@@ -68,6 +70,7 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         builder.Services.AddSingleton<ILibraryLists>(library);
         builder.Services.AddSingleton<ILibrarySearch>(library);
         builder.Services.AddSingleton<ILibraryInsights>(insights ?? new SampleInsights());
+        builder.Services.AddSingleton<ISonicSimilarity>(sonic ?? new SampleSonic());
         builder.Services.AddSingleton<IHearts>(listening);
         builder.Services.AddSingleton<IRatings>(listening);
         builder.Services.AddSingleton<IPlayHistory>(listening);

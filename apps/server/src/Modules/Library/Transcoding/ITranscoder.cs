@@ -17,6 +17,11 @@ public sealed record TranscodeRequest(string SourcePath, TranscodeFormat Format,
     public TimeSpan? Start { get; init; }
     public TimeSpan? Length { get; init; }
 
+    // Each null leaves the choice to the encoder.
+    public int? Channels { get; init; }
+    public int? SampleRate { get; init; }
+    public int? BitDepth { get; init; }
+
     /// <summary>Whether a part's timestamps are those it has in the song, not from its own start.</summary>
     public bool KeepsPlaceInSong { get; init; }
 }

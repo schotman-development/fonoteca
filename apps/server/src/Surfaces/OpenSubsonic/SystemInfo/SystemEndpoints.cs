@@ -25,8 +25,10 @@ public static class SystemEndpoints
         new("indexBasedQueue", [1]),
         new("playbackReport", [1]),
         new("songLyrics", [1, 2]),
+        new("sonicSimilarity", [1]),
         new("topSongsByArtistId", [1]),
         new("transcodeOffset", [1]),
+        new("transcoding", [1]),
     ];
 
     public static void MapSystemEndpoints(this IEndpointRouteBuilder endpoints)

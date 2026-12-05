@@ -40,6 +40,7 @@ public static partial class SubsonicEndpoint
 {
     private const string XmlContentType = "application/xml";
     private const string MediaXmlContentType = "text/xml";
+    private const string InternalError = "Internal server error.";
 
     private static readonly string[] Verbs = [HttpMethods.Get, HttpMethods.Post];
 
@@ -52,6 +53,45 @@ public static partial class SubsonicEndpoint
             var call = await SignInAsync(context, parameters).ConfigureAwait(false);
             var payload = await handle(call).ConfigureAwait(false);
             await SucceedAsync(context, format, payload).ConfigureAwait(false);
+        });
+
+    /// <summary>A method that takes a body of its own, so only by POST.</summary>
+    internal static void MapSubsonicBody(
+        this IEndpointRouteBuilder endpoints,
+        string method,
+        Func<SubsonicCall, HttpRequest, Task<SubsonicPayload?>> handle) =>
+        endpoints.Map(method, XmlContentType, [HttpMethods.Post], WriteFailureAsync(XmlContentType), async (context, format, parameters) =>
+        {
+            var call = await SignInAsync(context, parameters).ConfigureAwait(false);
+            var payload = await handle(call, context.Request).ConfigureAwait(false);
+            await SucceedAsync(context, format, payload).ConfigureAwait(false);
+        });
+
+    /// <summary>A method that answers with bytes and refuses with an HTTP status and a line of text.</summary>
+    internal static void MapSubsonicStatusMedia(
+        this IEndpointRouteBuilder endpoints,
+        string method,
+        Func<SubsonicCall, Task<IResult>> handle) =>
+        endpoints.Map(method, MediaXmlContentType, Verbs, WriteStatusAsync, async (context, _, parameters) =>
+        {
+            // The client and version first: what sign-in refuses after them is all "not signed in",
+            // credentials left out included.
+            parameters.Require("c");
+            ProtocolVersion.EnsureSupported(parameters.Require("v"));
+            SubsonicCall call;
+            try
+            {
+                call = await SignInAsync(context, parameters).ConfigureAwait(false);
+            }
+            catch (SubsonicException refusal)
+            {
+                await Results.Text(refusal.Message, statusCode: StatusCodes.Status401Unauthorized)
+                    .ExecuteAsync(context)
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            await SendAsync(context, await handle(call).ConfigureAwait(false)).ConfigureAwait(false);
         });
 
     /// <summary>
@@ -138,19 +178,44 @@ public static partial class SubsonicEndpoint
         this IEndpointRouteBuilder endpoints,
         string method,
         string xmlContentType,
+        Func<HttpContext, ResponseFormat, SubsonicParameters, Task> handle) =>
+        endpoints.Map(method, xmlContentType, Verbs, WriteFailureAsync(xmlContentType), handle);
+
+    private static Func<HttpContext, ResponseFormat, SubsonicException, Task> WriteFailureAsync(string xmlContentType) =>
+        (context, format, error) =>
+            ResponseWriter.WriteAsync(context, format, SubsonicResponse.Failed(error), xmlContentType);
+
+    private static Task WriteStatusAsync(HttpContext context, ResponseFormat format, SubsonicException error)
+    {
+        var status = error.Code switch
+        {
+            SubsonicErrorCode.NotFound => StatusCodes.Status404NotFound,
+            SubsonicErrorCode.NotAuthorized => StatusCodes.Status403Forbidden,
+            _ when error.Message == InternalError => StatusCodes.Status500InternalServerError,
+            _ => StatusCodes.Status400BadRequest,
+        };
+        return Results.Text(error.Message, statusCode: status).ExecuteAsync(context);
+    }
+
+    private static void Map(
+        this IEndpointRouteBuilder endpoints,
+        string method,
+        string xmlContentType,
+        string[] verbs,
+        Func<HttpContext, ResponseFormat, SubsonicException, Task> fail,
         Func<HttpContext, ResponseFormat, SubsonicParameters, Task> handle)
     {
-        RequestDelegate respond = context => RespondAsync(context, xmlContentType, handle);
+        RequestDelegate respond = context => RespondAsync(context, fail, handle);
         var paths = method.Contains('.') ? [$"/rest/{method}"] : new[] { $"/rest/{method}", $"/rest/{method}.view" };
         foreach (var path in paths)
         {
-            endpoints.MapMethods(path, Verbs, respond).AllowAnonymous();
+            endpoints.MapMethods(path, verbs, respond).AllowAnonymous();
         }
     }
 
     private static async Task RespondAsync(
         HttpContext context,
-        string xmlContentType,
+        Func<HttpContext, ResponseFormat, SubsonicException, Task> fail,
         Func<HttpContext, ResponseFormat, SubsonicParameters, Task> handle)
     {
         // What an error is written as until the request has said otherwise.
@@ -166,8 +231,7 @@ public static partial class SubsonicEndpoint
         }
         catch (SubsonicException error)
         {
-            await ResponseWriter.WriteAsync(context, format, SubsonicResponse.Failed(error), xmlContentType)
-                .ConfigureAwait(false);
+            await fail(context, format, error).ConfigureAwait(false);
         }
         catch (Exception exception) when (!context.RequestAborted.IsCancellationRequested
                                           && !context.Response.HasStarted)
@@ -175,9 +239,8 @@ public static partial class SubsonicEndpoint
             var logger = context.RequestServices.GetRequiredService<ILoggerFactory>()
                 .CreateLogger(typeof(SubsonicEndpoint).FullName!);
             LogFailure(logger, exception, context.Request.Path);
-            var error = new SubsonicException(SubsonicErrorCode.Generic, "Internal server error.");
-            await ResponseWriter.WriteAsync(context, format, SubsonicResponse.Failed(error), xmlContentType)
-                .ConfigureAwait(false);
+            var error = new SubsonicException(SubsonicErrorCode.Generic, InternalError);
+            await fail(context, format, error).ConfigureAwait(false);
         }
     }
 

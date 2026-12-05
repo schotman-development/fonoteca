@@ -107,11 +107,30 @@ public sealed class FfmpegTranscoder(string ffmpegPath, int maximumAtOnce) : ITr
             // Surround is mixed down: opus refuses some layouts, and aac goes far past the bitrate.
             "-af", "aformat=channel_layouts=mono|stereo",
             "-c:a", request.Format.Codec,
-            "-b:a", string.Create(
-                CultureInfo.InvariantCulture,
-                $"{Math.Min(request.Kbps, request.Format.EncoderMaximumKbps)}k"),
             .. request.Format.EncoderOptions,
         ]);
+
+        if (!request.Format.IsLossless)
+        {
+            var kbps = Math.Min(request.Kbps, request.Format.EncoderMaximumKbps);
+            arguments.AddRange(["-b:a", string.Create(CultureInfo.InvariantCulture, $"{kbps}k")]);
+        }
+
+        if (request.Channels is { } channels)
+        {
+            arguments.AddRange(["-ac", Number(channels)]);
+        }
+
+        if (request.SampleRate is { } rate)
+        {
+            arguments.AddRange(["-ar", Number(rate)]);
+        }
+
+        // FLAC takes 24 bits in the upper part of 32.
+        if (request.BitDepth is { } depth)
+        {
+            arguments.AddRange(["-sample_fmt", depth > 16 ? "s32" : "s16"]);
+        }
 
         // Parts that play one after the other need their place in the song's time.
         if (request is { KeepsPlaceInSong: true, Start: { } offset })
@@ -122,6 +141,8 @@ public sealed class FfmpegTranscoder(string ffmpegPath, int maximumAtOnce) : ITr
         arguments.AddRange(["-f", request.Format.Muxer, "pipe:1"]);
         return arguments;
     }
+
+    private static string Number(int number) => number.ToString(CultureInfo.InvariantCulture);
 
     private static string Seconds(TimeSpan time) => time.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
 }

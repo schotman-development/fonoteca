@@ -28,7 +28,7 @@ public sealed class SubsonicParameters
             return FromQuery(request);
         }
 
-        var body = await ReadBodyAsync(request).ConfigureAwait(false);
+        var body = await ReadBodyAsync(request, MaximumFormBytes).ConfigureAwait(false);
         return new SubsonicParameters(Parse(request.QueryString.Value).Concat(Parse(body)));
     }
 
@@ -93,10 +93,11 @@ public sealed class SubsonicParameters
         HttpMethods.IsPost(request.Method)
         && string.Equals(request.ContentType?.Split(';')[0].Trim(), FormContentType, StringComparison.OrdinalIgnoreCase);
 
-    // Only the size of the body is limited, not the count: a long playlist is one `songId` per song.
-    private static async Task<string> ReadBodyAsync(HttpRequest request)
+    /// <summary>The body as text, refused where it is longer than <paramref name="maximumBytes"/>.</summary>
+    // Only the size of a form is limited, not the count: a long playlist is one `songId` per song.
+    internal static async Task<string> ReadBodyAsync(HttpRequest request, int maximumBytes)
     {
-        if (request.ContentLength > MaximumFormBytes)
+        if (request.ContentLength > maximumBytes)
         {
             throw TooLarge();
         }
@@ -107,7 +108,7 @@ public sealed class SubsonicParameters
         while ((read = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted).ConfigureAwait(false)) > 0)
         {
             // A chunked body states no length, so it is counted as it arrives.
-            if (body.Length + read > MaximumFormBytes)
+            if (body.Length + read > maximumBytes)
             {
                 throw TooLarge();
             }

@@ -45,6 +45,37 @@ internal sealed class SignedLinks(TimeProvider time)
         return signed[..^1].Select(value => value.Value).ToList();
     }
 
+    /// <summary>
+    /// A word that carries these values, good for one <paramref name="subject"/> and for as long as
+    /// a link. No value may hold a dot.
+    /// </summary>
+    public string Seal(string purpose, string subject, params string[] values)
+    {
+        var expires = (time.GetUtcNow() + Lifetime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        string[] sealedValues = [.. values, expires];
+        return string.Join('.', sealedValues.Append(SignWord(purpose, subject, sealedValues)));
+    }
+
+    /// <summary>The values of a word made here for this subject and still good, or else null.</summary>
+    public IReadOnlyList<string>? Open(string purpose, string subject, string word)
+    {
+        var parts = word.Split('.');
+        if (parts.Length < 2)
+        {
+            return null;
+        }
+
+        var values = parts[..^1];
+        var given = Encoding.UTF8.GetBytes(parts[^1]);
+        return CryptographicOperations.FixedTimeEquals(given, Encoding.UTF8.GetBytes(SignWord(purpose, subject, values)))
+            && long.Parse(values[^1], CultureInfo.InvariantCulture) >= time.GetUtcNow().ToUnixTimeSeconds()
+            ? values[..^1]
+            : null;
+    }
+
+    private string SignWord(string purpose, string subject, IReadOnlyList<string> values) =>
+        Sign(purpose, values.Select(value => ("value", value)).Prepend(("subject", subject)));
+
     /// <summary>The values that name an account in a link.</summary>
     public static (string Name, string Value)[] Of(Account account) =>
         [("user", account.Username), ("account", account.Id)];

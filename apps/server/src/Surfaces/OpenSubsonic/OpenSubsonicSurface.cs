@@ -8,7 +8,9 @@ using Fonoteca.OpenSubsonic.Radio;
 using Fonoteca.OpenSubsonic.Retrieval;
 using Fonoteca.OpenSubsonic.Scanning;
 using Fonoteca.OpenSubsonic.Searching;
+using Fonoteca.OpenSubsonic.Similarity;
 using Fonoteca.OpenSubsonic.SystemInfo;
+using Fonoteca.OpenSubsonic.Transcoding;
 using Fonoteca.OpenSubsonic.Users;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,6 +33,7 @@ namespace Fonoteca.OpenSubsonic;
 /// <see cref="Fonoteca.Library.Insights.ILibraryInsights"/>,
 /// <see cref="Fonoteca.Library.Retrieval.IMediaFiles"/>,
 /// <see cref="Fonoteca.Library.Transcoding.ITranscoder"/>,
+/// <see cref="Fonoteca.Library.Similarity.ISonicSimilarity"/>,
 /// <see cref="Fonoteca.Library.Scan.ILibraryScan"/>,
 /// <see cref="Fonoteca.Library.Radio.IRadioStations"/> and
 /// <see cref="Fonoteca.Listening.Accounts.IAvatars"/>.
@@ -59,6 +62,8 @@ public static class OpenSubsonicSurface
         endpoints.MapAnnotationEndpoints();
         endpoints.MapRetrievalEndpoints();
         endpoints.MapHlsEndpoints();
+        endpoints.MapTranscodingEndpoints();
+        endpoints.MapSonicEndpoints();
         endpoints.MapCoverLinks();
         endpoints.MapScanEndpoints();
         endpoints.MapRadioEndpoints();

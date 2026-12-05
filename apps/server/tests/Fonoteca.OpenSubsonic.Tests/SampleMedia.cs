@@ -19,7 +19,18 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
 
     private static readonly Lazy<string> LockedPath = new(WriteLocked);
 
+    // A copy of its own: a test moves its time, which others signing the song must not see.
+    private static readonly Lazy<string> ChangingPath = new(() =>
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "changing song.wav");
+        File.Copy(SongPath.Value, path, overwrite: true);
+        return path;
+    });
+
     public static byte[] SongBytes => File.ReadAllBytes(SongPath.Value);
+
+    public static void TouchChangingSong() =>
+        File.SetLastWriteTimeUtc(ChangingPath.Value, File.GetLastWriteTimeUtc(ChangingPath.Value).AddMinutes(1));
 
     /// <summary>Makes everything here lie in the first root, so a scope without it finds nothing.</summary>
     public bool LivesInFirstRoot { get; init; }
@@ -36,6 +47,10 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
             "so-gone" => Song(SongPath.Value + ".gone"),
             "so-locked" => Song(LockedPath.Value),
             "so-unmeasured" => Song(SongPath.Value) with { Duration = null },
+
+            // Said to hold more than it does, so that what is asked of ffmpeg shows in what comes out.
+            "so-wide" => Song(SongPath.Value) with { Channels = 2, BitDepth = 24 },
+            "so-changing" => Song(ChangingPath.Value),
             _ => null,
         });
 
@@ -70,7 +85,13 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
         Task.FromResult(username == SurfaceUnderTest.Username ? new Avatar(Picture, "image/png") : null);
 
     private static SongFile Song(string path) =>
-        new(path, "wav", "audio/wav", SongKbps, TimeSpan.FromSeconds(Seconds));
+        new(path, "wav", "audio/wav", SongKbps, TimeSpan.FromSeconds(Seconds))
+        {
+            Codec = "pcm_s16le",
+            Channels = 1,
+            SampleRate = 44100,
+            BitDepth = 16,
+        };
 
     // A file nobody may read.
     private static string WriteLocked()

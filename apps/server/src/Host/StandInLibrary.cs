@@ -4,14 +4,30 @@ using Fonoteca.Library.Lists;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
+using Fonoteca.Library.Similarity;
 
 namespace Fonoteca.Host;
 
 /// <summary>A library with nothing in it, until the Library module can scan one.</summary>
 internal sealed class StandInLibrary
     : ILibraryFolders, ILibraryCatalogue, ILibraryLists, ILibrarySearch, IMediaFiles, ILibraryScan,
-        ILibraryInsights
+        ILibraryInsights, ISonicSimilarity
 {
+    public Task<IReadOnlyList<SimilarSong>?> FindSimilarAsync(
+        string songId,
+        int count,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SimilarSong>?>(null);
+
+    public Task<IReadOnlyList<SimilarSong>?> FindPathAsync(
+        string startSongId,
+        string endSongId,
+        int count,
+        MusicScope scope,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SimilarSong>?>(null);
+
     public Task<ArtistInsight?> FindArtistInsightAsync(
         string id,
         SimilarArtistQuery query,

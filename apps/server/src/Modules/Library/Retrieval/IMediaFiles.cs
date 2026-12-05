@@ -31,13 +31,23 @@ public interface IMediaFiles
         CancellationToken cancellationToken);
 }
 
-/// <summary><see cref="FullPath"/> is absolute; <see cref="Suffix"/> has no dot.</summary>
+/// <summary>
+/// <see cref="FullPath"/> is absolute; <see cref="Suffix"/> has no dot. <see cref="Codec"/> is
+/// named as ffprobe names it.
+/// </summary>
 public sealed record SongFile(
     string FullPath,
     string Suffix,
     string ContentType,
     int? BitRateKbps = null,
-    TimeSpan? Duration = null);
+    TimeSpan? Duration = null)
+{
+    public string? Codec { get; init; }
+    public string? Profile { get; init; }
+    public int? Channels { get; init; }
+    public int? SampleRate { get; init; }
+    public int? BitDepth { get; init; }
+}
 
 /// <summary>
 /// <see cref="ContentType"/> is that of a raster image: a cover comes out of a file anybody may
