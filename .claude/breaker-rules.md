@@ -284,3 +284,33 @@ R116. The audio sent decodes with `transcodeStream`'s codec, channels, sample ra
 R117. For `getSonicSimilarTracks` and `findSonicPath`: a missing id is error 10; an unknown or unseen song, or an id that is no song, is 70; a song with no analysis gets an empty `sonicMatch`; the analysis is asked for at most `count` (default 10 and 25, at most 500, a path at least 2); each `similarity` is 0 to 1 or exactly -1; entries carry the caller's own star, rating and play count. The order, the length of the list, folder limits on entries and a path's two ends are the analysis's job, not the surface's. Entry: `getSonicSimilarTracks`, `findSonicPath`.
 
 R118. `getOpenSubsonicExtensions` lists `transcoding` and `sonicSimilarity` once each with versions `[1]`, in XML, JSON and JSONP, signed in or not. Entry: `getOpenSubsonicExtensions`.
+
+## 2026-12-05: the library scan
+
+Request: "go", accepting "the Library scan next: walk a music folder, read the files' tags, build an index, and answer
+browsing from it", with the decisions in DESIGN.md. Rules approved by Chris; R120 as Chris decided it (links in the
+music folders are trusted).
+
+R119. A scan that cannot see files removes nothing. When a root is missing or emptied, a folder or file is unreadable, or ffmpeg/ffprobe cannot run, everything seen before stays, with the same ids, stars and song count. Entry: `startScan`, then `getScanStatus`, `getIndexes`, `getAlbum`, `search3`, `getStarred2`.
+
+R120. Whoever can write in a music folder is trusted, links included. No path or id a client gives reaches a file the library did not list. Entry: `stream`, `download`, `getCoverArt`, `getLyricsBySongId`, `getLyrics`, `getMusicDirectory`.
+
+R121. Tags and file names are untrusted. A hostile file never stops the scan, the other files are still indexed, and every later answer is valid XML and JSON with no negative number where a count, track or year is meant. Entry: `startScan`, then every browse, list and search method.
+
+R122. A song's id follows its audio. Changing only tags keeps the id and its stars. Different audio never shares an id. Identical audio in two albums is one id listed in both, and asking by that id serves a copy the caller is allowed to see. Entry: `getAlbum`, `getSong`, `stream`, `star`, `getStarred2`.
+
+R123. Ids depend on the files alone. Rescanning, dropping the index and rebuilding it, or stopping the server mid-scan and scanning again all give the same ids, and no file is indexed twice. Albums in two folders are two albums even with the same tags; identical audio is one song id in both (reworded by Chris, 2026-12-05). Entry: `startScan`, a restart, a dropped `library` schema; `search3` with an empty query, `getArtists`, `getAlbumList2`.
+
+R124. An album is exactly the files in one album folder that share an album tag (ignoring case, accents and outer spaces). Subfolders named like `CD1`, `Disc 2` or `Disk 3` count as the album folder; any other subfolder is an album folder of its own, not part of its parent (reworded by Chris, 2026-12-05). A file without an album tag is in no album. Entry: `getAlbum`, `getAlbumList2`.
+
+R125. When an album folder is moved or renamed inside the music folders with the same songs in it, then scanned, the album's stars and ratings move to its new id and none is left on the old one. A move that also adds or removes songs need not carry them. Entry: `star albumId`, move, `startScan`, `getStarred2`, `getAlbum`.
+
+R126. An artist with a MusicBrainz artist id is that id. Without one it is the name, ignoring case and accents. A name without an id joins a tagged artist only where exactly one has that name; with two or more it stays an artist of its own. Entry: `getArtists`, `getArtist`.
+
+R127. After a finished scan, added and deleted files in readable folders show, and so does a change to a file whose size or modification time changed (reworded by Chris, 2026-12-05; a change keeping both is not seen). A deleted song's id answers error 70 everywhere and leaves every list and the count. Exception: a music folder left with no audio at all is treated as unmounted and nothing is removed. Entry: `startScan`, then `getSong`, `stream`, `search3`, `getScanStatus`.
+
+R128. After a finished scan, `stream` and `download` never send, under a song id, audio other than that id's. Between a file being replaced and the next scan, the new bytes may be sent. Entry: `stream format=raw`, `download`.
+
+R129. `getCoverArt` serves only bytes beginning as JPEG, PNG, GIF or WebP, always under that image type with `nosniff`, whatever the image files or the type stated inside an audio file claim. A broken image may be served (reworded by Chris, 2026-12-05). Entry: `getCoverArt`.
+
+R130. Only one scan runs at a time. `startScan` during a scan, or a timer tick during one, starts no second scan, and no file is indexed twice. Entry: `startScan` in parallel, `Library__ScanInterval`.

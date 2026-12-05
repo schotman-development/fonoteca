@@ -200,6 +200,28 @@ Payload types stay true to the spec (2026-12-02). Fields of Fonoteca's own exten
 later, each with its extension. The current server's 13 extensions of its own are a list of features
 only: each is designed anew when its feature is built, and the client follows (2026-12-05).
 
+## Library scan
+
+Chris chose (2026-12-05):
+
+- The index lives in PostgreSQL, in its own schema, through EF Core with migrations from the start.
+  Tags and audio properties are read with ATL.NET.
+- It reads only what the files and their folders say. No MusicBrainz, AcoustID or analysis.
+- An album is the files in one album folder (disc subfolders included) that share an album tag.
+- A song's id is a hash of its audio. Files with identical audio share the id and appear in each
+  of their albums; asking for the song by id answers with one of them.
+- An album's id comes from its folder and album tag. A scan that sees an album move tells
+  Listening, so hearts follow.
+- An artist is the MusicBrainz artist id, else the name ignoring case and accents; a name without
+  an id joins the tagged artist where exactly one has that name.
+- The scan runs at start, on `startScan`, and on a timer set in the configuration, off unless set.
+- A scan saves wholly new files as it goes (every 500 read); what changed, left or moved is
+  decided at the end. Only rows that differ are written.
+- This piece covers everything the index backs: browsing, scan status, streaming, download, covers,
+  lyrics, the album and song lists and search. Artist insights and sonic similarity stay empty.
+- Names starting with exactly one dot are skipped; two or more are read ("...And Justice for All").
+- Links in a music folder are followed for files: whoever can write there is trusted.
+
 ## Open
 
 - Facts no tag holds today (other editions and their track lists, refusals, artist relations):
