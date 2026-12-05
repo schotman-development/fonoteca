@@ -171,6 +171,32 @@ internal sealed class StandInListening(TimeProvider time) : IHearts, IRatings, I
         return Task.CompletedTask;
     }
 
+    /// <summary>Everything kept about an album, under the id it has now.</summary>
+    public void Rename(string oldId, string newId)
+    {
+        foreach (var key in _hearts.Keys.Where(key => key.Id == oldId))
+        {
+            if (_hearts.TryRemove(key, out var at))
+            {
+                _hearts.TryAdd((key.Username, newId), at);
+            }
+        }
+
+        foreach (var key in _ratings.Keys.Where(key => key.Id == oldId))
+        {
+            if (_ratings.TryRemove(key, out var rating))
+            {
+                _ratings.TryAdd((key.Username, newId), rating);
+            }
+        }
+
+        foreach (var username in _plays.Keys)
+        {
+            _plays[username] = new ConcurrentQueue<Play>(_plays[username]
+                .Select(play => play.AlbumId == oldId ? play with { AlbumId = newId } : play));
+        }
+    }
+
     /// <summary>Drops all that was an account's.</summary>
     public void Forget(string username)
     {

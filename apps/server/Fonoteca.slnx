@@ -3,5 +3,6 @@
   <Project Path="src/Modules/Library/Fonoteca.Library.csproj" />
   <Project Path="src/Modules/Listening/Fonoteca.Listening.csproj" />
   <Project Path="src/Surfaces/OpenSubsonic/Fonoteca.OpenSubsonic.csproj" />
+  <Project Path="tests/Fonoteca.Library.Tests/Fonoteca.Library.Tests.csproj" />
   <Project Path="tests/Fonoteca.OpenSubsonic.Tests/Fonoteca.OpenSubsonic.Tests.csproj" />
 </Solution>

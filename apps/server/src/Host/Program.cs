@@ -1,11 +1,8 @@
 using Fonoteca.Host;
-using Fonoteca.Library.Browsing;
+using Fonoteca.Library;
 using Fonoteca.Library.Insights;
-using Fonoteca.Library.Lists;
 using Fonoteca.Library.Radio;
-using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
-using Fonoteca.Library.Search;
 using Fonoteca.Library.Similarity;
 using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening.Accounts;
@@ -28,18 +25,18 @@ var accounts = new StandInAccounts(listening, playlists);
 builder.Services.AddSingleton<IAccountAuthentication>(accounts);
 builder.Services.AddSingleton<IAccounts>(accounts);
 builder.Services.AddSingleton<IAvatars>(accounts);
-var library = new StandInLibrary();
-builder.Services.AddSingleton<ILibraryFolders>(library);
-builder.Services.AddSingleton<ILibraryCatalogue>(library);
-builder.Services.AddSingleton<ILibraryLists>(library);
-builder.Services.AddSingleton<ILibrarySearch>(library);
-builder.Services.AddSingleton<IMediaFiles>(library);
-builder.Services.AddSingleton<ILibraryInsights>(library);
-builder.Services.AddSingleton<ILibraryScan>(library);
-builder.Services.AddSingleton<ISonicSimilarity>(library);
+builder.Services.AddSingleton<ILibraryInsights, StandInInsights>();
+builder.Services.AddSingleton<ISonicSimilarity, StandInInsights>();
+
+var libraryOptions = builder.Configuration.GetSection("Library").Get<LibraryOptions>() ?? new LibraryOptions();
+var connectionString = builder.Configuration.GetConnectionString("Library")
+    ?? throw new InvalidOperationException("ConnectionStrings:Library names the PostgreSQL database and is not set.");
+builder.Services.AddLibrary(libraryOptions, connectionString);
+builder.Services.AddSingleton<IAlbumMoves>(new ListeningFollowsAlbums(listening));
+builder.Services.AddHostedService<ScanSchedule>();
 builder.Services.AddSingleton<IRadioStations>(new StandInRadioStations());
 builder.Services.AddSingleton<ITranscoder>(
-    new FfmpegTranscoder(builder.Configuration["Ffmpeg"] ?? "ffmpeg", Environment.ProcessorCount));
+    new FfmpegTranscoder(libraryOptions.FfmpegPath, Environment.ProcessorCount));
 builder.Services.AddSingleton<IHearts>(listening);
 builder.Services.AddSingleton<IRatings>(listening);
 builder.Services.AddSingleton<IPlayHistory>(listening);
@@ -50,7 +47,11 @@ builder.Services.AddOpenSubsonic();
 // ASP.NET's request log prints the query string, which carries the client's credentials.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
+// Every query of every scan and request otherwise.
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
+
 var app = builder.Build();
+await app.Services.MigrateLibraryAsync().ConfigureAwait(false);
 app.MapOpenSubsonic();
 accounts.CreateFirstAccount();
-app.Run();
+await app.RunAsync().ConfigureAwait(false);
