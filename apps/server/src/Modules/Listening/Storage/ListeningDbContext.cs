@@ -12,6 +12,7 @@ internal sealed class ListeningDbContext(DbContextOptions<ListeningDbContext> op
     public DbSet<HeartRow> Hearts => Set<HeartRow>();
     public DbSet<RatingRow> Ratings => Set<RatingRow>();
     public DbSet<PlayRow> Plays => Set<PlayRow>();
+    public DbSet<ListenBrainzLinkRow> ListenBrainzLinks => Set<ListenBrainzLinkRow>();
     public DbSet<PlaylistRow> Playlists => Set<PlaylistRow>();
     public DbSet<PlayQueueRow> PlayQueues => Set<PlayQueueRow>();
 
@@ -47,6 +48,12 @@ internal sealed class ListeningDbContext(DbContextOptions<ListeningDbContext> op
             play.HasIndex(row => new { row.AccountId, row.AlbumId });
             play.HasIndex(row => row.AlbumId);
             OwnedBy(play);
+        });
+        modelBuilder.Entity<ListenBrainzLinkRow>(link =>
+        {
+            link.ToTable("listenbrainz_links");
+            link.HasKey(row => row.AccountId);
+            OwnedBy(link);
         });
         modelBuilder.Entity<PlaylistRow>(playlist =>
         {

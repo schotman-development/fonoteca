@@ -5,6 +5,7 @@ using Fonoteca.Library.Scan;
 using Fonoteca.Library.Similarity;
 using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening;
+using Fonoteca.Listening.ListenBrainz;
 using Fonoteca.OpenSubsonic;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +22,8 @@ var connectionString = builder.Configuration.GetConnectionString("Library")
     ?? throw new InvalidOperationException("ConnectionStrings:Library names the PostgreSQL database and is not set.");
 builder.Services.AddLibrary(libraryOptions, connectionString);
 builder.Services.AddSingleton<IAlbumMoves, ListeningFollowsAlbums>();
+builder.Services.AddSingleton<IListenedTracks, ListenedTracksFromLibrary>();
+builder.Services.AddHostedService<ListenBrainzSchedule>();
 builder.Services.AddHostedService<ScanSchedule>();
 builder.Services.AddSingleton<ITranscoder>(
     new FfmpegTranscoder(libraryOptions.FfmpegPath, Environment.ProcessorCount));

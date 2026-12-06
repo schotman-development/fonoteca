@@ -43,6 +43,22 @@ internal sealed class PlayRow : IOwnedRow
     public required string SongId { get; init; }
     public string? AlbumId { get; init; }
     public DateTimeOffset At { get; init; }
+
+    /// <summary>Taken in from ListenBrainz, so it is never sent back.</summary>
+    public bool IsImported { get; init; }
+}
+
+/// <summary>An account's ListenBrainz: who it is there and the token it sends with.</summary>
+internal sealed class ListenBrainzLinkRow : IOwnedRow
+{
+    public required string AccountId { get; init; }
+    public required string ListenBrainzUser { get; set; }
+
+    /// <summary>The token, sealed by <see cref="Accounts.PasswordVault"/>.</summary>
+    public required byte[] Token { get; set; }
+
+    /// <summary>The last of the account's plays that was sent or passed over; later ones are still to send.</summary>
+    public long SentThroughPlayId { get; set; }
 }
 
 internal sealed class PlaylistRow

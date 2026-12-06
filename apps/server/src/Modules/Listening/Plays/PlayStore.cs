@@ -1,4 +1,5 @@
 using Fonoteca.Listening.Accounts;
+using Fonoteca.Listening.ListenBrainz;
 using Fonoteca.Listening.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,6 +8,7 @@ namespace Fonoteca.Listening.Plays;
 internal sealed class PlayStore(
     IDbContextFactory<ListeningDbContext> database,
     PlayingBoard playing,
+    ListenBrainzSignal listenBrainz,
     TimeProvider time) : IPlayHistory
 {
     public async Task<IReadOnlyList<string>> GetMostPlayedAlbumsAsync(
@@ -62,6 +64,7 @@ internal sealed class PlayStore(
             At = play.At,
         }));
         await AccountGone.IgnoreAsync(() => context.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+        listenBrainz.Played(account.Id);
     }
 
     public Task StartPlayingAsync(
@@ -72,6 +75,7 @@ internal sealed class PlayStore(
         CancellationToken cancellationToken)
     {
         playing.List(account, songId, playerName, songLength, NowPlayingSpan.Of(songLength), timeline: null);
+        listenBrainz.Playing(account.Id, songId);
         return Task.CompletedTask;
     }
 
@@ -82,6 +86,11 @@ internal sealed class PlayStore(
         {
             var listedFor = PlaybackRules.ListedFor(timeline, report.SongLength);
             playing.List(account, report.SongId, report.PlayerName, report.SongLength, listedFor, timeline);
+            if (timeline.State is PlaybackState.Starting or PlaybackState.Playing)
+            {
+                listenBrainz.Playing(account.Id, report.SongId);
+            }
+
             return;
         }
 

@@ -25,6 +25,7 @@ public static class LibraryModule
         services.AddSingleton<ILibraryCatalogue, LibraryCatalogue>();
         services.AddSingleton<ILibraryFolders, LibraryFolders>();
         services.AddSingleton<ILibraryLists, LibraryLists>();
+        services.AddSingleton<ILibraryRecordings, LibraryRecordings>();
         services.AddSingleton<ILibrarySearch, LibrarySearch>();
         services.AddSingleton<IMediaFiles, MediaFiles>();
         services.AddSingleton<IRadioStations>(

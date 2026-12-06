@@ -29,6 +29,9 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
             song.HasIndex(row => row.SongId);
             song.HasIndex(row => row.AlbumId);
             song.HasIndex(row => row.FolderId);
+            song.Property(row => row.RecordingId)
+                .HasComputedColumnSql("\"Song\" ->> 'MusicBrainzId'", stored: true);
+            song.HasIndex(row => row.RecordingId);
             AsJson(song, row => row.Song);
             AsJson(song, row => row.Facts);
         });

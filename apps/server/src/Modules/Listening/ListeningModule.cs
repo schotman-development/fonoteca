@@ -1,6 +1,7 @@
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Albums;
 using Fonoteca.Listening.Hearts;
+using Fonoteca.Listening.ListenBrainz;
 using Fonoteca.Listening.Playlists;
 using Fonoteca.Listening.PlayQueues;
 using Fonoteca.Listening.Plays;
@@ -23,6 +24,11 @@ public static class ListeningModule
         services.AddDbContextFactory<ListeningDbContext>(
             builder => ListeningDbContext.Configure(builder, connectionString));
         services.AddSingleton(new PasswordVault(options.ReadPasswordKey()));
+        services.TryAddSingleton(_ => new ListenBrainzClient(new SocketsHttpHandler(), new Uri(options.ListenBrainzUrl)));
+        services.AddSingleton<ListenBrainzSignal>();
+        services.AddSingleton<IListenBrainzRelay, ListenBrainzRelay>();
+        services.AddSingleton<IListenBrainzLinks, ListenBrainzLinkStore>();
+        services.AddSingleton<IListenBrainzImport, ListenBrainzImporter>();
         services.AddSingleton<PlayingBoard>();
         services.AddSingleton<AccountStore>();
         services.AddSingleton<IAccountAuthentication>(services => services.GetRequiredService<AccountStore>());

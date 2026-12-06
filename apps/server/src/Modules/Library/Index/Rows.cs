@@ -29,6 +29,10 @@ internal sealed class SongRow : IRooted
     public required string[] GenreKeys { get; init; }
     public required string[] ArtistIds { get; init; }
     public required string TitleKey { get; init; }
+
+    /// <summary>The recording's MusicBrainz id, which the database reads out of <see cref="Song"/>.</summary>
+    public string? RecordingId { get; private set; }
+
     public required string ArtistKey { get; init; }
     public required string SearchText { get; init; }
     public string? CoverPath { get; init; }

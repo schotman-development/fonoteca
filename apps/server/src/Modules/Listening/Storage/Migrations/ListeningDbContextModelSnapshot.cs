@@ -78,6 +78,27 @@ namespace Fonoteca.Listening.Storage.Migrations
                     b.ToTable("hearts", "listening");
                 });
 
+            modelBuilder.Entity("Fonoteca.Listening.Storage.ListenBrainzLinkRow", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ListenBrainzUser")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("SentThroughPlayId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Token")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("AccountId");
+
+                    b.ToTable("listenbrainz_links", "listening");
+                });
+
             modelBuilder.Entity("Fonoteca.Listening.Storage.PlayQueueRow", b =>
                 {
                     b.Property<string>("AccountId")
@@ -122,6 +143,9 @@ namespace Fonoteca.Listening.Storage.Migrations
 
                     b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsImported")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("SongId")
                         .IsRequired()
@@ -194,6 +218,15 @@ namespace Fonoteca.Listening.Storage.Migrations
                 });
 
             modelBuilder.Entity("Fonoteca.Listening.Storage.HeartRow", b =>
+                {
+                    b.HasOne("Fonoteca.Listening.Storage.AccountRow", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fonoteca.Listening.Storage.ListenBrainzLinkRow", b =>
                 {
                     b.HasOne("Fonoteca.Listening.Storage.AccountRow", null)
                         .WithMany()

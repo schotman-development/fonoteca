@@ -192,6 +192,11 @@ namespace Fonoteca.Library.Index.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("RecordingId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("\"Song\" ->> 'MusicBrainzId'", true);
+
                     b.Property<int>("RootId")
                         .HasColumnType("integer");
 
@@ -225,6 +230,8 @@ namespace Fonoteca.Library.Index.Migrations
                     b.HasIndex("AlbumId");
 
                     b.HasIndex("FolderId");
+
+                    b.HasIndex("RecordingId");
 
                     b.HasIndex("SongId");
 

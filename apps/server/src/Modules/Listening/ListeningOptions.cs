@@ -14,6 +14,9 @@ public sealed class ListeningOptions
     /// <summary>The key itself as base64.</summary>
     public string? PasswordKey { get; set; }
 
+    /// <summary>Where ListenBrainz is, as a web address.</summary>
+    public string ListenBrainzUrl { get; set; } = "https://api.listenbrainz.org/";
+
     internal byte[] ReadPasswordKey()
     {
         if ((PasswordKeyFile is null) == (PasswordKey is null))

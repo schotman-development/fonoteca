@@ -58,11 +58,16 @@ internal sealed class TestListening : IAsyncDisposable
     /// <summary>The connection string of this test's database.</summary>
     public string Database { get; private set; } = "";
 
-    public static async Task<TestListening> CreateAsync(Postgres postgres, string? key = null, string? database = null)
+    public static async Task<TestListening> CreateAsync(
+        Postgres postgres,
+        string? key = null,
+        string? database = null,
+        Action<IServiceCollection>? configure = null)
     {
         var listening = new TestListening { Database = database ?? postgres.NewDatabase() };
-        listening._services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(listening.Clock)
+        var services = new ServiceCollection().AddLogging().AddSingleton<TimeProvider>(listening.Clock);
+        configure?.Invoke(services);
+        listening._services = services
             .AddListening(new ListeningOptions { PasswordKey = key ?? Key }, listening.Database)
             .BuildServiceProvider();
         await listening.Services.MigrateListeningAsync(TestContext.Current.CancellationToken);
