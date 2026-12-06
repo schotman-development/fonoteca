@@ -3,8 +3,9 @@ using Fonoteca.Library.Index;
 namespace Fonoteca.Library.Scan;
 
 /// <summary>
-/// The albums that are gone under one id and back under another: the same songs, where exactly one
-/// album left and one arrived with them.
+/// The albums that are gone under one id and whose songs all sit together in one album now, a new
+/// one or one that took them in. Twins, albums of the same songs, are never carried: nothing says
+/// which one is which.
 /// </summary>
 internal static class AlbumMoves
 {
@@ -14,21 +15,19 @@ internal static class AlbumMoves
     {
         var old = SongsByAlbum(before);
         var current = SongsByAlbum(after);
-        var gone = old.Where(album => !current.ContainsKey(album.Key)).ToLookup(album => album.Value, album => album.Key);
-        var arrived = current.Where(album => !old.ContainsKey(album.Key))
-            .ToLookup(album => album.Value, album => album.Key);
+        var gone = old.Where(album => !current.ContainsKey(album.Key)).ToList();
+        var twins = gone.GroupBy(album => album.Value).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
 
         return gone
-            .Where(songs => songs.Count() == 1 && arrived[songs.Key].Count() == 1)
-            .Select(songs => (songs.Single(), arrived[songs.Key].Single()))
+            .Where(album => !twins.Contains(album.Value))
+            .Select(album => (From: album.Key, Holders: current.Where(each => album.Value.IsSubsetOf(each.Value)).ToList()))
+            .Where(move => move.Holders.Count == 1)
+            .Select(move => (move.From, move.Holders.Single().Key))
             .ToList();
     }
 
-    /// <summary>Each album's songs, written so that equal sets compare equal.</summary>
-    private static Dictionary<string, string> SongsByAlbum(IReadOnlyList<SongRow> songs) =>
+    private static Dictionary<string, HashSet<string>> SongsByAlbum(IReadOnlyList<SongRow> songs) =>
         songs.Where(song => song.AlbumId is not null)
             .GroupBy(song => song.AlbumId!)
-            .ToDictionary(
-                album => album.Key,
-                album => string.Join(' ', album.Select(song => song.SongId).Distinct().Order(StringComparer.Ordinal)));
+            .ToDictionary(album => album.Key, album => album.Select(song => song.SongId).ToHashSet());
 }

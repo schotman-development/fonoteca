@@ -43,12 +43,12 @@ internal sealed class RatingStore(IDbContextFactory<ListeningDbContext> database
             return;
         }
 
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await AccountGone.IgnoreAsync(() => context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO listening.ratings ("AccountId", "ItemId", "Value")
             SELECT {account.Id}, id, {rating} FROM unnest({rated}) AS id
             ON CONFLICT ("AccountId", "ItemId") DO UPDATE SET "Value" = EXCLUDED."Value"
             """,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken)).ConfigureAwait(false);
     }
 }

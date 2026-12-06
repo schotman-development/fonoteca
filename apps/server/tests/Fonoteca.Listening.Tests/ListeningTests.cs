@@ -162,6 +162,25 @@ public sealed class ListeningTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task AccountDeletedMidWriteLosesTheWriteWithoutAnError()
+    {
+        await using var listening = await TestListening.CreateAsync(postgres);
+        await listening.AddAccountAsync("root", AccountRoles.Admin);
+        var gone = await listening.AddAccountAsync("ann");
+        await listening.Get<IAccounts>().DeleteAsync("ann", Cancel);
+
+        await listening.Get<IHearts>().AddAsync(gone, ["so-1"], Cancel);
+        await listening.Get<IRatings>().SetAsync(gone, ["so-1"], 4, Cancel);
+        await listening.Get<IPlayHistory>().RecordAsync(gone, [new Play("so-1", "al-1", TestClock.Now)], Cancel);
+        await listening.Get<IPlayQueues>().SaveAsync(gone, new PlayQueueState(["so-1"], 0, 0), "phone", Cancel);
+        var made = await listening.Get<IPlaylists>().AddAsync("ann", "Mine", ["so-1"], Cancel);
+
+        Assert.Equal("Mine", made.Name);
+        Assert.Null(await listening.Get<IPlaylists>().FindAsync(made.Id, Cancel));
+        Assert.Empty(await listening.Get<IPlaylists>().GetAllAsync(Cancel));
+    }
+
+    [Fact]
     public async Task TheFirstAdminIsMadeOnceAndItsPasswordSignsIn()
     {
         await using var listening = await TestListening.CreateAsync(postgres);

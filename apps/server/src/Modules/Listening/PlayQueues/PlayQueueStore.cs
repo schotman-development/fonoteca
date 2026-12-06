@@ -29,7 +29,7 @@ internal sealed class PlayQueueStore(IDbContextFactory<ListeningDbContext> datab
     {
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var songIds = queue.SongIds.ToArray();
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await AccountGone.IgnoreAsync(() => context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO listening.play_queues ("AccountId", "SongIds", "CurrentIndex", "PositionMilliseconds", "ChangedBy", "Changed")
             VALUES ({account.Id}, {songIds}, {queue.CurrentIndex}, {queue.PositionMilliseconds}, {changedBy}, {time.GetUtcNow()})
@@ -40,6 +40,6 @@ internal sealed class PlayQueueStore(IDbContextFactory<ListeningDbContext> datab
                 "ChangedBy" = EXCLUDED."ChangedBy",
                 "Changed" = EXCLUDED."Changed"
             """,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken)).ConfigureAwait(false);
     }
 }

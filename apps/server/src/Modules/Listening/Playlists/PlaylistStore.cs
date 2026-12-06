@@ -50,20 +50,35 @@ internal sealed class PlaylistStore(IDbContextFactory<ListeningDbContext> databa
         var ownerId = await context.Accounts
             .Where(account => account.Username == owner)
             .Select(account => account.Id)
-            .SingleAsync(cancellationToken)
+            .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
         var now = time.GetUtcNow();
-        context.Playlists.Add(new PlaylistRow
+        var playlist = new SavedPlaylist
         {
             Id = $"pl-{Guid.CreateVersion7():n}",
-            OwnerId = ownerId,
             Name = name,
+            Owner = owner,
             SongIds = [.. songIds],
             Created = now,
             Changed = now,
-        });
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return (await FindAsync(context.Playlists.Local.Single().Id, cancellationToken).ConfigureAwait(false))!;
+        };
+
+        // An owner gone by now keeps nothing, and the caller still gets the playlist it asked for.
+        if (ownerId is not null)
+        {
+            context.Playlists.Add(new PlaylistRow
+            {
+                Id = playlist.Id,
+                OwnerId = ownerId,
+                Name = name,
+                SongIds = [.. songIds],
+                Created = now,
+                Changed = now,
+            });
+            await AccountGone.IgnoreAsync(() => context.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+        }
+
+        return playlist;
     }
 
     public async Task<SavedPlaylist?> ChangeAsync(

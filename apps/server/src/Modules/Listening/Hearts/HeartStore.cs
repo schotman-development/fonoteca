@@ -22,13 +22,13 @@ internal sealed class HeartStore(IDbContextFactory<ListeningDbContext> database,
     {
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await AccountGone.IgnoreAsync(() => context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO listening.hearts ("AccountId", "ItemId", "At")
             SELECT {account.Id}, id, {now} FROM unnest({ids.ToArray()}) AS id
             ON CONFLICT DO NOTHING
             """,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken)).ConfigureAwait(false);
     }
 
     public async Task RemoveAsync(Account account, IReadOnlyList<string> ids, CancellationToken cancellationToken)

@@ -151,6 +151,39 @@ public sealed class ScanTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task TellsWhereAnAlbumWentWhenItJoinedAnother()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        library.Add(1, "A/One/01.flac", 500, "title=One", "album=Album", "artist=A");
+        var second = library.Add(1, "A/Two/02.flac", 600, "title=Two", "album=Other", "artist=A");
+        await library.ScanAsync();
+        var songs = await Songs(library);
+        var joined = songs.Single(song => song.Title == "One").AlbumId!;
+        var gone = songs.Single(song => song.Title == "Two").AlbumId!;
+
+        TestLibrary.Retag(second, "album=Album");
+        File.Move(second, Path.Combine(library.Root(1), "A/One/02.flac"));
+        await library.ScanAsync();
+
+        Assert.Equal([(gone, joined)], library.Moves);
+    }
+
+    [Fact]
+    public async Task TellsOfNoMoveWhenAnAlbumsSongsWentSeparateWays()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        library.Add(1, "A/One/01.flac", 500, "title=One", "album=Album", "artist=A");
+        var second = library.Add(1, "A/One/02.flac", 600, "title=Two", "album=Album", "artist=A");
+        await library.ScanAsync();
+
+        TestLibrary.Retag(second, "album=Elsewhere");
+        File.Move(second, Path.Combine(library.Root(1), "A/Other.flac"));
+        await library.ScanAsync();
+
+        Assert.Empty(library.Moves);
+    }
+
+    [Fact]
     public async Task KeepsWhatItCannotSeeAndDropsWhatIsGone()
     {
         await using var library = await TestLibrary.CreateAsync(postgres);

@@ -61,7 +61,7 @@ internal sealed class PlayStore(
             AlbumId = play.AlbumId,
             At = play.At,
         }));
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await AccountGone.IgnoreAsync(() => context.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
     }
 
     public Task StartPlayingAsync(
