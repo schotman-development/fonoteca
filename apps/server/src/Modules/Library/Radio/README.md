@@ -1,5 +1,4 @@
 # Radio
 
-Internet radio stations, kept as files beside the music.
-
-Only the interface the surfaces ask (`IRadioStations`) exists so far.
+Internet radio stations: one XSPF file each in `Radio/` of the first music root, so they go wherever
+the music goes. A station's id is `ir-` and its file's name.

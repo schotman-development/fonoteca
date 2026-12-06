@@ -1,6 +1,7 @@
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Index;
 using Fonoteca.Library.Lists;
+using Fonoteca.Library.Radio;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
@@ -26,6 +27,8 @@ public static class LibraryModule
         services.AddSingleton<ILibraryLists, LibraryLists>();
         services.AddSingleton<ILibrarySearch, LibrarySearch>();
         services.AddSingleton<IMediaFiles, MediaFiles>();
+        services.AddSingleton<IRadioStations>(
+            new XspfRadioStations(options.Roots.Count == 0 ? null : Path.Combine(options.Roots[0].Path, "Radio")));
         return services;
     }
 

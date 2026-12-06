@@ -1,7 +1,6 @@
 using Fonoteca.Host;
 using Fonoteca.Library;
 using Fonoteca.Library.Insights;
-using Fonoteca.Library.Radio;
 using Fonoteca.Library.Scan;
 using Fonoteca.Library.Similarity;
 using Fonoteca.Library.Transcoding;
@@ -23,7 +22,6 @@ var connectionString = builder.Configuration.GetConnectionString("Library")
 builder.Services.AddLibrary(libraryOptions, connectionString);
 builder.Services.AddSingleton<IAlbumMoves, ListeningFollowsAlbums>();
 builder.Services.AddHostedService<ScanSchedule>();
-builder.Services.AddSingleton<IRadioStations>(new StandInRadioStations());
 builder.Services.AddSingleton<ITranscoder>(
     new FfmpegTranscoder(libraryOptions.FfmpegPath, Environment.ProcessorCount));
 builder.Services.AddOpenSubsonic();
