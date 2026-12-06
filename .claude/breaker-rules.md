@@ -314,3 +314,28 @@ R128. After a finished scan, `stream` and `download` never send, under a song id
 R129. `getCoverArt` serves only bytes beginning as JPEG, PNG, GIF or WebP, always under that image type with `nosniff`, whatever the image files or the type stated inside an audio file claim. A broken image may be served (reworded by Chris, 2026-12-05). Entry: `getCoverArt`.
 
 R130. Only one scan runs at a time. `startScan` during a scan, or a timer tick during one, starts no second scan, and no file is indexed twice. Entry: `startScan` in parallel, `Library__ScanInterval`.
+
+## 2026-12-06: Listening storage
+
+Request: "go", accepting "Listening in PostgreSQL" as the next piece, with the decisions in DESIGN.md. Rules approved by
+Chris; R133 with the start check Claude proposed; R138 with the new id's marks staying.
+
+R131. Whatever was stored survives a restart with the same key: accounts, roles, passwords (as `p`, `p=enc:` and `t` with `s`, non-ASCII ones included), hearts with their first `starred` time, ratings, plays (`playCount`, `played`, `frequent`, `recent`), playlists (owner, name, comment, public, song order) and play queues (entries, `current`, `position`, `changedBy`). Only `getNowPlaying` comes back empty. Entry: every `/rest` write, a restart, then the reads; also `changePassword` just before the restart.
+
+R132. No password and no key is readable at rest or in output. No row in the `listening` schema holds a password in plain text, hex, base64 or md5, nor the key. The console prints no password except the first admin's single line, and never the key. Entry: `createUser`, `updateUser`, `changePassword`, a dump of schema `listening`, the console output.
+
+R133. The server starts only with exactly one of `Listening__PasswordKeyFile` and `Listening__PasswordKey`, holding base64 of exactly 32 bytes; white space around it, such as a file's line ending, is ignored (reworded by Chris, 2026-12-06). Anything else (neither, both, a missing file, bad base64, 31 or 33 bytes) exits non-zero, serves no `/rest` request and changes no row. A different valid key, with accounts stored, also refuses to start, so no sign-in answers 500 and no stored password is overwritten; the original key works again later. Entry: host start with varied settings, then `ping` with `u`/`p` and `u`/`t`/`s`.
+
+R134. Only on a database with no accounts does a start create exactly one account, `admin`, with every role this server has (not those of the excluded features) and a random password printed once that signs in. Every later start creates nobody and prints no password. Two fresh databases get different passwords. If the console is closed the password is lost, which this rule accepts (reworded by Chris, 2026-12-06). Entry: host start and restart, `getUsers`, the console output; two hosts started at once on one empty database.
+
+R135. Account integrity holds under concurrency and across restarts. Parallel `createUser` calls for names differing only in case leave at most one. Parallel demotions or deletions of the remaining admins always leave at least one admin. A name signs in only as written (`ADMIN` never signs in as `admin`). Entry: `createUser`, `updateUser adminRole=false`, `deleteUser` in parallel, `getUsers`, `ping`.
+
+R136. `deleteUser` removes every row the account owns in `hearts`, `ratings`, `plays`, `playlists` and `play_queues` and no other account's rows, and a restart brings none back. A new account of the same name starts empty, before and after a restart. Entry: `deleteUser`, `createUser`, restart, row counts in `listening`.
+
+R137. Concurrent writes by one account never fail, never lose an acknowledged write and never leave a mixed state. Removals by index apply to the list as it is when their turn comes, so what they remove depends on the order (judged by Chris, 2026-12-06). N parallel scrobbles add exactly N plays, parallel stars of one id leave one heart, parallel `savePlayQueue` calls leave exactly one of the sent queues, whole. Entry: `scrobble`, `star`, `setRating`, `savePlayQueue`, `updatePlaylist` in parallel.
+
+R138. When a scan changes an album's id, every account's heart, rating and plays move to the new id, none stay on the old one, and it persists after a restart. Where an account already hearted or rated both ids, the new id's heart and rating stay and the old one's are dropped. This covers an album whose files all move to one new id; a merge or split leaves marks on the old id (reworded by Chris, 2026-12-06). Entry: `star`, `setRating`, `scrobble`, move the album folder, `startScan`, then `getAlbum`, `getAlbumList2` (frequent, recent, highest, starred), `getStarred2`.
+
+R139. A NUL in a name, comment, username, email, password or client name, where the method stores it, is refused with nothing changed, and so is a username over 100 characters. Any other text, including very long names and comments and invalid UTF-8 (which the surface keeps as the escape text), is stored and read back exactly. The server keeps answering other requests, with no internal error (reworded by Chris, 2026-12-06). Entry: `createPlaylist`, `updatePlaylist`, `createUser`, `changePassword`, `savePlayQueue` with a client name `c`.
+
+R140. Every `apiKey`, of any value, is refused on every method and nothing changes: error 44 where it is the only credential, error 43 where it comes with `u`, `p`, `t` or `s` (reworded by Chris, 2026-12-06). Entry: any `/rest` method with `apiKey=`.

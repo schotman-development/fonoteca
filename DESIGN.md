@@ -222,6 +222,19 @@ Chris chose (2026-12-05):
 - Names starting with exactly one dot are skipped; two or more are read ("...And Justice for All").
 - Links in a music folder are followed for files: whoever can write there is trusted.
 
+## Listening storage
+
+The next piece: accounts, hearts, ratings, plays, playlists and play queues move from the host's
+stand-ins into the Listening module, in its own PostgreSQL schema. Chris chose (2026-12-05):
+
+- Passwords are stored encrypted, since token sign-in needs them back. The key is handed in at
+  start, from a file path or setting that systemd credentials or a container secret supplies; it is
+  never in the database, and the server refuses to start without it.
+- On a database with no accounts the server makes an admin with a random password and prints it
+  once.
+- API keys are stored and issued later, with the API for the UI; until then every key is refused.
+- ListenBrainz is a later piece of its own.
+
 ## Open
 
 - Facts no tag holds today (other editions and their track lists, refusals, artist relations):
