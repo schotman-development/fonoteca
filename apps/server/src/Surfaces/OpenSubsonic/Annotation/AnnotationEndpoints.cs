@@ -88,7 +88,7 @@ public static class AnnotationEndpoints
             // A player plays one song at a time, so only the first can be the one it is playing.
             var song = songs[ids[0]];
             await history
-                .StartPlayingAsync(call.Account, song.Id, song.Duration, parameters.Require("c"), call.CancellationToken)
+                .StartPlayingAsync(call.Account, song.Id, song.Duration, parameters.RequireText("c"), call.CancellationToken)
                 .ConfigureAwait(false);
             return null;
         }
@@ -108,7 +108,7 @@ public static class AnnotationEndpoints
         RequireSongMedia(parameters);
         var timeline = PlaybackParameters.ReadTimeline(parameters);
         var isScrobbleIgnored = parameters.FindFlag("ignoreScrobble") ?? false;
-        var playerName = parameters.Require("c");
+        var playerName = parameters.RequireText("c");
 
         var found = await call.Services.GetRequiredService<ILibraryLists>()
             .FindSongsAsync([songId], call.Scope, call.CancellationToken)

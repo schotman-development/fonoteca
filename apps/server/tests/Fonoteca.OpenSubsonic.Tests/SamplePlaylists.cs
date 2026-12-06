@@ -39,10 +39,20 @@ internal sealed class SamplePlaylists : IPlaylists
         return Task.FromResult(playlist);
     }
 
-    public Task SaveAsync(SavedPlaylist playlist, CancellationToken cancellationToken)
+    public async Task<SavedPlaylist?> ChangeAsync(
+        string playlistId,
+        Func<SavedPlaylist, Task<SavedPlaylist>> change,
+        CancellationToken cancellationToken)
     {
-        All[All.FindIndex(saved => saved.Id == playlist.Id)] = playlist with { Changed = Tick() };
-        return Task.CompletedTask;
+        var at = All.FindIndex(saved => saved.Id == playlistId);
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var changed = (await change(All[at])) with { Changed = Tick() };
+        All[at] = changed;
+        return changed;
     }
 
     public Task DeleteAsync(string playlistId, CancellationToken cancellationToken)

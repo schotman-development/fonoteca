@@ -1,19 +1,30 @@
-using Fonoteca.Host;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.Plays;
 
-namespace Fonoteca.OpenSubsonic.Tests;
+namespace Fonoteca.Listening.Tests;
 
-/// <summary>What reports add up to over time, in the rules and in the host's stand-in that keeps them.</summary>
-public sealed class PlaybackKeepingTests
+/// <summary>What reports add up to over time, in the rules and in the store that keeps them.</summary>
+public sealed class PlaybackKeepingTests : IAsyncLifetime
 {
-    private static readonly Account Ann = new("ann");
     private static readonly TimeSpan Length = Minutes(3);
 
-    private readonly SampleListening _clock = new();
-    private readonly StandInListening _listening;
+    private readonly Postgres _postgres;
+    private TestListening _listening = null!;
+    private TestClock _clock = null!;
+    private Account _ann = null!;
+    private IPlayHistory _history = null!;
 
-    public PlaybackKeepingTests() => _listening = new StandInListening(_clock);
+    public PlaybackKeepingTests(Postgres postgres) => _postgres = postgres;
+
+    public async ValueTask InitializeAsync()
+    {
+        _listening = await TestListening.CreateAsync(_postgres);
+        _clock = _listening.Clock;
+        _ann = await _listening.AddAccountAsync("ann");
+        _history = _listening.Get<IPlayHistory>();
+    }
+
+    public async ValueTask DisposeAsync() => await _listening.DisposeAsync();
 
     [Theory]
     [InlineData(90, 180, true)]
@@ -37,7 +48,7 @@ public sealed class PlaybackKeepingTests
 
         _clock.Elapsed = TimeSpan.FromSeconds(30);
         Assert.Equal(Minutes(2), (await ListedAsync())!.Timeline!.Position);
-        Assert.Equal(SampleListening.Now, (await ListedAsync())!.Since);
+        Assert.Equal(TestClock.Now, (await ListedAsync())!.Since);
 
         _clock.Elapsed = Minutes(5);
         Assert.Equal(Length, (await ListedAsync())!.Timeline!.Position);
@@ -108,8 +119,8 @@ public sealed class PlaybackKeepingTests
 
         await ReportAsync(PlaybackState.Stopped, Minutes(2));
 
-        var tallies = await _listening.GetTalliesAsync(Ann, TestContext.Current.CancellationToken);
-        Assert.Equal(SampleListening.Now + Minutes(2), tallies["so-1"].LastAt);
+        var tallies = await _history.GetTalliesAsync(_ann, TestContext.Current.CancellationToken);
+        Assert.Equal(TestClock.Now + Minutes(2), tallies["so-1"].LastAt);
     }
 
     [Fact]
@@ -126,7 +137,7 @@ public sealed class PlaybackKeepingTests
     [Fact]
     public async Task AScrobbledStartIsListedForTheSongsLength()
     {
-        await _listening.StartPlayingAsync(Ann, "so-1", Length, "phone", TestContext.Current.CancellationToken);
+        await _history.StartPlayingAsync(_ann, "so-1", Length, "phone", TestContext.Current.CancellationToken);
 
         _clock.Elapsed = Length - TimeSpan.FromSeconds(1);
         Assert.NotNull(await ListedAsync());
@@ -205,14 +216,14 @@ public sealed class PlaybackKeepingTests
         bool isScrobbleIgnored = false,
         string songId = "so-1",
         string player = "phone") =>
-        _listening.ReportPlaybackAsync(
-            Ann,
+        _history.ReportPlaybackAsync(
+            _ann,
             new PlaybackReport(songId, "al-1", Length, player, new(state, position, rate), isScrobbleIgnored),
             TestContext.Current.CancellationToken);
 
     private async Task<PlayingNow?> ListedAsync() =>
-        (await _listening.GetPlayingNowAsync(TestContext.Current.CancellationToken)).SingleOrDefault();
+        (await _history.GetPlayingNowAsync(TestContext.Current.CancellationToken)).SingleOrDefault();
 
     private async Task<long> PlaysAsync(string id) =>
-        (await _listening.GetTalliesAsync(Ann, TestContext.Current.CancellationToken)).GetValueOrDefault(id)?.Count ?? 0;
+        (await _history.GetTalliesAsync(_ann, TestContext.Current.CancellationToken)).GetValueOrDefault(id)?.Count ?? 0;
 }

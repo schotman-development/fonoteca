@@ -82,7 +82,7 @@ public static class PlayQueueEndpoints
         var position = currentIndex is null ? 0 : ReadPosition(call.Parameters);
         var queue = new PlayQueueState(songIds, currentIndex, position);
         await Store(call)
-            .SaveAsync(call.Account, queue, call.Parameters.Require("c"), call.CancellationToken)
+            .SaveAsync(call.Account, queue, call.Parameters.RequireText("c"), call.CancellationToken)
             .ConfigureAwait(false);
         return null;
     }

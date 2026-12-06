@@ -55,14 +55,12 @@ public static class PlaylistEndpoints
         {
             var owned = await FindOwnedAsync(call, playlistId).ConfigureAwait(false);
             await EnsureHeldAsync(call, songIds).ConfigureAwait(false);
-            await Store(call).SaveAsync(owned with { SongIds = songIds }, call.CancellationToken).ConfigureAwait(false);
-
-            // Read again for the time the store stamped.
-            var saved = await FindOwnedAsync(call, playlistId).ConfigureAwait(false);
+            var saved = await ChangeAsync(call, owned.Id, current => Task.FromResult(current with { SongIds = songIds }))
+                .ConfigureAwait(false);
             return await WithSongsAsync(call, saved).ConfigureAwait(false);
         }
 
-        var name = call.Parameters.Require("name");
+        var name = call.Parameters.RequireText("name");
         await EnsureHeldAsync(call, songIds).ConfigureAwait(false);
         var created = await Store(call)
             .AddAsync(call.Account.Username, name, songIds, call.CancellationToken)
@@ -74,26 +72,29 @@ public static class PlaylistEndpoints
     {
         var parameters = call.Parameters;
         var playlist = await FindOwnedAsync(call, parameters.Require("playlistId")).ConfigureAwait(false);
-        var isPublic = parameters.FindFlag("public") ?? playlist.IsPublic;
+        var isPublic = parameters.FindFlag("public");
         var positions = ReadPositionsToRemove(parameters);
         var added = parameters.FindAll("songIdToAdd");
         await EnsureHeldAsync(call, added).ConfigureAwait(false);
 
-        var songIds = playlist.SongIds;
-        if (positions.Count > 0)
+        var name = parameters.FindText("name") is { Length: > 0 } given ? given : null;
+        await ChangeAsync(call, playlist.Id, async current =>
         {
-            var songs = await FindSongsAsync(call, songIds).ConfigureAwait(false);
-            songIds = PlaylistSongs.WithoutShownPositions(songIds, positions, songs.ContainsKey).ToList();
-        }
+            var songIds = current.SongIds;
+            if (positions.Count > 0)
+            {
+                var songs = await FindSongsAsync(call, songIds).ConfigureAwait(false);
+                songIds = PlaylistSongs.WithoutShownPositions(songIds, positions, songs.ContainsKey).ToList();
+            }
 
-        var changed = playlist with
-        {
-            Name = parameters.Find("name") is { Length: > 0 } name ? name : playlist.Name,
-            Comment = parameters.Find("comment") ?? playlist.Comment,
-            IsPublic = isPublic,
-            SongIds = [.. songIds, .. added],
-        };
-        await Store(call).SaveAsync(changed, call.CancellationToken).ConfigureAwait(false);
+            return current with
+            {
+                Name = name ?? current.Name,
+                Comment = parameters.FindText("comment") ?? current.Comment,
+                IsPublic = isPublic ?? current.IsPublic,
+                SongIds = [.. songIds, .. added],
+            };
+        }).ConfigureAwait(false);
         return null;
     }
 
@@ -165,6 +166,14 @@ public static class PlaylistEndpoints
     /// <summary>The playlist's songs in its order, without those the library no longer holds.</summary>
     private static List<Song> Shown(SavedPlaylist playlist, Dictionary<string, Song> songs) =>
         playlist.SongIds.Where(songs.ContainsKey).Select(id => songs[id]).ToList();
+
+    /// <summary>Changes the playlist as it is when its turn comes; one deleted meanwhile is not found.</summary>
+    private static async Task<SavedPlaylist> ChangeAsync(
+        SubsonicCall call,
+        string playlistId,
+        Func<SavedPlaylist, Task<SavedPlaylist>> change) =>
+        await Store(call).ChangeAsync(playlistId, change, call.CancellationToken).ConfigureAwait(false)
+        ?? throw SubsonicException.NotFound("Playlist");
 
     private static IPlaylists Store(SubsonicCall call) => call.Services.GetRequiredService<IPlaylists>();
 }

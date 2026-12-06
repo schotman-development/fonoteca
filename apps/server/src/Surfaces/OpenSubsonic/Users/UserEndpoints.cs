@@ -15,6 +15,8 @@ namespace Fonoteca.OpenSubsonic.Users;
 /// </summary>
 public static class UserEndpoints
 {
+    private const int MaximumUsernameLength = 100;
+
     private static readonly int[] BitRateLimits = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
 
     // The protocol's role parameters this server keeps, and what a new user has where one is not given.
@@ -65,13 +67,18 @@ public static class UserEndpoints
     {
         call.Demand(AccountRoles.Admin);
         var parameters = call.Parameters;
-        var username = parameters.Require("username");
+        var username = parameters.RequireText("username");
+        if (username.EnumerateRunes().Count() > MaximumUsernameLength)
+        {
+            throw new SubsonicException(SubsonicErrorCode.Generic, $"A username is at most {MaximumUsernameLength} characters.");
+        }
+
         var password = ReadPassword(parameters);
         var defaults = Roles.Where(role => role.IsGiven)
             .Aggregate(AccountRoles.None, (roles, role) => roles | role.Role);
         var account = await ReadChangesAsync(
                 call,
-                new Account(username) { Roles = defaults, Email = parameters.Require("email") })
+                new Account(username) { Roles = defaults, Email = parameters.RequireText("email") })
             .ConfigureAwait(false);
 
         EnsureDone(await Accounts(call).AddAsync(account, password, call.CancellationToken).ConfigureAwait(false));
@@ -135,7 +142,7 @@ public static class UserEndpoints
         return account with
         {
             Roles = roles,
-            Email = parameters.Find("email") ?? account.Email,
+            Email = parameters.FindText("email") ?? account.Email,
             MaximumBitRateKbps = ReadBitRateLimit(parameters) ?? account.MaximumBitRateKbps,
             MusicRootIds = parameters.Has("musicFolderId")
                 ? await ReadRootsAsync(call).ConfigureAwait(false)
@@ -175,7 +182,9 @@ public static class UserEndpoints
     private static string ReadPassword(SubsonicParameters parameters)
     {
         var password = SubsonicAuthentication.DecodePassword(parameters.Require("password"));
-        return password.Length > 0 ? password : throw SubsonicException.MissingParameter("password");
+        return password.Contains('\0')
+            ? throw new SubsonicException(SubsonicErrorCode.Generic, "A NUL character is not allowed: password")
+            : password.Length > 0 ? password : throw SubsonicException.MissingParameter("password");
     }
 
     private static User ToUser(Account account, IReadOnlyList<int> roots) => new()

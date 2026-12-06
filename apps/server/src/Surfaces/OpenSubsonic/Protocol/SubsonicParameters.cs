@@ -39,6 +39,18 @@ public sealed class SubsonicParameters
     /// <summary>Every value of a name that may be repeated, in the order given.</summary>
     public IReadOnlyList<string> FindAll(string name) => _values[name].ToList();
 
+    /// <summary>
+    /// As <see cref="Find"/>, for text that is kept: a store takes no NUL, and nobody types one into a
+    /// name, so it is refused rather than left to fail inside the store.
+    /// </summary>
+    public string? FindText(string name) =>
+        Find(name) is { } text && text.Contains('\0')
+            ? throw new SubsonicException(SubsonicErrorCode.Generic, $"A NUL character is not allowed: {name}")
+            : Find(name);
+
+    /// <summary>As <see cref="Require"/>, for text that is kept; see <see cref="FindText"/>.</summary>
+    public string RequireText(string name) => FindText(name) is { Length: > 0 } text ? text : Require(name);
+
     public string Require(string name) =>
         Find(name) is { Length: > 0 } value ? value : throw SubsonicException.MissingParameter(name);
 

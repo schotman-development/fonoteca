@@ -76,6 +76,42 @@ public sealed class UserTests
         Assert.Empty(users.Passwords);
     }
 
+    [Theory]
+    [InlineData("createUser", "username=a%00b&password=x&email=a@b")]
+    [InlineData("createUser", "username=new&password=a%00b&email=a@b")]
+    [InlineData("changePassword", "username=ann&password=a%00b")]
+    [InlineData("createPlaylist", "name=a%00b")]
+    public async Task TextWithANulIsRefusedAndChangesNothing(string method, string arguments)
+    {
+        var users = new SampleAccounts();
+        var before = users.All.ToList();
+        await using var surface = await StartAsync(users: users);
+
+        var response = await surface.GetJsonAsync(method, $"{AsAdmin}&{arguments}");
+
+        Assert.False(IsOk(response));
+        Assert.DoesNotContain("Internal", response.GetProperty("error").GetProperty("message").GetString());
+        Assert.Equal(before, users.All);
+        Assert.Empty(users.Passwords);
+    }
+
+    [Fact]
+    public async Task AUsernameOfAHundredCharactersIsTheMostThatIsTaken()
+    {
+        var users = new SampleAccounts();
+        await using var surface = await StartAsync(users: users);
+
+        Assert.True(IsOk(await surface.GetJsonAsync(
+            "createUser", $"{AsAdmin}&username={new string('a', 100)}&password=x&email=a@b")));
+        Assert.False(IsOk(await surface.GetJsonAsync(
+            "createUser", $"{AsAdmin}&username={new string('b', 101)}&password=x&email=a@b")));
+
+        // A character is a character, however many UTF-16 units it takes.
+        Assert.True(IsOk(await surface.GetJsonAsync(
+            "createUser", $"{AsAdmin}&username={string.Concat(Enumerable.Repeat("%F0%9F%98%80", 100))}&password=x&email=a@b")));
+        Assert.DoesNotContain(users.All, account => account.Username.EnumerateRunes().Count() > 100);
+    }
+
     [Fact]
     public async Task ANewUserHasTheSpecsDefaults()
     {

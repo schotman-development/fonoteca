@@ -76,7 +76,7 @@ public static partial class SubsonicEndpoint
         {
             // The client and version first: what sign-in refuses after them is all "not signed in",
             // credentials left out included.
-            parameters.Require("c");
+            parameters.RequireText("c");
             ProtocolVersion.EnsureSupported(parameters.Require("v"));
             SubsonicCall call;
             try
@@ -132,7 +132,7 @@ public static partial class SubsonicEndpoint
 
     private static async Task<SubsonicCall> SignInAsync(HttpContext context, SubsonicParameters parameters)
     {
-        parameters.Require("c");
+        parameters.RequireText("c");
         ProtocolVersion.EnsureSupported(parameters.Require("v"));
         var authentication = context.RequestServices.GetRequiredService<SubsonicAuthentication>();
         var address = context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;

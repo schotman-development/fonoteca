@@ -11,11 +11,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The host's stand-in is the only thing that keeps playback yet, so it is tested here. -->
-    <Compile Include="../../src/Host/StandInListening.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit.runner.visualstudio" />

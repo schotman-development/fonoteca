@@ -19,10 +19,14 @@ public interface IPlaylists
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Replaces the playlist of the same id and stamps <see cref="SavedPlaylist.Changed"/>. The
-    /// last save wins: two changes at once can lose one of them.
+    /// Saves what <paramref name="change"/> makes of the playlist as it is, and stamps
+    /// <see cref="SavedPlaylist.Changed"/>. Changes to one playlist wait for each other, so none is lost.
+    /// Null where there is no such playlist.
     /// </summary>
-    Task SaveAsync(SavedPlaylist playlist, CancellationToken cancellationToken);
+    Task<SavedPlaylist?> ChangeAsync(
+        string playlistId,
+        Func<SavedPlaylist, Task<SavedPlaylist>> change,
+        CancellationToken cancellationToken);
 
     Task DeleteAsync(string playlistId, CancellationToken cancellationToken);
 }
