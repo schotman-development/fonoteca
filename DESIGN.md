@@ -144,7 +144,8 @@ nothing behind it (2026-12-03). Chris chose: an admin or the settings role start
 reads the status; `count` is the songs within the caller's folders.
 
 Internet radio (`get`, `create`, `update` and `deleteInternetRadioStation`) is built over a new
-Library interface with an in-memory stand-in behind it (2026-12-03). Chris chose: stations are the
+Library interface (2026-12-03; since 2026-12-06 XSPF files in `Radio/` of the first music root, id
+`ir-` plus the file name, no logos yet). Chris chose: stations are the
 Library's, as files beside the music; stream and home page URLs are absolute http or https ones without whitespace or invisible format characters; an
 update states the whole station, so a home page left out is removed. As the spec says, only an admin
 changes them.
@@ -233,7 +234,23 @@ stand-ins into the Listening module, in its own PostgreSQL schema. Chris chose (
 - On a database with no accounts the server makes an admin with a random password and prints it
   once.
 - API keys are stored and issued later, with the API for the UI; until then every key is refused.
-- ListenBrainz is a later piece of its own.
+- ListenBrainz is a piece of its own, built 2026-12-06 (below).
+
+## ListenBrainz
+
+Built in `Modules/Listening/ListenBrainz` (2026-12-06). Chris chose:
+
+- Plays are sent, and history and loves are imported.
+- The token is sealed in the database like passwords, set through the Listening interface; the
+  link, import and unlink calls wait for the API for the UI.
+- Import matches by recording MBID only; a recording on several songs goes to the earliest-added
+  song. Finished plays and now-playing are both sent.
+- The relay is woken by a kept play, a started song, a link and once at start, never by a timer; a
+  failed send waits for the next wake. A refused (400) batch is dropped.
+- Left open: a play committed out of id order is never sent; one refused listen drops its batch;
+  listens sharing the oldest second at a full page's edge are skipped; the import pages through
+  history, which ListenBrainz discourages in favour of its export; the loves field
+  `recording_mbid` is checked against the test fake only.
 
 ## Open
 
