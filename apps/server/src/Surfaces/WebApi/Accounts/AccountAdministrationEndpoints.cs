@@ -74,9 +74,29 @@ internal static class AccountAdministrationEndpoints
         return account.Result ?? Problems.Change(await accounts.SaveAsync(account.Account!, context.RequestAborted).ConfigureAwait(false));
     }
 
-    private static async Task<IResult> SetPasswordAsync(string username, NewPassword request, HttpContext context, IAccounts accounts) =>
-        Demand(context) ?? Problems.ValidPassword(request.Password)
-        ?? Problems.Change(await accounts.SetPasswordAsync(username, request.Password!, context.RequestAborted).ConfigureAwait(false));
+    private static async Task<IResult> SetPasswordAsync(
+        string username,
+        NewPassword request,
+        HttpContext context,
+        IAccounts accounts,
+        ISessions sessions)
+    {
+        if ((Demand(context) ?? Problems.ValidPassword(request.Password)) is { } refused)
+        {
+            return refused;
+        }
+
+        var change = await accounts.SetPasswordAsync(username, request.Password!, context.RequestAborted).ConfigureAwait(false);
+        var caller = SignedInFilter.AccountOf(context);
+        if (change == AccountChange.Done && caller.Username == username)
+        {
+            // The new password ended this account's sessions, the caller's too: replaced, as in changing one's own.
+            context.Response.Headers.Remove("Set-Cookie");
+            SessionCookie.Write(context.Response, await sessions.StartAsync(caller, context.RequestAborted).ConfigureAwait(false));
+        }
+
+        return Problems.Change(change);
+    }
 
     private static async Task<IResult> DeleteAsync(string username, HttpContext context, IAccounts accounts) =>
         Demand(context) ?? Problems.Change(await accounts.DeleteAsync(username, context.RequestAborted).ConfigureAwait(false));

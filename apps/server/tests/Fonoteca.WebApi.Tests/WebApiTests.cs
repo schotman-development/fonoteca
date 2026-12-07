@@ -119,6 +119,22 @@ public sealed class WebApiTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task AnAdministratorSettingTheirOwnPasswordThroughTheAdminRouteStaysIn()
+    {
+        await using var api = await WebApiUnderTest.StartAsync(postgres);
+        await api.AddAsync("boss", Everything);
+        var here = api.OpenBrowser();
+        var elsewhere = api.OpenBrowser();
+        await here.SignInAsync("boss");
+        await elsewhere.SignInAsync("boss");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await here.PutAsync("/api/accounts/boss/password", new { password = "fresh" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await here.GetAsync("/api/account")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await elsewhere.GetAsync("/api/account")).StatusCode);
+    }
+
+    [Fact]
     public async Task ApiKeysAreShownOnceListedWithoutTheKeyAndRevoked()
     {
         await using var api = await WebApiUnderTest.StartAsync(postgres);
