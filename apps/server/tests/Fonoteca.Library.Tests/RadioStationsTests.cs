@@ -1,4 +1,6 @@
+using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Radio;
+using Fonoteca.Library.Retrieval;
 
 namespace Fonoteca.Library.Tests;
 
@@ -30,6 +32,33 @@ public sealed class RadioStationsTests(Postgres postgres)
         Assert.False(await stations.DeleteAsync(jazz.Id, Cancel));
         Assert.False(await stations.UpdateAsync(jazz.Id, jazz.Details, Cancel));
         Assert.Single(await stations.GetAllAsync(Cancel));
+    }
+
+    [Fact]
+    public async Task AStationsLogoIsThePngBesideItsFile()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        var stations = library.Get<IRadioStations>();
+        var media = library.Get<IMediaFiles>();
+        await stations.AddAsync(new("Jazz", "http://radio.example/jazz", null), Cancel);
+        await stations.AddAsync(new("Dream", "http://radio.example/dream", null), Cancel);
+        var folder = Path.Combine(library.Root(1), "Radio");
+        var jazzFile = Directory.GetFiles(folder, "*.xspf").Select(Path.GetFileNameWithoutExtension).Order().First()!;
+        var jazz = "ir-" + jazzFile;
+        await File.WriteAllBytesAsync(Path.Combine(folder, jazzFile + ".png"), [0x89, 0x50, 0x4E, 0x47, 1, 2, 3], Cancel);
+
+        var listed = await stations.GetAllAsync(Cancel);
+        Assert.Equal([jazz], listed.Where(station => station.CoverId is not null).Select(station => station.CoverId));
+        Assert.Equal("image/png", (await media.FindCoverAsync(jazz, null, MusicScope.Everything, Cancel))!.ContentType);
+        Assert.Null(await media.FindCoverAsync("ir-../../x", null, MusicScope.Everything, Cancel));
+        Assert.Null(await media.FindCoverAsync("ir-missing", null, MusicScope.Everything, Cancel));
+
+        var station = listed.Single(each => each.Id == jazz);
+        Assert.True(await stations.UpdateAsync(jazz, station.Details with { Name = "Renamed" }, Cancel));
+        Assert.Equal(jazz, Assert.Single(await stations.GetAllAsync(Cancel), each => each.Details.Name == "Renamed").CoverId);
+
+        Assert.True(await stations.DeleteAsync(jazz, Cancel));
+        Assert.False(File.Exists(Path.Combine(folder, jazzFile + ".png")));
     }
 
     [Theory]

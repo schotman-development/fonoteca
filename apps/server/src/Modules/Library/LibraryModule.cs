@@ -31,7 +31,7 @@ public static class LibraryModule
         services.AddSingleton<ILibraryAudio, LibraryAudio>();
         services.AddSingleton<IMediaFiles, MediaFiles>();
         services.AddSingleton<IRadioStations>(
-            new XspfRadioStations(options.Roots.Count == 0 ? null : Path.Combine(options.Roots[0].Path, "Radio")));
+            new XspfRadioStations(options.Roots.Count == 0 ? null : Path.Combine(options.Roots[0].Path, XspfRadioStations.Folder)));
         return services;
     }
 

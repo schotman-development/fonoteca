@@ -1,6 +1,7 @@
 using ATL;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Index;
+using Fonoteca.Library.Radio;
 using Fonoteca.Library.Scan;
 using Microsoft.EntityFrameworkCore;
 
@@ -187,6 +188,11 @@ internal sealed class MediaFiles(LibraryOptions options, IDbContextFactory<Libra
                     .ConfigureAwait(false);
                 return artist?.ImageRootId is { } rootId && scope.Holds(rootId)
                     ? From(rootId, artist.ImagePath, null)
+                    : null;
+            case "ir":
+                // Stations lie in no scope, as the stations themselves do.
+                return options.Roots is [var first, ..] && XspfRadioStations.LogoPathOf(id) is { } logo
+                    ? new Source(first.Id, logo, false)
                     : null;
             default:
                 return null;

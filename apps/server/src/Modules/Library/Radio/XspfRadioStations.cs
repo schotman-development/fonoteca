@@ -7,12 +7,15 @@ namespace Fonoteca.Library.Radio;
 /// <summary>
 /// One XSPF file per station in a folder, so the stations go wherever the music goes. A station's
 /// id is <c>ir-</c> and its file's name without the extension, kept while the file is; a file
-/// another program wrote or changed is read as it stands.
+/// another program wrote or changed is read as it stands. A station's logo is the PNG beside its
+/// file, put there by hand: nothing here looks one up.
 /// </summary>
 internal sealed class XspfRadioStations(string? directory) : IRadioStations, IDisposable
 {
+    internal const string Folder = "Radio";
     private const string IdPrefix = "ir-";
     private const string Extension = ".xspf";
+    private const string LogoExtension = ".png";
     private static readonly XNamespace Xspf = "http://xspf.org/ns/0/";
 
     private readonly SemaphoreSlim _writing = new(1);
@@ -32,7 +35,8 @@ internal sealed class XspfRadioStations(string? directory) : IRadioStations, IDi
             if (IsStationName(Path.GetFileNameWithoutExtension(path))
                 && await ReadAsync(path, cancellationToken).ConfigureAwait(false) is { } details)
             {
-                stations.Add(new(IdPrefix + Path.GetFileNameWithoutExtension(path), details));
+                var id = IdPrefix + Path.GetFileNameWithoutExtension(path);
+                stations.Add(new(id, details, File.Exists(Path.ChangeExtension(path, LogoExtension)) ? id : null));
             }
         }
 
@@ -82,6 +86,7 @@ internal sealed class XspfRadioStations(string? directory) : IRadioStations, IDi
             }
 
             File.Delete(path);
+            File.Delete(Path.ChangeExtension(path, LogoExtension));
             return true;
         }
         finally
@@ -95,6 +100,12 @@ internal sealed class XspfRadioStations(string? directory) : IRadioStations, IDi
         directory is not null && stationId.StartsWith(IdPrefix, StringComparison.Ordinal)
         && IsStationName(stationId[IdPrefix.Length..])
             ? Path.Combine(directory, stationId[IdPrefix.Length..] + Extension)
+            : null;
+
+    /// <summary>Where a station's logo would lie under the music root, or null for an id that names no file.</summary>
+    internal static string? LogoPathOf(string stationId) =>
+        stationId.StartsWith(IdPrefix, StringComparison.Ordinal) && IsStationName(stationId[IdPrefix.Length..])
+            ? Path.Combine(Folder, stationId[IdPrefix.Length..] + LogoExtension)
             : null;
 
     private static bool IsStationName(string name) =>
