@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Modules/Insights/Fonoteca.Insights.csproj" />
+    <ProjectReference Include="../Modules/Similarity/Fonoteca.Similarity.csproj" />
     <ProjectReference Include="../Surfaces/OpenSubsonic/Fonoteca.OpenSubsonic.csproj" />
   </ItemGroup>
 

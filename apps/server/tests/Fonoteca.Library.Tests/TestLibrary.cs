@@ -44,6 +44,8 @@ internal sealed class TestLibrary : IAsyncDisposable
 
     public List<(string From, string To)> Moves { get; } = [];
 
+    public int ScansFinished { get; set; }
+
     public IServiceProvider Services => _services!;
 
     public string Root(int id) => Path.Combine(_temporary, "root" + id.ToString(CultureInfo.InvariantCulture));
@@ -60,6 +62,7 @@ internal sealed class TestLibrary : IAsyncDisposable
         library._services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IAlbumMoves>(new Recorder(library.Moves))
+            .AddSingleton<IScanFinished>(new Counter(library))
             .AddLibrary(library.Options, postgres.NewDatabase())
             .BuildServiceProvider();
         await library.Services.MigrateLibraryAsync(TestContext.Current.CancellationToken);
@@ -122,6 +125,15 @@ internal sealed class TestLibrary : IAsyncDisposable
         using var process = Process.Start("ffmpeg", arguments);
         process.WaitForExit();
         Assert.Equal(0, process.ExitCode);
+    }
+
+    private sealed class Counter(TestLibrary library) : IScanFinished
+    {
+        public Task ScanFinishedAsync(CancellationToken cancellationToken)
+        {
+            library.ScansFinished++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class Recorder(List<(string, string)> moves) : IAlbumMoves

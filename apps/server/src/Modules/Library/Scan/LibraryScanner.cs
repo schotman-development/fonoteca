@@ -18,6 +18,7 @@ internal sealed partial class LibraryScanner(
     LibraryOptions options,
     IDbContextFactory<LibraryDbContext> database,
     IEnumerable<IAlbumMoves> listeners,
+    IEnumerable<IScanFinished> finishedListeners,
     ILogger<LibraryScanner> logger) : ILibraryScan, IDisposable
 {
     private readonly CancellationTokenSource _stopping = new();
@@ -79,6 +80,10 @@ internal sealed partial class LibraryScanner(
         try
         {
             await ScanAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var listener in finishedListeners)
+            {
+                await listener.ScanFinishedAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {

@@ -8,6 +8,7 @@ using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening;
 using Fonoteca.Listening.ListenBrainz;
 using Fonoteca.OpenSubsonic;
+using Fonoteca.Similarity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,7 +16,6 @@ var listeningOptions = builder.Configuration.GetSection("Listening").Get<Listeni
 var listeningConnection = builder.Configuration.GetConnectionString("Listening")
     ?? throw new InvalidOperationException("ConnectionStrings:Listening names the PostgreSQL database and is not set.");
 builder.Services.AddListening(listeningOptions, listeningConnection);
-builder.Services.AddSingleton<ISonicSimilarity, StandInSonicSimilarity>();
 
 var insightsOptions = builder.Configuration.GetSection("Insights").Get<InsightsOptions>() ?? new InsightsOptions();
 var insightsConnection = builder.Configuration.GetConnectionString("Insights")
@@ -23,6 +23,15 @@ var insightsConnection = builder.Configuration.GetConnectionString("Insights")
 builder.Services.AddInsights(insightsOptions, insightsConnection);
 builder.Services.AddSingleton<ILibraryInsights, InsightsFromOutside>();
 builder.Services.AddHostedService<InsightsSchedule>();
+
+var similarityOptions = builder.Configuration.GetSection("Similarity").Get<SimilarityOptions>() ?? new SimilarityOptions();
+var similarityConnection = builder.Configuration.GetConnectionString("Similarity")
+    ?? throw new InvalidOperationException("ConnectionStrings:Similarity names the PostgreSQL database and is not set.");
+builder.Services.AddSimilarity(similarityOptions, similarityConnection);
+builder.Services.AddSingleton<ISongsToHear, SongsToHearFromLibrary>();
+builder.Services.AddSingleton<ISonicSimilarity, SonicSimilarityFromVectors>();
+builder.Services.AddSingleton<IScanFinished, ListenAfterScan>();
+builder.Services.AddHostedService<SimilaritySchedule>();
 
 var libraryOptions = builder.Configuration.GetSection("Library").Get<LibraryOptions>() ?? new LibraryOptions();
 var connectionString = builder.Configuration.GetConnectionString("Library")
@@ -47,6 +56,7 @@ await app.Services.MigrateLibraryAsync().ConfigureAwait(false);
 app.MapOpenSubsonic();
 await app.Services.MigrateListeningAsync().ConfigureAwait(false);
 await app.Services.MigrateInsightsAsync().ConfigureAwait(false);
+await app.Services.MigrateSimilarityAsync().ConfigureAwait(false);
 if (await app.Services.CreateFirstAdminAsync().ConfigureAwait(false) is { } password)
 {
     Console.WriteLine($"First account: user admin, password {password}. It is shown only now.");

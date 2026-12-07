@@ -5,6 +5,7 @@ using Fonoteca.Library.Radio;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
+using Fonoteca.Library.Similarity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,6 +28,7 @@ public static class LibraryModule
         services.AddSingleton<ILibraryLists, LibraryLists>();
         services.AddSingleton<ILibraryRecordings, LibraryRecordings>();
         services.AddSingleton<ILibrarySearch, LibrarySearch>();
+        services.AddSingleton<ILibraryAudio, LibraryAudio>();
         services.AddSingleton<IMediaFiles, MediaFiles>();
         services.AddSingleton<IRadioStations>(
             new XspfRadioStations(options.Roots.Count == 0 ? null : Path.Combine(options.Roots[0].Path, "Radio")));

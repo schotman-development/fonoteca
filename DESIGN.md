@@ -271,7 +271,32 @@ adapts it to the Library's `ILibraryInsights` (`InsightsFromOutside`). Chris cho
   ask uses the first caller's cancellation; a failed first ask is asked again by each request
   (up to 20 s); annotations are wiki markup as stored; the ListenBrainz algorithm name is
   undocumented; albums with no release id get no notes; no Host test project; sonic similarity
-  still answers empty (`StandInSonicSimilarity`).
+  has since been built (below).
+
+## Sonic similarity
+
+Built in `apps/server/src/Modules/Similarity` (2026-12-07, schema `similarity`,
+`ConnectionStrings:Similarity`); the Host answers the library's `ISonicSimilarity` from it
+(`SonicSimilarityFromVectors`), takes the songs from `ILibraryAudio` (`SongsToHearFromLibrary`) and
+wakes it from `IScanFinished` (`ListenAfterScan`). Chris chose:
+
+- The old model, Discogs-EffNet through Essentia's Python venv, one process a song, the 60 seconds in
+  the middle. Settings `Similarity:PythonPath` and `Similarity:ModelPath`; either empty means no song
+  is listened to. The model's file name tags each vector, and vectors of two models are never compared.
+- A song is listened to after every scan and once at start, never on a timer: the run walks the
+  library's songs by id, listens to each without a vector, and saves each as it goes. A song the model
+  cannot hear is saved with no vector and not asked again; a song whose file is gone is left for later.
+- Vectors are kept in PostgreSQL under the song's id (a hash of its audio, so a move keeps them), at
+  unit length. Asking ranks them all, within the caller's roots, per request; nothing is cached.
+  `findSonicPath` is one scan: points at even steps along the line between the two vectors, each
+  snapped to the nearest song, a song nearest two steps kept at the first.
+- Left open: one reader ranks, which the old server measured at about 7 s for 100,000 songs (four
+  readers in parts were 3 s); vectors of songs no longer in the library are never removed; two songs
+  of one recording with different audio are both neighbours; the real Python run and the Host adapters
+  are untested here beyond one hand run of the script; artist-level sonic answers
+  (`getSimilarSongs`, `similarArtist`) are not built; a model that fails for every song (corrupt model,
+  broken venv, exit other than 3 or 4) marks each song unhearable for good; vectors of removed
+  songs can fill top slots and are then dropped, so answers come back shorter than asked.
 
 ## Open
 
