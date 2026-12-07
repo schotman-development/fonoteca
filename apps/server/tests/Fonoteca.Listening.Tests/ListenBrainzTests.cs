@@ -114,6 +114,45 @@ public sealed class ListenBrainzTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task AFailureAmidAOneByOneResendDoesNotSendTheListensAlreadyAcceptedAgain()
+    {
+        var (listening, listenBrainz, _) = await CreateAsync();
+        await using var _1 = listening;
+        var ann = await listening.AddAccountAsync("ann");
+        await listening.Get<IListenBrainzLinks>().LinkAsync(ann, Token, Cancel);
+        listenBrainz.RefusesBatches = true;
+        listenBrainz.UnavailableTrack = "Song two";
+        await listening.Get<IPlayHistory>().RecordAsync(
+            ann,
+            [new Play("so-1", null, TestClock.Now), new Play("so-2", null, TestClock.Now.AddMinutes(1))],
+            Cancel);
+
+        await SendAsync(listening);
+        listenBrainz.UnavailableTrack = null;
+        await SendAsync(listening);
+
+        var names = listenBrainz.Accepted.Select(body => body["payload"]![0]!["track_metadata"]!["track_name"]!.GetValue<string>());
+        Assert.Equal(["Song one", "Song two"], names);
+    }
+
+    [Fact]
+    public async Task APlayKeptAfterALaterOneWasSentIsStillSent()
+    {
+        var (listening, listenBrainz, _) = await CreateAsync();
+        await using var _1 = listening;
+        var ann = await listening.AddAccountAsync("ann");
+        await listening.Get<IListenBrainzLinks>().LinkAsync(ann, Token, Cancel);
+        var history = listening.Get<IPlayHistory>();
+
+        await history.RecordAsync(ann, [new Play("so-2", null, TestClock.Now.AddMinutes(5))], Cancel);
+        await SendAsync(listening);
+        await history.RecordAsync(ann, [new Play("so-1", null, TestClock.Now)], Cancel);
+        await SendAsync(listening);
+
+        Assert.Equal(2, listenBrainz.Accepted.Count);
+    }
+
+    [Fact]
     public async Task ListensOfTheSameSecondAsAFullPagesOldestAreNotSkipped()
     {
         var (listening, listenBrainz, _) = await CreateAsync();
@@ -285,6 +324,8 @@ public sealed class ListenBrainzTests(Postgres postgres)
         public List<JsonObject> Submissions { get; } = [];
         public List<JsonObject> Accepted { get; } = [];
         public string? RefusedTrack { get; set; }
+        public bool RefusesBatches { get; set; }
+        public string? UnavailableTrack { get; set; }
         public List<string> Authorizations { get; } = [];
         public List<string> ListensRequests { get; } = [];
         public HttpStatusCode SubmitStatus { get; set; } = HttpStatusCode.OK;
@@ -305,6 +346,17 @@ public sealed class ListenBrainzTests(Postgres postgres)
                     && body["payload"]!.AsArray().Any(listen => listen!["track_metadata"]!["track_name"]!.GetValue<string>() == RefusedTrack))
                 {
                     return Answer(HttpStatusCode.BadRequest, new JsonObject { ["status"] = "error" });
+                }
+
+                var listens = body["payload"]!.AsArray();
+                if (RefusesBatches && listens.Count > 1)
+                {
+                    return Answer(HttpStatusCode.BadRequest, new JsonObject { ["status"] = "error" });
+                }
+
+                if (listens.Any(listen => listen!["track_metadata"]!["track_name"]!.GetValue<string>() == UnavailableTrack))
+                {
+                    return Answer(HttpStatusCode.ServiceUnavailable, new JsonObject { ["status"] = "error" });
                 }
 
                 Accepted.Add(body);

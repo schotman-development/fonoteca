@@ -74,18 +74,14 @@ internal sealed partial class ListenBrainzRelay(
             // A song the library lost, or one with no artist to name, cannot be a listen: it is passed over.
             var listens = plays
                 .Where(play => found.TryGetValue(play.SongId, out var track) && !string.IsNullOrEmpty(track.Artist))
-                .Select(play => (play.At, found[play.SongId]))
+                .Select(play => (play.Id, play.At, found[play.SongId]))
                 .ToList();
             if (listens.Count > 0)
             {
                 await SubmitAsync(token, listens, cancellationToken).ConfigureAwait(false);
             }
 
-            var sentIds = plays.Select(play => play.Id).ToArray();
-            await context.Plays
-                .Where(play => sentIds.Contains(play.Id))
-                .ExecuteUpdateAsync(set => set.SetProperty(play => play.IsWaitingToBeSent, false), cancellationToken)
-                .ConfigureAwait(false);
+            await MarkSentAsync(plays.Select(play => play.Id).ToArray(), cancellationToken).ConfigureAwait(false);
             if (plays.Count < ListenBrainzClient.PageSize)
             {
                 return;
@@ -95,18 +91,29 @@ internal sealed partial class ListenBrainzRelay(
         }
     }
 
+    private async Task MarkSentAsync(IReadOnlyCollection<long> playIds, CancellationToken cancellationToken)
+    {
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await context.Plays
+            .Where(play => playIds.Contains(play.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(play => play.IsWaitingToBeSent, false), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>
     /// A refused batch is sent again one listen at a time, so a single bad listen costs only itself;
-    /// the same batch would be refused again, and every later play would wait behind it.
+    /// the same batch would be refused again, and every later play would wait behind it. Where that
+    /// stops on a failure, the listens already dealt with are marked sent, or they would go twice.
     /// </summary>
     private async Task SubmitAsync(
         string token,
-        List<(DateTimeOffset At, ListenedTrack Track)> listens,
+        List<(long PlayId, DateTimeOffset At, ListenedTrack Track)> listens,
         CancellationToken cancellationToken)
     {
         try
         {
-            await client.SubmitListensAsync(token, listens, cancellationToken).ConfigureAwait(false);
+            await client.SubmitListensAsync(token, listens.Select(listen => (listen.At, listen.Track)).ToList(), cancellationToken)
+                .ConfigureAwait(false);
             return;
         }
         catch (ListenBrainzException refused) when (refused.IsRefusal)
@@ -118,17 +125,28 @@ internal sealed partial class ListenBrainzRelay(
             }
         }
 
-        foreach (var listen in listens)
+        var dealtWith = new List<long>();
+        try
         {
-            await Task.Delay(BetweenRequests, cancellationToken).ConfigureAwait(false);
-            try
+            foreach (var listen in listens)
             {
-                await client.SubmitListensAsync(token, [listen], cancellationToken).ConfigureAwait(false);
+                await Task.Delay(BetweenRequests, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await client.SubmitListensAsync(token, [(listen.At, listen.Track)], cancellationToken).ConfigureAwait(false);
+                }
+                catch (ListenBrainzException refused) when (refused.IsRefusal)
+                {
+                    Refused(log, 1);
+                }
+
+                dealtWith.Add(listen.PlayId);
             }
-            catch (ListenBrainzException refused) when (refused.IsRefusal)
-            {
-                Refused(log, 1);
-            }
+        }
+        catch
+        {
+            await MarkSentAsync(dealtWith, CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
     }
 
