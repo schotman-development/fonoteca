@@ -84,6 +84,10 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
     public Task<Avatar?> FindAsync(string username, CancellationToken cancellationToken) =>
         Task.FromResult(username == SurfaceUnderTest.Username ? new Avatar(Picture, "image/png") : null);
 
+    public Task SetAsync(Account account, Avatar avatar, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task RemoveAsync(Account account, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     private static SongFile Song(string path) =>
         new(path, "wav", "audio/wav", SongKbps, TimeSpan.FromSeconds(Seconds))
         {

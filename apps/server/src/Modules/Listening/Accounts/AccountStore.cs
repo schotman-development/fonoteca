@@ -14,17 +14,41 @@ namespace Fonoteca.Listening.Accounts;
 internal sealed class AccountStore(
     IDbContextFactory<ListeningDbContext> database,
     PasswordVault vault,
-    PlayingBoard playing) : IAccountAuthentication, IAccounts, IAvatars
+    PlayingBoard playing,
+    TimeProvider time) : IAccountAuthentication, IAccounts
 {
     private const long ChangeLock = 0x4C697374; // "List"
 
-    // No account has a picture yet.
-    Task<Avatar?> IAvatars.FindAsync(string username, CancellationToken cancellationToken) =>
-        Task.FromResult<Avatar?>(null);
+    private static readonly TimeSpan WriteUseAfter = TimeSpan.FromMinutes(1);
 
-    // No key can be issued yet, so none is believed.
-    public Task<Account?> FindByApiKeyAsync(string apiKey, CancellationToken cancellationToken) =>
-        Task.FromResult<Account?>(null);
+    public async Task<Account?> FindByApiKeyAsync(string apiKey, CancellationToken cancellationToken)
+    {
+        if (!apiKey.StartsWith(ApiKeyStore.Prefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var hash = Secrets.Hash(apiKey);
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var key = await context.ApiKeys.FirstOrDefaultAsync(row => row.KeyHash == hash, cancellationToken).ConfigureAwait(false);
+        if (key is null)
+        {
+            return null;
+        }
+
+        // Written at most once a minute: a player asks for every song and cover with its key.
+        var now = time.GetUtcNow();
+        if (key.LastUsed is not { } last || last + WriteUseAfter <= now)
+        {
+            key.LastUsed = now;
+            await AccountGone.IgnoreAsync(() => context.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+        }
+
+        var row = await context.Accounts.AsNoTracking()
+            .FirstOrDefaultAsync(account => account.Id == key.AccountId, cancellationToken)
+            .ConfigureAwait(false);
+        return row is null ? null : AsAccount(row);
+    }
 
     /// <summary>Throws where the key does not open the passwords that were stored.</summary>
     public async Task RequireKeyAsync(CancellationToken cancellationToken)
@@ -143,6 +167,9 @@ internal sealed class AccountStore(
 
         row.Password = vault.Seal(row.Id, password);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // Whoever held a session under the old password no longer does.
+        await context.Sessions.Where(session => session.AccountId == row.Id).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
         return AccountChange.Done;
     }
 
@@ -180,7 +207,7 @@ internal sealed class AccountStore(
     }
 
     // A name is found only as it was written, though no two differ only in case.
-    private static async Task<AccountRow?> FindRowAsync(
+    internal static async Task<AccountRow?> FindRowAsync(
         ListeningDbContext context,
         string username,
         CancellationToken cancellationToken)
@@ -216,7 +243,7 @@ internal sealed class AccountStore(
         row.MusicRootIds = account.MusicRootIds?.ToArray();
     }
 
-    private static Account AsAccount(AccountRow row) =>
+    internal static Account AsAccount(AccountRow row) =>
         new(row.Username)
         {
             Id = row.Id,

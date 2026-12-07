@@ -20,7 +20,7 @@ namespace Fonoteca.OpenSubsonic;
 
 /// <summary>
 /// The surface as the host sees it. The host also has to register an implementation of
-/// <see cref="Fonoteca.Listening.Accounts.IAccountAuthentication"/>,
+/// <see cref="Fonoteca.Listening.Accounts.IAccountAuthentication"/>, <see cref="Fonoteca.Listening.Accounts.SignInLimiter"/>,
 /// <see cref="Fonoteca.Listening.Accounts.IAccounts"/>,
 /// <see cref="Fonoteca.Listening.Hearts.IHearts"/>, <see cref="Fonoteca.Listening.Hearts.IRatings"/>,
 /// <see cref="Fonoteca.Listening.Plays.IPlayHistory"/>,
@@ -42,7 +42,6 @@ public static class OpenSubsonicSurface
 {
     public static IServiceCollection AddOpenSubsonic(this IServiceCollection services)
     {
-        services.AddSingleton<SignInLimiter>();
         services.AddScoped<SubsonicAuthentication>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<SignedLinks>();

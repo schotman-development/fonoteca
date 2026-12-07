@@ -9,6 +9,7 @@ using Fonoteca.Listening;
 using Fonoteca.Listening.ListenBrainz;
 using Fonoteca.OpenSubsonic;
 using Fonoteca.Similarity;
+using Fonoteca.WebApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -54,6 +55,7 @@ builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogL
 var app = builder.Build();
 await app.Services.MigrateLibraryAsync().ConfigureAwait(false);
 app.MapOpenSubsonic();
+app.MapWebApi();
 await app.Services.MigrateListeningAsync().ConfigureAwait(false);
 await app.Services.MigrateInsightsAsync().ConfigureAwait(false);
 await app.Services.MigrateSimilarityAsync().ConfigureAwait(false);

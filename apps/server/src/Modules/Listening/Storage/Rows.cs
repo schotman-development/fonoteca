@@ -86,3 +86,31 @@ internal sealed class PlayQueueRow : IOwnedRow
     public required string ChangedBy { get; init; }
     public DateTimeOffset Changed { get; init; }
 }
+
+/// <summary>A sign-in on the web API. The token is never kept, only its hash.</summary>
+internal sealed class SessionRow : IOwnedRow
+{
+    public required string TokenHash { get; init; }
+    public required string AccountId { get; init; }
+    public DateTimeOffset Created { get; init; }
+    public DateTimeOffset LastUsed { get; set; }
+    public DateTimeOffset Expires { get; set; }
+}
+
+/// <summary>A key an account made for another program. The key is never kept, only its hash.</summary>
+internal sealed class ApiKeyRow : IOwnedRow
+{
+    public required string Id { get; init; }
+    public required string AccountId { get; init; }
+    public required string Name { get; init; }
+    public required string KeyHash { get; init; }
+    public DateTimeOffset Created { get; init; }
+    public DateTimeOffset? LastUsed { get; set; }
+}
+
+internal sealed class AvatarRow : IOwnedRow
+{
+    public required string AccountId { get; init; }
+    public required byte[] Content { get; set; }
+    public required string ContentType { get; set; }
+}

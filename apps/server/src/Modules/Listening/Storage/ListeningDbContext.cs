@@ -15,6 +15,9 @@ internal sealed class ListeningDbContext(DbContextOptions<ListeningDbContext> op
     public DbSet<ListenBrainzLinkRow> ListenBrainzLinks => Set<ListenBrainzLinkRow>();
     public DbSet<PlaylistRow> Playlists => Set<PlaylistRow>();
     public DbSet<PlayQueueRow> PlayQueues => Set<PlayQueueRow>();
+    public DbSet<SessionRow> Sessions => Set<SessionRow>();
+    public DbSet<ApiKeyRow> ApiKeys => Set<ApiKeyRow>();
+    public DbSet<AvatarRow> Avatars => Set<AvatarRow>();
 
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder builder, string connectionString) =>
         builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__migrations", Schema));
@@ -59,6 +62,27 @@ internal sealed class ListeningDbContext(DbContextOptions<ListeningDbContext> op
         {
             playlist.ToTable("playlists");
             playlist.HasOne(row => row.Owner).WithMany().HasForeignKey(row => row.OwnerId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<SessionRow>(session =>
+        {
+            session.ToTable("sessions");
+            session.HasKey(row => row.TokenHash);
+            session.HasIndex(row => row.AccountId);
+            OwnedBy(session);
+        });
+        modelBuilder.Entity<ApiKeyRow>(key =>
+        {
+            key.ToTable("api_keys");
+            key.HasKey(row => row.Id);
+            key.HasIndex(row => row.KeyHash).IsUnique();
+            key.HasIndex(row => row.AccountId);
+            OwnedBy(key);
+        });
+        modelBuilder.Entity<AvatarRow>(avatar =>
+        {
+            avatar.ToTable("avatars");
+            avatar.HasKey(row => row.AccountId);
+            OwnedBy(avatar);
         });
         modelBuilder.Entity<PlayQueueRow>(queue =>
         {

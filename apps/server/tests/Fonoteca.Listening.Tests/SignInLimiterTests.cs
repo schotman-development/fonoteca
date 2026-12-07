@@ -1,6 +1,6 @@
-using Fonoteca.OpenSubsonic.Authentication;
+using Fonoteca.Listening.Accounts;
 
-namespace Fonoteca.OpenSubsonic.Tests;
+namespace Fonoteca.Listening.Tests;
 
 public class SignInLimiterTests
 {

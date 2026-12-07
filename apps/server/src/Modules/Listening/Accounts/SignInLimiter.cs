@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Caching.Memory;
 
-namespace Fonoteca.OpenSubsonic.Authentication;
+namespace Fonoteca.Listening.Accounts;
 
 /// <summary>
 /// Slows password guessing: after <see cref="MaximumFailures"/> failures for one key, nothing more

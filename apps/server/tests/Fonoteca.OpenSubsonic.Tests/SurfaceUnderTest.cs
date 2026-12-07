@@ -82,6 +82,7 @@ internal sealed class SurfaceUnderTest : IAsyncDisposable
         builder.Services.AddSingleton(transcoder);
         builder.Services.AddSingleton<ILibraryScan>(scan ?? new SampleScan());
         builder.Services.AddSingleton<IRadioStations>(radio ?? new SampleRadio());
+        builder.Services.AddSingleton<SignInLimiter>();
         builder.Services.AddOpenSubsonic();
         var app = builder.Build();
         app.MapOpenSubsonic();

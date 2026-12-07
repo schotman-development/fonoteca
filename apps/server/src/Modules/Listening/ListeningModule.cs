@@ -30,10 +30,13 @@ public static class ListeningModule
         services.AddSingleton<IListenBrainzLinks, ListenBrainzLinkStore>();
         services.AddSingleton<IListenBrainzImport, ListenBrainzImporter>();
         services.AddSingleton<PlayingBoard>();
+        services.AddSingleton<SignInLimiter>();
         services.AddSingleton<AccountStore>();
         services.AddSingleton<IAccountAuthentication>(services => services.GetRequiredService<AccountStore>());
         services.AddSingleton<IAccounts>(services => services.GetRequiredService<AccountStore>());
-        services.AddSingleton<IAvatars>(services => services.GetRequiredService<AccountStore>());
+        services.AddSingleton<IAvatars, AvatarStore>();
+        services.AddSingleton<ISessions, SessionStore>();
+        services.AddSingleton<IApiKeys, ApiKeyStore>();
         services.AddSingleton<IHearts, HeartStore>();
         services.AddSingleton<IRatings, RatingStore>();
         services.AddSingleton<IPlayHistory, PlayStore>();

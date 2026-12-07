@@ -145,7 +145,7 @@ reads the status; `count` is the songs within the caller's folders.
 
 Internet radio (`get`, `create`, `update` and `deleteInternetRadioStation`) is built over a new
 Library interface (2026-12-03; since 2026-12-06 XSPF files in `Radio/` of the first music root, id
-`ir-` plus the file name, no logos yet). Chris chose: stations are the
+`ir-` plus the file name; a station's logo is the PNG of the same name beside its file, put there by hand, served by `getCoverArt` under the station's id, kept by an update and deleted with the station). Chris chose: stations are the
 Library's, as files beside the music; stream and home page URLs are absolute http or https ones without whitespace or invisible format characters; an
 update states the whole station, so a home page left out is removed. As the spec says, only an admin
 changes them.
@@ -233,7 +233,7 @@ stand-ins into the Listening module, in its own PostgreSQL schema. Chris chose (
   never in the database, and the server refuses to start without it.
 - On a database with no accounts the server makes an admin with a random password and prints it
   once.
-- API keys are stored and issued later, with the API for the UI; until then every key is refused.
+- API keys are issued through the web API (below): named, shown once, kept as a hash, at most 20 an account.
 - ListenBrainz is a piece of its own, built 2026-12-06 (below).
 
 ## ListenBrainz
@@ -276,8 +276,8 @@ adapts it to the Library's `ILibraryInsights` (`InsightsFromOutside`). Chris cho
 - A stale row is queued once until asked; the shared ask runs until the host stops and no caller's
   cancellation ends it; a failed ask is not asked again for a minute (`RetryFailedAfter`), the
   request being answered with nothing.
-- Left open: annotations are wiki markup as stored; albums with no release id get no notes; no Host
-  test project.
+- MusicBrainz's wiki markup in a note is shown as plain text. Left open: albums with no release id
+  get no notes (the tags carry only the release id).
 
 ## Sonic similarity
 
@@ -309,6 +309,31 @@ wakes it from `IScanFinished` (`ListenAfterScan`). Chris chose:
   of one recording with different audio are both neighbours; the real Python run and the Host adapters
   are untested here beyond one hand run of the script; a Host adapter
   (`InsightsFromOutside`) answering artist-level questions is untested.
+
+## Web API
+
+Built in `Surfaces/WebApi` (2026-12-07), JSON under `/api`, for the web client. Chris chose a cookie
+session, named API keys shown once, a new surface project, and avatars resized to 256 px:
+
+- Sign-in is `POST /api/session`; the token is random, kept as a SHA-256 hash, lasts 30 days from
+  last use, and travels in an HttpOnly, SameSite=Strict cookie (`Secure` where the request is https;
+  behind a proxy set `ASPNETCORE_FORWARDEDHEADERS_ENABLED`). A new password ends every session of
+  the account. Unsafe requests from another site are refused (`Sec-Fetch-Site`, `Origin`).
+- Wrong passwords share the OpenSubsonic door's limiter (`SignInLimiter`, now in Listening): five
+  failures per address and name lock both doors for a while, answered as a wrong password.
+- An API key is for OpenSubsonic's `apiKey` only; the web API does not take one.
+- Own account: password (needs the settings role and the current password), API keys, picture (PNG,
+  JPEG or WebP by its bytes, at most 1 MB, resized to 256 px), ListenBrainz link, unlink and import.
+- Administration (admin role): list, add, change roles, email, bit rate and music folders, set a
+  password, delete. A null folder list gives an account all folders, including later ones: this is
+  the way back to all that OpenSubsonic's `updateUser` lacks.
+- Scan: anybody reads the status within their folders; admin or settings starts one.
+- Chosen without asking, for Chris to overrule: links to images stay signed with a key new at each
+  start (they expire on restart); plays waiting when the waiting flag was added are not sent (the
+  branch was never deployed); a slow client's transcode slot is freed by Kestrel's minimum response
+  rate (not measured here).
+- Left open: no rate limit on the other endpoints, no sign-in history shown to the account, no
+  OpenAPI document yet.
 
 ## Open
 

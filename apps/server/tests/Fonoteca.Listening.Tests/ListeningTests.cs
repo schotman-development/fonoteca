@@ -28,6 +28,7 @@ public sealed class ListeningTests(Postgres postgres)
         Assert.Equal(ann, await authentication.VerifyTokenAsync("Ann", token, "salt", Cancel));
         Assert.Null(await authentication.VerifyTokenAsync("Ann", token, "pepper", Cancel));
         Assert.Null(await authentication.FindByApiKeyAsync("anything", Cancel));
+        Assert.Null(await authentication.FindByApiKeyAsync("fk_anything", Cancel));
     }
 
     [Fact]

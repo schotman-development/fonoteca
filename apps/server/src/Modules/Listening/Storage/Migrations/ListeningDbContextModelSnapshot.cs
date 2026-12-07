@@ -60,6 +60,57 @@ namespace Fonoteca.Listening.Storage.Migrations
                     b.ToTable("accounts", "listening");
                 });
 
+            modelBuilder.Entity("Fonoteca.Listening.Storage.ApiKeyRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("LastUsed")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.ToTable("api_keys", "listening");
+                });
+
+            modelBuilder.Entity("Fonoteca.Listening.Storage.AvatarRow", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("AccountId");
+
+                    b.ToTable("avatars", "listening");
+                });
+
             modelBuilder.Entity("Fonoteca.Listening.Storage.HeartRow", b =>
                 {
                     b.Property<string>("AccountId")
@@ -217,6 +268,49 @@ namespace Fonoteca.Listening.Storage.Migrations
                     b.ToTable("ratings", "listening");
                 });
 
+            modelBuilder.Entity("Fonoteca.Listening.Storage.SessionRow", b =>
+                {
+                    b.Property<string>("TokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AccountId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("Expires")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastUsed")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("sessions", "listening");
+                });
+
+            modelBuilder.Entity("Fonoteca.Listening.Storage.ApiKeyRow", b =>
+                {
+                    b.HasOne("Fonoteca.Listening.Storage.AccountRow", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fonoteca.Listening.Storage.AvatarRow", b =>
+                {
+                    b.HasOne("Fonoteca.Listening.Storage.AccountRow", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fonoteca.Listening.Storage.HeartRow", b =>
                 {
                     b.HasOne("Fonoteca.Listening.Storage.AccountRow", null)
@@ -265,6 +359,15 @@ namespace Fonoteca.Listening.Storage.Migrations
                 });
 
             modelBuilder.Entity("Fonoteca.Listening.Storage.RatingRow", b =>
+                {
+                    b.HasOne("Fonoteca.Listening.Storage.AccountRow", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fonoteca.Listening.Storage.SessionRow", b =>
                 {
                     b.HasOne("Fonoteca.Listening.Storage.AccountRow", null)
                         .WithMany()
