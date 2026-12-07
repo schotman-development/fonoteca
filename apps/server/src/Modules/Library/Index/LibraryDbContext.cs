@@ -41,7 +41,13 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
             folder.HasIndex(row => row.ParentId);
             folder.Ignore(row => row.HasCover);
         });
-        modelBuilder.Entity<ArtistRow>(artist => AsJson(artist, row => row.Summary));
+        modelBuilder.Entity<ArtistRow>(artist =>
+        {
+            artist.Property(row => row.MusicBrainzId)
+                .HasComputedColumnSql("lower(\"Summary\" ->> 'MusicBrainzId')", stored: true);
+            artist.HasIndex(row => row.MusicBrainzId);
+            AsJson(artist, row => row.Summary);
+        });
         modelBuilder.Entity<StateRow>().Property(row => row.Id).ValueGeneratedNever();
     }
 

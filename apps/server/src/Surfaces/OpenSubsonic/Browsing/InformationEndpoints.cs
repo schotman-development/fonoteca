@@ -1,4 +1,6 @@
 using Fonoteca.Library.Insights;
+using Fonoteca.Library.Lists;
+using Fonoteca.Listening.Plays;
 using Fonoteca.OpenSubsonic.Annotation;
 using Fonoteca.OpenSubsonic.Media;
 using Fonoteca.OpenSubsonic.Protocol;
@@ -11,7 +13,8 @@ namespace Fonoteca.OpenSubsonic.Browsing;
 /// <summary>
 /// The rest of the spec's Browsing category: artist and album info, similar songs and top songs.
 /// <c>getArtistInfo</c> belongs to the folder views, so the similar artists it names are folders.
-/// <c>getTopSongs</c> takes an artist's <c>id</c> or name, the id first.
+/// <c>getTopSongs</c> takes an artist's <c>id</c> or name, the id first, and lists the artist's songs
+/// the caller has played most.
 /// </summary>
 public static class InformationEndpoints
 {
@@ -127,10 +130,24 @@ public static class InformationEndpoints
         var id = call.Parameters.Find("id") is { Length: > 0 } given ? given : null;
         var name = id is null ? call.Parameters.Require("artist") : null;
         var count = call.Parameters.FindCount("count", DefaultSongs, MaximumCount);
-        var songs = await (id is not null
-                ? Insights(call).GetTopSongsByArtistIdAsync(id, count, call.Scope, call.CancellationToken)
-                : Insights(call).GetTopSongsAsync(name!, count, call.Scope, call.CancellationToken))
+        var lists = call.Services.GetRequiredService<ILibraryLists>();
+        var artistSongIds = await (id is not null
+                ? lists.GetSongIdsByArtistAsync(id, call.Scope, call.CancellationToken)
+                : lists.GetSongIdsByArtistNameAsync(name!, call.Scope, call.CancellationToken))
             .ConfigureAwait(false);
+
+        // The caller's own plays rank them: what the server's other listeners play is theirs.
+        var tallies = await call.Services.GetRequiredService<IPlayHistory>()
+            .GetTalliesAsync(call.Account, call.CancellationToken)
+            .ConfigureAwait(false);
+        var topIds = artistSongIds
+            .Where(tallies.ContainsKey)
+            .OrderByDescending(songId => tallies[songId].Count)
+            .ThenByDescending(songId => tallies[songId].LastAt)
+            .ThenBy(songId => songId, StringComparer.Ordinal)
+            .Take(count)
+            .ToList();
+        var songs = await lists.FindSongsAsync(topIds, call.Scope, call.CancellationToken).ConfigureAwait(false);
         var marks = await AccountMarks.ReadAsync(call).ConfigureAwait(false);
         return new("topSongs", new Songs { Song = songs.Select(song => SongMapping.ToChild(song, marks)).ToList() });
     }

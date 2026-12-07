@@ -88,6 +88,10 @@ internal sealed class ArtistRow
     public required string Id { get; init; }
     public required string SortKey { get; init; }
     public required string SearchText { get; init; }
+
+    /// <summary>The artist's MusicBrainz id, which the database reads out of <see cref="Summary"/>.</summary>
+    public string? MusicBrainzId { get; private set; }
+
     public int? ImageRootId { get; init; }
     public string? ImagePath { get; init; }
 

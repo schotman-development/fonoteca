@@ -139,32 +139,58 @@ public sealed class InformationTests
         Assert.Equal(50, Assert.Single(insights.Queries));
     }
 
-    [Fact]
-    public async Task TopSongsAreAskedByName()
+    private static SampleListening Played(int taxman, int loose) => new()
     {
-        var insights = new SampleInsights();
-        await using var surface = await SurfaceUnderTest.StartAsync(insights: insights);
+        Tallies = new()
+        {
+            ["so-1"] = new(taxman, SampleListening.Now),
+            ["so-2"] = new(loose, SampleListening.Now),
+        },
+    };
 
-        var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&artist=The+Beatles&count=5&id="))
-            .GetProperty("topSongs");
+    [Fact]
+    public async Task TopSongsAreTheOnesTheCallerPlayedMost()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync(listening: Played(taxman: 3, loose: 5));
 
-        Assert.Equal("so-1", Assert.Single(songs.GetProperty("song").EnumerateArray()).GetProperty("id").GetString());
-        Assert.Equal(("The Beatles", 5), Assert.Single(insights.Queries));
+        var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&artist=The+Beatles&id="))
+            .GetProperty("topSongs").GetProperty("song");
+
+        Assert.Equal(["so-2", "so-1"], songs.EnumerateArray().Select(song => song.GetProperty("id").GetString()));
+    }
+
+    [Fact]
+    public async Task TopSongsStopAtTheCount()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync(listening: Played(taxman: 3, loose: 5));
+
+        var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&artist=The+Beatles&count=1"))
+            .GetProperty("topSongs").GetProperty("song");
+
+        Assert.Equal("so-2", Assert.Single(songs.EnumerateArray()).GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task ASongTheCallerNeverPlayedIsNotATopSong()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&id=ar-1")).GetProperty("topSongs");
+
+        Assert.Equal(0, songs.TryGetProperty("song", out var listed) ? listed.GetArrayLength() : 0);
     }
 
     [Theory]
-    [InlineData("id=ar-1", "ar-1", 1)]
-    [InlineData("id=ar-1&artist=Wings", "ar-1", 1)]
-    [InlineData("id=ar-9&artist=The+Beatles", "ar-9", 0)]
-    public async Task TopSongsAreAskedByIdFirst(string query, string asked, int found)
+    [InlineData("id=ar-1", 2)]
+    [InlineData("id=ar-1&artist=Wings", 2)]
+    [InlineData("id=ar-9&artist=The+Beatles", 0)]
+    public async Task TopSongsAreAskedByIdFirst(string query, int found)
     {
-        var insights = new SampleInsights();
-        await using var surface = await SurfaceUnderTest.StartAsync(insights: insights);
+        await using var surface = await SurfaceUnderTest.StartAsync(listening: Played(taxman: 1, loose: 1));
 
         var songs = (await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&{query}")).GetProperty("topSongs");
 
-        Assert.Equal(found, songs.GetProperty("song").GetArrayLength());
-        Assert.Equal((asked, 50), Assert.Single(insights.Queries));
+        Assert.Equal(found, songs.TryGetProperty("song", out var listed) ? listed.GetArrayLength() : 0);
     }
 
     [Theory]
@@ -203,8 +229,6 @@ public sealed class InformationTests
     [InlineData("getArtistInfo", "id=ar-1")]
     [InlineData("getAlbumInfo", "id=al-1")]
     [InlineData("getSimilarSongs", "id=ar-1")]
-    [InlineData("getTopSongs", "artist=The+Beatles")]
-    [InlineData("getTopSongs", "id=ar-1")]
     public async Task TheLibraryIsAskedWithinTheCallersFolders(string method, string query)
     {
         var users = new SampleAccounts().With(SurfaceUnderTest.Username, account => account with { MusicRootIds = [2] });
@@ -216,10 +240,21 @@ public sealed class InformationTests
         Assert.Equal(new MusicScope([2]), Assert.Single(insights.AskedScopes));
     }
 
+    [Fact]
+    public async Task TopSongsAreAskedWithinTheCallersFolders()
+    {
+        var users = new SampleAccounts().With(SurfaceUnderTest.Username, account => account with { MusicRootIds = [2] });
+        var library = new SampleLibrary();
+        await using var surface = await SurfaceUnderTest.StartAsync(users: users, library: library);
+
+        await surface.GetJsonAsync("getTopSongs", $"{SignedIn}&id=ar-1");
+
+        Assert.All(library.AskedScopes, scope => Assert.Equal(new MusicScope([2]), scope));
+        Assert.NotEmpty(library.AskedScopes);
+    }
+
     [Theory]
     [InlineData("getSimilarSongs", "id=ar-1&count=9999", 500)]
-    [InlineData("getTopSongs", "artist=x", 50)]
-    [InlineData("getTopSongs", "id=ar-1&count=9999", 500)]
     public async Task SongCountsAreBounded(string method, string query, int count)
     {
         var insights = new SampleInsights();

@@ -86,6 +86,11 @@ namespace Fonoteca.Library.Index.Migrations
                     b.Property<int?>("ImageRootId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("MusicBrainzId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(\"Summary\" ->> 'MusicBrainzId')", true);
+
                     b.Property<string>("SearchText")
                         .IsRequired()
                         .HasColumnType("text");
@@ -99,6 +104,8 @@ namespace Fonoteca.Library.Index.Migrations
                         .HasColumnType("jsonb");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MusicBrainzId");
 
                     b.ToTable("Artists", "library");
                 });

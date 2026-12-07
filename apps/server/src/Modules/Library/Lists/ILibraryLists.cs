@@ -29,6 +29,18 @@ public interface ILibraryLists
         MusicScope scope,
         CancellationToken cancellationToken);
 
+    /// <summary>The ids of the songs an artist is billed on, in no particular order.</summary>
+    Task<IReadOnlyList<string>> GetSongIdsByArtistAsync(
+        string artistId,
+        MusicScope scope,
+        CancellationToken cancellationToken);
+
+    /// <summary>The ids of the songs billed to an artist of this name, as the library folds names.</summary>
+    Task<IReadOnlyList<string>> GetSongIdsByArtistNameAsync(
+        string artistName,
+        MusicScope scope,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
         IReadOnlyList<string> ids,
         MusicScope scope,

@@ -107,6 +107,34 @@ internal sealed class LibraryLists(IDbContextFactory<LibraryDbContext> database)
         return InOrderOf(ids, found.ToDictionary(song => song.Id));
     }
 
+    public async Task<IReadOnlyList<string>> GetSongIdsByArtistAsync(
+        string artistId,
+        MusicScope scope,
+        CancellationToken cancellationToken)
+    {
+        artistId = Text.Askable(artistId);
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.FirstCopies(scope)
+            .Where(song => song.ArtistIds.Contains(artistId))
+            .Select(song => song.SongId)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<string>> GetSongIdsByArtistNameAsync(
+        string artistName,
+        MusicScope scope,
+        CancellationToken cancellationToken)
+    {
+        var artistKey = Text.Fold(artistName);
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.FirstCopies(scope)
+            .Where(song => song.ArtistKey == artistKey)
+            .Select(song => song.SongId)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
         IReadOnlyList<string> ids,
         MusicScope scope,

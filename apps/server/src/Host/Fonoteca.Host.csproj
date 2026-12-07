@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <ProjectReference Include="../Modules/Insights/Fonoteca.Insights.csproj" />
     <ProjectReference Include="../Surfaces/OpenSubsonic/Fonoteca.OpenSubsonic.csproj" />
   </ItemGroup>
 

@@ -252,6 +252,27 @@ Built in `Modules/Listening/ListenBrainz` (2026-12-06). Chris chose:
   history, which ListenBrainz discourages in favour of its export; the loves field
   `recording_mbid` is checked against the test fake only.
 
+## Insights
+
+Built in `Modules/Insights` (2026-12-06, schema `insights`, `ConnectionStrings:Insights`); the Host
+adapts it to the Library's `ILibraryInsights` (`InsightsFromOutside`). Chris chose:
+
+- Biographies and notes from Wikipedia through MusicBrainz's Wikidata link, MusicBrainz's
+  annotation where there is no article; similar artists from ListenBrainz labs (no token).
+- Stored in PostgreSQL, asked by MusicBrainz id, refreshed when asked after a week. No timers: a
+  stale row is answered as it stands and queued for the Host's `InsightsSchedule`. The first ask
+  fetches inline and stores even "nothing found"; any service failure stores nothing.
+- Top songs are not from ListenBrainz (its top-recordings call needs a token): they are the
+  artist's songs ranked by the calling account's own plays, in the surface over `ILibraryLists`.
+- Calls are gated to one a second per host, redirects are not followed, text is cut at 10,000
+  characters, a request id that is no GUID is never asked.
+- Folder ids give empty insights; no covers.
+- Left open: a stale row is queued again on every request until refreshed; the shared in-flight
+  ask uses the first caller's cancellation; a failed first ask is asked again by each request
+  (up to 20 s); annotations are wiki markup as stored; the ListenBrainz algorithm name is
+  undocumented; albums with no release id get no notes; no Host test project; sonic similarity
+  still answers empty (`StandInSonicSimilarity`).
+
 ## Open
 
 - Facts no tag holds today (other editions and their track lists, refusals, artist relations):

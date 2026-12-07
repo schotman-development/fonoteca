@@ -240,6 +240,22 @@ internal sealed class SampleLibrary : ILibraryFolders, ILibraryCatalogue, ILibra
     /// <summary>Songs the library no longer holds.</summary>
     public HashSet<string> Dropped { get; } = [];
 
+    public Task<IReadOnlyList<string>> GetSongIdsByArtistAsync(
+        string artistId,
+        MusicScope scope,
+        CancellationToken cancellationToken) => SongsOf(artistId == "ar-1", scope);
+
+    public Task<IReadOnlyList<string>> GetSongIdsByArtistNameAsync(
+        string artistName,
+        MusicScope scope,
+        CancellationToken cancellationToken) => SongsOf(artistName == "The Beatles", scope);
+
+    private Task<IReadOnlyList<string>> SongsOf(bool isBeatles, MusicScope scope)
+    {
+        AskedScopes.Add(scope);
+        return Task.FromResult<IReadOnlyList<string>>(isBeatles && Holds(scope) ? ["so-1", "so-2"] : []);
+    }
+
     public Task<IReadOnlyList<FoundFolder>> FindFoldersAsync(
         IReadOnlyList<string> ids,
         MusicScope scope,
