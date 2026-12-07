@@ -30,7 +30,7 @@ internal sealed partial class MusicBrainz(OutsideHttp http, Uri baseAddress)
             .Select(relation => WikidataId.Match((string?)relation?["url"]?["resource"] ?? ""))
             .FirstOrDefault(match => match.Success)?.Value;
         return new MusicBrainzEntry(
-            Texts.Clean((string?)answer["annotation"]),
+            Texts.FromWiki((string?)answer["annotation"]),
             wikidata,
             Guid.TryParse((string?)answer["release-group"]?["id"], out var group) ? group.ToString() : null);
     }

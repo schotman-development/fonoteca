@@ -126,7 +126,19 @@ internal sealed class InsightsFromOutside(
             .ToList();
         var held = (await lists.FindArtistsAsync(weights, scope, cancellationToken).ConfigureAwait(false))
             .ToDictionary(found => found.Id);
-        return weights.Where(held.ContainsKey).Select(id => new SimilarArtist(held[id].Name) { Artist = held[id] }).ToList();
+
+        // A folder client sees an artist as the folder of that name directly in a music root.
+        var rootFolders = (await folders.GetRootContentsAsync(scope, cancellationToken).ConfigureAwait(false)).Folders
+            .GroupBy(folder => folder.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.CurrentCultureIgnoreCase);
+        return weights
+            .Where(held.ContainsKey)
+            .Select(id => new SimilarArtist(held[id].Name)
+            {
+                Artist = held[id],
+                Folder = rootFolders.GetValueOrDefault(held[id].Name),
+            })
+            .ToList();
     }
 
     private async Task<IReadOnlyList<Neighbour>> NearestToArtistAsync(

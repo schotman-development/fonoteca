@@ -34,6 +34,19 @@ public sealed class InsightsTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task AMusicBrainzNoteIsShownWithoutItsWikiMarkup()
+    {
+        await using var insights = await TestInsights.CreateAsync(postgres);
+        insights.Services.Says(
+            "https://musicbrainz.test/ws/2/artist/",
+            "{\"annotation\":\"== Early ==\\n'''Bold''' and ''soft'' see [https://example.test/a|the site] and [https://example.test/b]\\n* one\",\"relations\":[]}");
+
+        var facts = await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken);
+
+        Assert.Equal("Early\nBold and soft see the site and https://example.test/b\n- one", facts!.Biography);
+    }
+
+    [Fact]
     public async Task ADisambiguationPageIsNoArticle()
     {
         await using var insights = await TestInsights.CreateAsync(postgres);
