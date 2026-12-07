@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -22,15 +21,6 @@ internal sealed class InsightsDbContext(DbContextOptions<InsightsDbContext> opti
         {
             artist.ToTable("artists");
             artist.HasKey(row => row.ArtistId);
-            artist.Property(row => row.Similar)
-                .HasColumnType("jsonb")
-                .HasConversion(
-                    value => JsonSerializer.Serialize(value, JsonSerializerOptions.Default),
-                    stored => JsonSerializer.Deserialize<List<SimilarArtistFact>>(stored, JsonSerializerOptions.Default)!)
-                .Metadata.SetValueComparer(new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<SimilarArtistFact>>(
-                    (left, right) => left!.SequenceEqual(right!),
-                    value => value.Count,
-                    value => value.ToList()));
         });
         modelBuilder.Entity<AlbumFactsRow>(album =>
         {

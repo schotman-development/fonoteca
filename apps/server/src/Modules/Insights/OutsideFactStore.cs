@@ -17,13 +17,23 @@ internal sealed partial class OutsideFactStore(
     OutsideSources sources,
     InsightsOptions options,
     TimeProvider clock,
-    ILogger<OutsideFactStore> log) : IOutsideFacts, IOutsideFactsRefresh
+    ILogger<OutsideFactStore> log) : IOutsideFacts, IOutsideFactsRefresh, IDisposable
 {
     private readonly Channel<Ask> _asked = Channel.CreateBounded<Ask>(
         new BoundedChannelOptions(256) { FullMode = BoundedChannelFullMode.DropWrite });
 
-    // One ask per id in flight: the same id wanted twice is fetched once.
-    private readonly ConcurrentDictionary<Ask, Task<bool>> _inFlight = new();
+    // One ask per id in flight: the same id wanted twice is fetched once, and it runs on its own
+    // until the host stops, so one caller giving up does not end it for the rest.
+    private readonly ConcurrentDictionary<Ask, Lazy<Task<bool>>> _inFlight = new();
+    private readonly CancellationTokenSource _stopping = new();
+
+    // Asks already waiting in the channel, so a busy artist is queued once, not on every request.
+    private readonly ConcurrentDictionary<Ask, bool> _queued = new();
+
+    // Asks the services failed to answer, and when: they are not asked again at every request.
+    private readonly ConcurrentDictionary<Ask, DateTimeOffset> _failedAt = new();
+
+    public void Dispose() => _stopping.Dispose();
 
     public async Task<ArtistFacts?> FindArtistAsync(string musicBrainzId, CancellationToken cancellationToken)
     {
@@ -43,10 +53,10 @@ internal sealed partial class OutsideFactStore(
         }
         else if (IsOld(row.AskedAt))
         {
-            _asked.Writer.TryWrite(new Ask(Kind.Artist, key));
+            Queue(new Ask(Kind.Artist, key));
         }
 
-        return row is null ? null : new ArtistFacts(row.Biography, row.Url, row.Similar);
+        return row is null ? null : new ArtistFacts(row.Biography, row.Url);
     }
 
     public async Task<AlbumFacts?> FindAlbumAsync(string releaseMusicBrainzId, CancellationToken cancellationToken)
@@ -67,7 +77,7 @@ internal sealed partial class OutsideFactStore(
         }
         else if (IsOld(row.AskedAt))
         {
-            _asked.Writer.TryWrite(new Ask(Kind.Album, key));
+            Queue(new Ask(Kind.Album, key));
         }
 
         return row is null ? null : new AlbumFacts(row.Notes, row.Url);
@@ -75,11 +85,13 @@ internal sealed partial class OutsideFactStore(
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        using var stopping = cancellationToken.Register(_stopping.Cancel);
         try
         {
             await foreach (var ask in _asked.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 await AskAsync(ask, cancellationToken).ConfigureAwait(false);
+                _queued.TryRemove(ask, out _);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -96,12 +108,40 @@ internal sealed partial class OutsideFactStore(
         return await read(context).ConfigureAwait(false);
     }
 
+    private void Queue(Ask ask)
+    {
+        if (_queued.TryAdd(ask, true) && !_asked.Writer.TryWrite(ask))
+        {
+            _queued.TryRemove(ask, out _);
+        }
+    }
+
     private async Task AskAsync(Ask ask, CancellationToken cancellationToken)
     {
-        var inFlight = _inFlight.GetOrAdd(ask, wanted => FetchAndKeepAsync(wanted, cancellationToken));
+        if (_failedAt.TryGetValue(ask, out var failedAt) && clock.GetUtcNow() - failedAt < options.RetryFailedAfter)
+        {
+            return;
+        }
+
+        var inFlight = _inFlight.GetOrAdd(ask, wanted => new Lazy<Task<bool>>(() => FetchAndForgetAsync(wanted))).Value;
+        await inFlight.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<bool> FetchAndForgetAsync(Ask ask)
+    {
         try
         {
-            await inFlight.ConfigureAwait(false);
+            var kept = await FetchAndKeepAsync(ask, _stopping.Token).ConfigureAwait(false);
+            if (kept)
+            {
+                _failedAt.TryRemove(ask, out _);
+            }
+            else
+            {
+                _failedAt[ask] = clock.GetUtcNow();
+            }
+
+            return kept;
         }
         finally
         {
@@ -118,7 +158,7 @@ internal sealed partial class OutsideFactStore(
             var now = clock.GetUtcNow();
             if (ask.Kind == Kind.Artist)
             {
-                var (biography, url, similar) = await sources.AskAboutArtistAsync(Guid.Parse(ask.Id), cancellationToken)
+                var (biography, url) = await sources.AskAboutArtistAsync(Guid.Parse(ask.Id), cancellationToken)
                     .ConfigureAwait(false);
                 var row = await context.Artists.SingleOrDefaultAsync(row => row.ArtistId == ask.Id, cancellationToken)
                     .ConfigureAwait(false);
@@ -129,13 +169,12 @@ internal sealed partial class OutsideFactStore(
                         ArtistId = ask.Id,
                         Biography = biography,
                         Url = url,
-                        Similar = similar.ToList(),
                         AskedAt = now,
                     });
                 }
                 else
                 {
-                    (row.Biography, row.Url, row.Similar, row.AskedAt) = (biography, url, similar.ToList(), now);
+                    (row.Biography, row.Url, row.AskedAt) = (biography, url, now);
                 }
             }
             else

@@ -69,6 +69,54 @@ public sealed class SimilarityTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task ASongTheModelCrashesOnIsLeftForLaterAndSeveralInARowEndTheRun()
+    {
+        await using var test = await Test.CreateAsync(postgres);
+        test.Songs.AddRange(test.File("a"), test.File("b"), test.File("c"), test.File("d"));
+        test.Embedder.Crashing.UnionWith(["a", "b", "c"]);
+
+        await Assert.ThrowsAsync<EmbedderUnavailableException>(() => test.Listening.ListenToAllAsync(Cancel));
+
+        using var context = test.Context();
+        Assert.Empty(context.Vectors);
+        Assert.DoesNotContain("d", test.Embedder.Heard);
+    }
+
+    [Fact]
+    public async Task OneCrashAmongGoodSongsIsAskedAgainNextRunAndStopsNothing()
+    {
+        await using var test = await Test.CreateAsync(postgres);
+        test.Songs.AddRange(test.File("a"), test.File("b"));
+        test.Embedder.Crashing.Add("a");
+
+        await test.Listening.ListenToAllAsync(Cancel);
+
+        using var context = test.Context();
+        Assert.Equal("b", Assert.Single(context.Vectors).SongId);
+    }
+
+    [Fact]
+    public async Task VectorsOfSongsTheLibraryNoLongerHoldAreDroppedButNotWhenItHoldsNone()
+    {
+        await using var test = await Test.CreateAsync(postgres);
+        var gone = test.File("a");
+        test.Songs.AddRange(gone, test.File("b"));
+        await test.Listening.ListenToAllAsync(Cancel);
+
+        test.Songs.Remove(gone);
+        await test.Listening.ListenToAllAsync(Cancel);
+        using (var context = test.Context())
+        {
+            Assert.Equal("b", Assert.Single(context.Vectors).SongId);
+        }
+
+        test.Songs.Clear();
+        await test.Listening.ListenToAllAsync(Cancel);
+        using var after = test.Context();
+        Assert.Single(after.Vectors);
+    }
+
+    [Fact]
     public async Task AModelThatCannotBeRunEndsTheRunAndSavesNothing()
     {
         await using var test = await Test.CreateAsync(postgres);
@@ -156,11 +204,30 @@ public sealed class SimilarityTests(Postgres postgres)
         Assert.Equal(["start", "only", "end"], path!.Select(step => step.SongId));
     }
 
+    [Fact]
+    public async Task TheMiddleOfSeveralSongsRanksAllSongsAndIsEmptyWhereNoneWasHeard()
+    {
+        await using var test = await Test.CreateAsync(postgres);
+        await test.StoreAsync(("a", [1, 0]), ("b", [0, 1]), ("near", [1, 1]), ("far", [-1, -1]));
+
+        var middle = await test.Vectors.NearestToMiddleAsync(["a", "b"], 3, null, false, Cancel);
+        var within = await test.Vectors.NearestToMiddleAsync(["a", "b"], 3, new HashSet<string> { "far", "near" }, false, Cancel);
+        var none = await test.Vectors.NearestToMiddleAsync(["unheard"], 3, null, false, Cancel);
+
+        Assert.Equal("near", middle[0].SongId);
+        Assert.Equal(["near", "far"], within.Select(found => found.SongId));
+        Assert.Equal(0, within[1].Similarity);
+        Assert.Empty(none);
+        var others = await test.Vectors.NearestToMiddleAsync(["a", "b"], 3, null, true, Cancel);
+        Assert.DoesNotContain(others, found => found.SongId is "a" or "b");
+    }
+
     private sealed class FakeEmbedder : IEmbedder
     {
         public Dictionary<string, float[]> Answers { get; } = [];
         public HashSet<string> Unreadable { get; } = [];
         public List<string> Heard { get; } = [];
+        public HashSet<string> Crashing { get; } = [];
         public bool Broken { get; set; }
 
         public Task<float[]?> EmbedAsync(string path, CancellationToken cancellationToken)
@@ -172,6 +239,11 @@ public sealed class SimilarityTests(Postgres postgres)
 
             var name = Path.GetFileName(path);
             Heard.Add(name);
+            if (Crashing.Contains(name))
+            {
+                throw new EmbedderCrashedException("crash");
+            }
+
             return Unreadable.Contains(name)
                 ? throw new UnreadableAudioException("broken")
                 : Task.FromResult<float[]?>(Answers.GetValueOrDefault(name, [1, 1]));

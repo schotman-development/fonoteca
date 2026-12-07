@@ -29,11 +29,7 @@ public static class InsightsModule
             new Wikipedia(
                 services.GetRequiredService<OutsideHttp>(),
                 new Uri(options.WikidataUrl),
-                new Uri(options.WikipediaUrl)),
-            new SimilarArtists(
-                services.GetRequiredService<OutsideHttp>(),
-                new Uri(options.ListenBrainzLabsUrl),
-                options.SimilarArtistsAlgorithm)));
+                new Uri(options.WikipediaUrl))));
         services.AddSingleton<OutsideFactStore>();
         services.AddSingleton<IOutsideFacts>(services => services.GetRequiredService<OutsideFactStore>());
         services.AddSingleton<IOutsideFactsRefresh>(services => services.GetRequiredService<OutsideFactStore>());

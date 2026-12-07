@@ -36,6 +36,47 @@ internal sealed class SonicVectors(SimilarityOptions options, IDbContextFactory<
         return best.Best.Select(found => new Neighbour(found.SongId, Vectors.AsSimilarity(found.Score))).ToList();
     }
 
+    public async Task<IReadOnlyList<Neighbour>> NearestToMiddleAsync(
+        IReadOnlyCollection<string> songIds,
+        int count,
+        IReadOnlySet<string>? among,
+        bool leavingOut,
+        CancellationToken cancellationToken)
+    {
+        var given = songIds.ToHashSet(StringComparer.Ordinal);
+        var heard = (await FindManyAsync(songIds.ToList(), cancellationToken).ConfigureAwait(false)).Values.ToList();
+        if (heard.Count == 0)
+        {
+            return [];
+        }
+
+        // The sum points where the mean does, and unit length is all the dot product asks for.
+        var sum = new float[heard[0].Length];
+        foreach (var values in heard)
+        {
+            for (var i = 0; i < sum.Length; i++)
+            {
+                sum[i] += values[i];
+            }
+        }
+
+        if (Vectors.Normalised(sum) is not { } middle)
+        {
+            return [];
+        }
+
+        var best = new TopScores(count);
+        await foreach (var (id, values) in ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if ((among is null || among.Contains(id)) && !(leavingOut && given.Contains(id)))
+            {
+                best.Add(id, Vectors.Dot(middle, values));
+            }
+        }
+
+        return best.Best.Select(found => new Neighbour(found.SongId, Vectors.AsSimilarity(found.Score))).ToList();
+    }
+
     public async Task<IReadOnlyList<Neighbour>?> PathAsync(
         string startSongId,
         string endSongId,

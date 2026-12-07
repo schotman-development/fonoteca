@@ -18,7 +18,6 @@ internal sealed class TestInsights : IAsyncDisposable
     public const string Artist = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d";
     public const string Release = "f5bd57e4-9fb0-42a4-bc4d-d0ab1c6e9d0f";
     public const string Group = "1b022e01-4da6-387b-8658-8678046e4cef";
-    public const string Neighbour = "83d91898-7763-47d7-b03b-b92132375c47";
 
     private ServiceProvider? _services;
 
@@ -34,8 +33,7 @@ internal sealed class TestInsights : IAsyncDisposable
     public FakeServices WithTheBeatles() => Services
         .Says("https://musicbrainz.test/ws/2/artist/", """{"annotation":"A band.","relations":[{"type":"wikidata","url":{"resource":"https://www.wikidata.org/wiki/Q1299"}}]}""")
         .Says("https://wikidata.test/wiki/Special:EntityData/Q1299.json", """{"entities":{"Q1299":{"sitelinks":{"enwiki":{"title":"The Beatles"}}}}}""")
-        .Says("https://wikipedia.test/api/rest_v1/page/summary/The_Beatles", """{"type":"standard","extract":"The Beatles were an English rock band.","content_urls":{"desktop":{"page":"https://wikipedia.test/wiki/The_Beatles"}}}""")
-        .Says("https://labs.test/similar-artists/json?artist_mbids=" + Artist, $$"""[{"artist_mbid":"{{Neighbour}}","name":"Pink Floyd","score":10},{"artist_mbid":"{{Artist}}","name":"Themselves","score":99},{"artist_mbid":"not-an-id","name":"Bad","score":5}]""");
+        .Says("https://wikipedia.test/api/rest_v1/page/summary/The_Beatles", """{"type":"standard","extract":"The Beatles were an English rock band.","content_urls":{"desktop":{"page":"https://wikipedia.test/wiki/The_Beatles"}}}""");
 
     public static async Task<TestInsights> CreateAsync(Postgres postgres, Action<InsightsOptions>? configure = null)
     {
@@ -43,7 +41,6 @@ internal sealed class TestInsights : IAsyncDisposable
         var options = new InsightsOptions
         {
             MusicBrainzUrl = "https://musicbrainz.test/",
-            ListenBrainzLabsUrl = "https://labs.test/",
             WikidataUrl = "https://wikidata.test/",
             WikipediaUrl = "https://wikipedia.test/",
             RequestGap = TimeSpan.Zero,

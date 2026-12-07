@@ -1,5 +1,3 @@
-using Fonoteca.Insights;
-
 namespace Fonoteca.Insights.Storage;
 
 internal sealed class ArtistFactsRow
@@ -9,7 +7,6 @@ internal sealed class ArtistFactsRow
 
     public string? Biography { get; set; }
     public string? Url { get; set; }
-    public required List<SimilarArtistFact> Similar { get; set; }
 
     /// <summary>When the services were asked; an answer of nothing counts.</summary>
     public required DateTimeOffset AskedAt { get; set; }

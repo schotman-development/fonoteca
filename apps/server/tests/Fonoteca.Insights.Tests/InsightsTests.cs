@@ -17,19 +17,8 @@ public sealed class InsightsTests(Postgres postgres)
         Assert.Equal("The Beatles were an English rock band.", first!.Biography);
         Assert.Equal("https://wikipedia.test/wiki/The_Beatles", first.Url);
         Assert.Equal(first.Biography, second!.Biography);
-        Assert.Equal(4, asked);
+        Assert.Equal(3, asked);
         Assert.Equal(asked, insights.Services.Asked.Count);
-    }
-
-    [Fact]
-    public async Task SimilarArtistsAreTheClosestFirstAndNeverTheArtistOrANonId()
-    {
-        await using var insights = await TestInsights.CreateAsync(postgres);
-        insights.WithTheBeatles();
-
-        var facts = await insights.Facts.FindArtistAsync(TestInsights.Artist.ToUpperInvariant(), TestContext.Current.CancellationToken);
-
-        Assert.Equal([new SimilarArtistFact(TestInsights.Neighbour, "Pink Floyd")], facts!.Similar);
     }
 
     [Fact]
@@ -71,7 +60,6 @@ public sealed class InsightsTests(Postgres postgres)
     [Theory]
     [InlineData("https://musicbrainz.test/ws/2/artist/")]
     [InlineData("https://wikidata.test/wiki/")]
-    [InlineData("https://labs.test/similar-artists/")]
     public async Task AServiceThatCannotAnswerLeavesNothingBehind(string failing)
     {
         await using var insights = await TestInsights.CreateAsync(postgres);
@@ -79,6 +67,7 @@ public sealed class InsightsTests(Postgres postgres)
 
         Assert.Null(await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken));
 
+        insights.Clock.Elapsed = TimeSpan.FromMinutes(2);
         insights.WithTheBeatles();
         Assert.NotNull(await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken));
     }
@@ -87,7 +76,7 @@ public sealed class InsightsTests(Postgres postgres)
     public async Task AnAnswerThatCannotBeReadLeavesNothingBehind()
     {
         await using var insights = await TestInsights.CreateAsync(postgres);
-        insights.WithTheBeatles().Says("https://labs.test/", "<html>");
+        insights.WithTheBeatles().Says("https://wikipedia.test/", "<html>");
 
         Assert.Null(await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken));
     }
@@ -103,7 +92,6 @@ public sealed class InsightsTests(Postgres postgres)
 
         Assert.Null(facts!.Biography);
         Assert.Null(facts.Url);
-        Assert.Empty(facts.Similar);
         Assert.Equal(asked, insights.Services.Asked.Count);
     }
 
@@ -190,5 +178,62 @@ public sealed class InsightsTests(Postgres postgres)
         Assert.True(started.Elapsed >= TimeSpan.FromMilliseconds(250), started.Elapsed.ToString());
         Assert.All(insights.Services.Agents, agent => Assert.Equal("Fonoteca/1", agent));
         Assert.Equal(2, insights.Services.Asked.Count);
+    }
+
+    [Fact]
+    public async Task AFailedAskIsNotRepeatedByEveryRequestUntilAMinuteHasPassed()
+    {
+        await using var insights = await TestInsights.CreateAsync(postgres);
+        insights.Services.Says("https://musicbrainz.test/ws/2/artist/", "busy", HttpStatusCode.ServiceUnavailable);
+
+        Assert.Null(await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken));
+        var asked = insights.Services.Asked.Count;
+        Assert.Null(await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken));
+        Assert.Equal(asked, insights.Services.Asked.Count);
+
+        insights.Clock.Elapsed = TimeSpan.FromMinutes(2);
+        insights.WithTheBeatles();
+        Assert.NotNull(await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ACallerGivingUpDoesNotEndTheAskTheOthersWaitOn()
+    {
+        await using var insights = await TestInsights.CreateAsync(postgres);
+        insights.WithTheBeatles();
+        using var impatient = new CancellationTokenSource();
+        await impatient.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => insights.Facts.FindArtistAsync(TestInsights.Artist, impatient.Token));
+        var patient = await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(patient);
+    }
+
+    [Fact]
+    public async Task AnOldAnswerIsQueuedOnceHoweverOftenItIsAskedFor()
+    {
+        await using var insights = await TestInsights.CreateAsync(postgres);
+        insights.WithTheBeatles();
+        await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken);
+        insights.Clock.Elapsed = TimeSpan.FromDays(8);
+        var asked = insights.Services.Asked.Count;
+        for (var request = 0; request < 3; request++)
+        {
+            await insights.Facts.FindArtistAsync(TestInsights.Artist, TestContext.Current.CancellationToken);
+        }
+
+        using var stop = new CancellationTokenSource();
+        var running = insights.Refresh.RunAsync(stop.Token);
+        for (var tries = 0; tries < 200 && insights.Services.Asked.Count < asked + 3; tries++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        await stop.CancelAsync();
+        await running;
+        Assert.Equal(asked + 3, insights.Services.Asked.Count);
     }
 }

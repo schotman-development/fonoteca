@@ -18,11 +18,9 @@ public interface IOutsideFacts
 
 /// <summary>
 /// <see cref="Biography"/> is Wikipedia's introduction, else MusicBrainz's own note as its wiki stored
-/// it. <see cref="Url"/> is the Wikipedia page. <see cref="Similar"/> is the closest first.
+/// it. <see cref="Url"/> is the Wikipedia page.
 /// </summary>
-public sealed record ArtistFacts(string? Biography, string? Url, IReadOnlyList<SimilarArtistFact> Similar);
-
-public sealed record SimilarArtistFact(string MusicBrainzId, string Name);
+public sealed record ArtistFacts(string? Biography, string? Url);
 
 /// <summary>Where <see cref="Notes"/> and <see cref="Url"/> come from as they do for an artist.</summary>
 public sealed record AlbumFacts(string? Notes, string? Url);

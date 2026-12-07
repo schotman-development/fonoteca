@@ -53,10 +53,6 @@ namespace Fonoteca.Insights.Storage.Migrations
                     b.Property<string>("Biography")
                         .HasColumnType("text");
 
-                    b.Property<string>("Similar")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
-
                     b.Property<string>("Url")
                         .HasColumnType("text");
 

@@ -23,6 +23,17 @@ public interface ISonicVectors
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The songs nearest the middle of the given songs' vectors, the nearest first, those given
+    /// included unless <paramref name="leavingOut"/> says so. Empty where none of them has been listened to.
+    /// </summary>
+    Task<IReadOnlyList<Neighbour>> NearestToMiddleAsync(
+        IReadOnlyCollection<string> songIds,
+        int count,
+        IReadOnlySet<string>? among,
+        bool leavingOut,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Up to <paramref name="count"/> songs from one to the other, both ends included, at even steps
     /// along the line between their vectors. Null where either has not been listened to.
     /// </summary>

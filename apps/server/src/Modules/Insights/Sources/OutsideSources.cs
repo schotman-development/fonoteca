@@ -1,17 +1,16 @@
 namespace Fonoteca.Insights.Sources;
 
 /// <summary>Asks every service about one artist or album and puts the answers together.</summary>
-internal sealed class OutsideSources(MusicBrainz musicBrainz, Wikipedia wikipedia, SimilarArtists similarArtists)
+internal sealed class OutsideSources(MusicBrainz musicBrainz, Wikipedia wikipedia)
 {
     /// <summary>Throws <see cref="SourceUnavailableException"/> where any service could not answer.</summary>
-    public async Task<(string? Biography, string? Url, IReadOnlyList<SimilarArtistFact> Similar)> AskAboutArtistAsync(
+    public async Task<(string? Biography, string? Url)> AskAboutArtistAsync(
         Guid artistId,
         CancellationToken cancellationToken)
     {
         var entry = await musicBrainz.GetArtistAsync(artistId, cancellationToken).ConfigureAwait(false);
         var article = await ArticleAsync(entry?.WikidataId, cancellationToken).ConfigureAwait(false);
-        var similar = await similarArtists.FindAsync(artistId, cancellationToken).ConfigureAwait(false);
-        return (article?.Text ?? entry?.Annotation, article?.Url, similar);
+        return (article?.Text ?? entry?.Annotation, article?.Url);
     }
 
     /// <summary>The article is the release group's, which is where MusicBrainz links one.</summary>

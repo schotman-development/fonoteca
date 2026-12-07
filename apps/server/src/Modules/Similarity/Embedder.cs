@@ -9,12 +9,15 @@ internal interface IEmbedder
     /// <summary>Null where the model could hear nothing in the file.</summary>
     /// <exception cref="EmbedderUnavailableException">The model cannot be run at all, for any file.</exception>
     /// <exception cref="UnreadableAudioException">This file cannot be listened to.</exception>
+    /// <exception cref="EmbedderCrashedException">The model failed in a way that says nothing about the file.</exception>
     Task<float[]?> EmbedAsync(string path, CancellationToken cancellationToken);
 }
 
 internal sealed class EmbedderUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 internal sealed class UnreadableAudioException(string message) : Exception(message);
+
+internal sealed class EmbedderCrashedException(string message) : Exception(message);
 
 /// <summary>
 /// Essentia's Discogs-EffNet, run by the Python it is installed for, one process a song. It listens to
@@ -25,6 +28,7 @@ internal sealed class EssentiaEmbedder(SimilarityOptions options) : IEmbedder
 {
     private const int EssentiaMissing = 3;
     private const int ModelMissing = 4;
+    private const int AudioUnreadable = 5;
     private const int SampleRate = 16000;
     private const int WindowSeconds = 60;
 
@@ -42,7 +46,11 @@ internal sealed class EssentiaEmbedder(SimilarityOptions options) : IEmbedder
             sys.exit({{EssentiaMissing}})
         essentia.log.infoActive = False
         essentia.log.warningActive = False
-        audio = es.MonoLoader(filename=sys.argv[1], sampleRate={{SampleRate}}, resampleQuality=4)()
+        try:
+            audio = es.MonoLoader(filename=sys.argv[1], sampleRate={{SampleRate}}, resampleQuality=4)()
+        except RuntimeError as cause:
+            print(f"The audio would not load: {cause}", file=sys.stderr)
+            sys.exit({{AudioUnreadable}})
         window = {{WindowSeconds * SampleRate}}
         start = max(0, (len(audio) - window) // 2)
         audio = audio[start:start + window]
@@ -99,9 +107,10 @@ internal sealed class EssentiaEmbedder(SimilarityOptions options) : IEmbedder
             throw new EmbedderUnavailableException(LastLine(await errors.ConfigureAwait(false)) ?? "The model cannot be run.");
         }
 
-        if (process.ExitCode != 0)
+        if (process.ExitCode is not 0)
         {
-            throw new UnreadableAudioException(LastLine(await errors.ConfigureAwait(false)) ?? $"The model exited {process.ExitCode}.");
+            var reason = LastLine(await errors.ConfigureAwait(false)) ?? $"The model exited {process.ExitCode}.";
+            throw process.ExitCode == AudioUnreadable ? new UnreadableAudioException(reason) : new EmbedderCrashedException(reason);
         }
 
         return JsonSerializer.Deserialize<float[]>(await output.ConfigureAwait(false));

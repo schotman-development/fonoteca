@@ -247,10 +247,14 @@ Built in `Modules/Listening/ListenBrainz` (2026-12-06). Chris chose:
   song. Finished plays and now-playing are both sent.
 - The relay is woken by a kept play, a started song, a link and once at start, never by a timer; a
   failed send waits for the next wake. A refused (400) batch is dropped.
-- Left open: a play committed out of id order is never sent; one refused listen drops its batch;
-  listens sharing the oldest second at a full page's edge are skipped; the import pages through
-  history, which ListenBrainz discourages in favour of its export; the loves field
-  `recording_mbid` is checked against the test fake only.
+- A play carries a flag, waiting to be sent, so one committed late with a low id is still found;
+  linking clears the flag on what was played before. A refused batch is sent again one listen at a
+  time, so only the bad listen is lost. An import page ends one second past its oldest listen, so
+  that second's other listens are read (the oldest is read twice; a page wholly in one second is
+  passed over).
+- Left open: the import pages through history, which ListenBrainz discourages in favour of its
+  export; the loves field `recording_mbid` is checked against the test fake only; plays waiting when
+  the flag was added are not sent.
 
 ## Insights
 
@@ -259,6 +263,8 @@ adapts it to the Library's `ILibraryInsights` (`InsightsFromOutside`). Chris cho
 
 - Biographies and notes from Wikipedia through MusicBrainz's Wikidata link, MusicBrainz's
   annotation where there is no article; similar artists from ListenBrainz labs (no token).
+- Similar artists and similar songs are not from a service: they are sonic (see Sonic similarity).
+  The ListenBrainz labs call, its options and its stored column are gone.
 - Stored in PostgreSQL, asked by MusicBrainz id, refreshed when asked after a week. No timers: a
   stale row is answered as it stands and queued for the Host's `InsightsSchedule`. The first ask
   fetches inline and stores even "nothing found"; any service failure stores nothing.
@@ -267,11 +273,11 @@ adapts it to the Library's `ILibraryInsights` (`InsightsFromOutside`). Chris cho
 - Calls are gated to one a second per host, redirects are not followed, text is cut at 10,000
   characters, a request id that is no GUID is never asked.
 - Folder ids give empty insights; no covers.
-- Left open: a stale row is queued again on every request until refreshed; the shared in-flight
-  ask uses the first caller's cancellation; a failed first ask is asked again by each request
-  (up to 20 s); annotations are wiki markup as stored; the ListenBrainz algorithm name is
-  undocumented; albums with no release id get no notes; no Host test project; sonic similarity
-  has since been built (below).
+- A stale row is queued once until asked; the shared ask runs until the host stops and no caller's
+  cancellation ends it; a failed ask is not asked again for a minute (`RetryFailedAfter`), the
+  request being answered with nothing.
+- Left open: annotations are wiki markup as stored; albums with no release id get no notes; no Host
+  test project.
 
 ## Sonic similarity
 
@@ -290,13 +296,19 @@ wakes it from `IScanFinished` (`ListenAfterScan`). Chris chose:
   unit length. Asking ranks them all, within the caller's roots, per request; nothing is cached.
   `findSonicPath` is one scan: points at even steps along the line between the two vectors, each
   snapped to the nearest song, a song nearest two steps kept at the first.
+- Artist-level answers (decided by Chris: sonic replaces ListenBrainz): `getSimilarSongs` are the
+  songs nearest the middle of the artist's own vectors, nearest first, the artist's own among them;
+  similar artists are the artists of the 300 songs nearest that middle, not counting the artist's own, weighed by the sum of their
+  songs' similarity. Both within the caller's scope; empty where nothing was listened to.
+- A song the model crashes on (an exit other than a missing model, a missing Essentia or an
+  unreadable audio file) is not stored and is asked again next run; three in a row end the run. A
+  run that has walked the whole library drops the vectors of songs it no longer holds, but not when
+  it saw no songs at all.
 - Left open: one reader ranks, which the old server measured at about 7 s for 100,000 songs (four
-  readers in parts were 3 s); vectors of songs no longer in the library are never removed; two songs
+  readers in parts were 3 s); two songs
   of one recording with different audio are both neighbours; the real Python run and the Host adapters
-  are untested here beyond one hand run of the script; artist-level sonic answers
-  (`getSimilarSongs`, `similarArtist`) are not built; a model that fails for every song (corrupt model,
-  broken venv, exit other than 3 or 4) marks each song unhearable for good; vectors of removed
-  songs can fill top slots and are then dropped, so answers come back shorter than asked.
+  are untested here beyond one hand run of the script; a Host adapter
+  (`InsightsFromOutside`) answering artist-level questions is untested.
 
 ## Open
 

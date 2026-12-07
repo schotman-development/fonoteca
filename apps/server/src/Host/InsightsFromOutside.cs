@@ -2,21 +2,27 @@ using Fonoteca.Insights;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Insights;
 using Fonoteca.Library.Lists;
+using Fonoteca.Library.Similarity;
+using Fonoteca.Similarity;
 
 namespace Fonoteca.Host;
 
 /// <summary>
 /// Tells the library what other services say of its music: modules do not reference each other, so
-/// this is where an id the library knows meets a MusicBrainz id the services know.
+/// this is where an id the library knows meets a MusicBrainz id the services know. Similar artists
+/// and songs are not from a service but from how the music sounds: the songs nearest the middle of
+/// an artist's own.
 /// </summary>
 internal sealed class InsightsFromOutside(
     ILibraryCatalogue catalogue,
     ILibraryFolders folders,
     ILibraryLists lists,
-    ILibraryRecordings recordings,
+    ISonicVectors vectors,
+    ILibraryAudio audio,
     IOutsideFacts facts) : ILibraryInsights
 {
-    private const int MostSimilarArtistsSampled = 20;
+    // The songs whose artists name the similar ones: enough that several artists show up.
+    private const int SongsSampledForArtists = 300;
 
     public async Task<ArtistInsight?> FindArtistInsightAsync(
         string id,
@@ -34,9 +40,7 @@ internal sealed class InsightsFromOutside(
         var known = artist.MusicBrainzId is null
             ? null
             : await facts.FindArtistAsync(artist.MusicBrainzId, cancellationToken).ConfigureAwait(false);
-        var similar = known is null
-            ? []
-            : await NameSimilarAsync(known.Similar, query, cancellationToken).ConfigureAwait(false);
+        var similar = await SimilarArtistsAsync(artist, query.Count, query.Scope, cancellationToken).ConfigureAwait(false);
         return new ArtistInsight
         {
             Biography = known?.Biography,
@@ -79,23 +83,8 @@ internal sealed class InsightsFromOutside(
             return await IsHeldFolderAsync(id, scope, cancellationToken).ConfigureAwait(false) ? [] : null;
         }
 
-        var known = artist.MusicBrainzId is null
-            ? null
-            : await facts.FindArtistAsync(artist.MusicBrainzId, cancellationToken).ConfigureAwait(false);
-        var heldSimilar = known is null
-            ? []
-            : await NameSimilarAsync(known.Similar, new SimilarArtistQuery(MostSimilarArtistsSampled, false, scope), cancellationToken)
-                .ConfigureAwait(false);
-
-        var songIds = new List<string>();
-        foreach (var held in heldSimilar.Select(similar => similar.Artist!.Id).Prepend(artist.Id))
-        {
-            songIds.AddRange(await lists.GetSongIdsByArtistAsync(held, scope, cancellationToken).ConfigureAwait(false));
-        }
-
-        var picked = songIds.Distinct().ToArray();
-        Random.Shared.Shuffle(picked);
-        return await lists.FindSongsAsync(picked.Take(count).ToList(), scope, cancellationToken).ConfigureAwait(false);
+        var near = await NearestToArtistAsync(artist, count, leavingOut: false, scope, cancellationToken).ConfigureAwait(false);
+        return await SongsInOrderAsync(near, scope, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The artist an id stands for, or whose album or song it stands for.</summary>
@@ -116,29 +105,49 @@ internal sealed class InsightsFromOutside(
     private async Task<bool> IsHeldFolderAsync(string id, MusicScope scope, CancellationToken cancellationToken) =>
         await folders.FindFolderAsync(id, scope, cancellationToken).ConfigureAwait(false) is not null;
 
-    /// <summary>
-    /// The similar artists, those the library holds named by their artist. Those it does not hold go
-    /// last, and only where they are asked for.
-    /// </summary>
-    private async Task<IReadOnlyList<SimilarArtist>> NameSimilarAsync(
-        IReadOnlyList<SimilarArtistFact> similar,
-        SimilarArtistQuery query,
+    private async Task<IReadOnlyList<SimilarArtist>> SimilarArtistsAsync(
+        ArtistSummary artist,
+        int count,
+        MusicScope scope,
         CancellationToken cancellationToken)
     {
-        var artistIds = await recordings.FindArtistIdsAsync(similar.Select(fact => fact.MusicBrainzId).ToList(), cancellationToken)
+        var near = await NearestToArtistAsync(artist, SongsSampledForArtists, leavingOut: true, scope, cancellationToken)
             .ConfigureAwait(false);
-        var held = (await lists.FindArtistsAsync([.. artistIds.Values], query.Scope, cancellationToken).ConfigureAwait(false))
-            .ToDictionary(artist => artist.Id);
-        var named = similar
-            .Select(fact => new SimilarArtist(fact.Name)
-            {
-                Artist = artistIds.TryGetValue(fact.MusicBrainzId, out var artistId) ? held.GetValueOrDefault(artistId) : null,
-            })
+        var songs = (await SongsInOrderAsync(near, scope, cancellationToken).ConfigureAwait(false))
+            .ToDictionary(song => song.Id);
+
+        // An artist weighs what their songs among the nearest add up to.
+        var weights = near
+            .Where(neighbour => songs.TryGetValue(neighbour.SongId, out var song) && song.ArtistId is not null && song.ArtistId != artist.Id)
+            .GroupBy(neighbour => songs[neighbour.SongId].ArtistId!)
+            .OrderByDescending(group => group.Sum(neighbour => neighbour.Similarity))
+            .Take(count)
+            .Select(group => group.Key)
             .ToList();
-        return named
-            .Where(artist => artist.Artist is not null)
-            .Concat(query.IncludesNotPresent ? named.Where(artist => artist.Artist is null) : [])
-            .Take(query.Count)
-            .ToList();
+        var held = (await lists.FindArtistsAsync(weights, scope, cancellationToken).ConfigureAwait(false))
+            .ToDictionary(found => found.Id);
+        return weights.Where(held.ContainsKey).Select(id => new SimilarArtist(held[id].Name) { Artist = held[id] }).ToList();
+    }
+
+    private async Task<IReadOnlyList<Neighbour>> NearestToArtistAsync(
+        ArtistSummary artist,
+        int count,
+        bool leavingOut,
+        MusicScope scope,
+        CancellationToken cancellationToken)
+    {
+        var songIds = await lists.GetSongIdsByArtistAsync(artist.Id, scope, cancellationToken).ConfigureAwait(false);
+        var among = scope.RootIds is null ? null : await audio.GetSongIdsAsync(scope, cancellationToken).ConfigureAwait(false);
+        return await vectors.NearestToMiddleAsync([.. songIds], count, among, leavingOut, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<Song>> SongsInOrderAsync(
+        IReadOnlyList<Neighbour> near,
+        MusicScope scope,
+        CancellationToken cancellationToken)
+    {
+        var songs = (await lists.FindSongsAsync(near.Select(neighbour => neighbour.SongId).ToList(), scope, cancellationToken)
+            .ConfigureAwait(false)).ToDictionary(song => song.Id);
+        return near.Where(neighbour => songs.ContainsKey(neighbour.SongId)).Select(neighbour => songs[neighbour.SongId]).ToList();
     }
 }
