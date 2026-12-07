@@ -46,6 +46,12 @@ internal sealed class PlayRow : IOwnedRow
 
     /// <summary>Taken in from ListenBrainz, so it is never sent back.</summary>
     public bool IsImported { get; init; }
+
+    /// <summary>
+    /// Kept here and not yet sent to ListenBrainz. A flag on the play rather than a place in the ids:
+    /// a play committed late, with an id below ones already sent, is still found.
+    /// </summary>
+    public bool IsWaitingToBeSent { get; init; }
 }
 
 /// <summary>An account's ListenBrainz: who it is there and the token it sends with.</summary>
@@ -56,9 +62,6 @@ internal sealed class ListenBrainzLinkRow : IOwnedRow
 
     /// <summary>The token, sealed by <see cref="Accounts.PasswordVault"/>.</summary>
     public required byte[] Token { get; set; }
-
-    /// <summary>The last of the account's plays that was sent or passed over; later ones are still to send.</summary>
-    public long SentThroughPlayId { get; set; }
 }
 
 internal sealed class PlaylistRow

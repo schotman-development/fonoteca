@@ -62,6 +62,7 @@ internal sealed class PlayStore(
             SongId = play.SongId,
             AlbumId = play.AlbumId,
             At = play.At,
+            IsWaitingToBeSent = true,
         }));
         await AccountGone.IgnoreAsync(() => context.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
         listenBrainz.Played(account.Id);

@@ -52,13 +52,12 @@ internal sealed partial class ListenBrainzRelay(
 
     private async Task SendPlaysAsync(ListenBrainzLinkRow link, string token, CancellationToken cancellationToken)
     {
-        var sentThrough = link.SentThroughPlayId;
         while (true)
         {
             using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
             var plays = await context.Plays
                 .AsNoTracking()
-                .Where(play => play.AccountId == link.AccountId && play.Id > sentThrough && !play.IsImported)
+                .Where(play => play.AccountId == link.AccountId && play.IsWaitingToBeSent)
                 .OrderBy(play => play.Id)
                 .Take(ListenBrainzClient.PageSize)
                 .ToListAsync(cancellationToken)
@@ -79,23 +78,13 @@ internal sealed partial class ListenBrainzRelay(
                 .ToList();
             if (listens.Count > 0)
             {
-                try
-                {
-                    await client.SubmitListensAsync(token, listens, cancellationToken).ConfigureAwait(false);
-                }
-                catch (ListenBrainzException refused) when (refused.IsRefusal)
-                {
-                    // The same batch would be refused again, and every later play would wait behind it.
-                    Refused(log, listens.Count);
-                }
+                await SubmitAsync(token, listens, cancellationToken).ConfigureAwait(false);
             }
 
-            sentThrough = plays[^1].Id;
-            await context.ListenBrainzLinks
-                .Where(row => row.AccountId == link.AccountId)
-                .ExecuteUpdateAsync(
-                    set => set.SetProperty(row => row.SentThroughPlayId, sentThrough),
-                    cancellationToken)
+            var sentIds = plays.Select(play => play.Id).ToArray();
+            await context.Plays
+                .Where(play => sentIds.Contains(play.Id))
+                .ExecuteUpdateAsync(set => set.SetProperty(play => play.IsWaitingToBeSent, false), cancellationToken)
                 .ConfigureAwait(false);
             if (plays.Count < ListenBrainzClient.PageSize)
             {
@@ -103,6 +92,43 @@ internal sealed partial class ListenBrainzRelay(
             }
 
             await Task.Delay(BetweenRequests, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// A refused batch is sent again one listen at a time, so a single bad listen costs only itself;
+    /// the same batch would be refused again, and every later play would wait behind it.
+    /// </summary>
+    private async Task SubmitAsync(
+        string token,
+        List<(DateTimeOffset At, ListenedTrack Track)> listens,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.SubmitListensAsync(token, listens, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+        catch (ListenBrainzException refused) when (refused.IsRefusal)
+        {
+            if (listens.Count == 1)
+            {
+                Refused(log, 1);
+                return;
+            }
+        }
+
+        foreach (var listen in listens)
+        {
+            await Task.Delay(BetweenRequests, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await client.SubmitListensAsync(token, [listen], cancellationToken).ConfigureAwait(false);
+            }
+            catch (ListenBrainzException refused) when (refused.IsRefusal)
+            {
+                Refused(log, 1);
+            }
         }
     }
 

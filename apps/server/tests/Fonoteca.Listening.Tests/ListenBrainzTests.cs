@@ -94,6 +94,44 @@ public sealed class ListenBrainzTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task ARefusedBatchIsSentAgainOneListenAtATimeSoOnlyTheBadOneIsLost()
+    {
+        var (listening, listenBrainz, _) = await CreateAsync();
+        await using var _1 = listening;
+        var ann = await listening.AddAccountAsync("ann");
+        await listening.Get<IListenBrainzLinks>().LinkAsync(ann, Token, Cancel);
+        listenBrainz.RefusedTrack = "Song one";
+        await listening.Get<IPlayHistory>().RecordAsync(
+            ann,
+            [new Play("so-1", null, TestClock.Now), new Play("so-2", null, TestClock.Now.AddMinutes(1))],
+            Cancel);
+
+        await SendAsync(listening);
+        await SendAsync(listening);
+
+        var accepted = Assert.Single(listenBrainz.Accepted);
+        Assert.Equal("Song two", accepted["payload"]![0]!["track_metadata"]!["track_name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ListensOfTheSameSecondAsAFullPagesOldestAreNotSkipped()
+    {
+        var (listening, listenBrainz, _) = await CreateAsync();
+        await using var _1 = listening;
+        var ann = await listening.AddAccountAsync("ann");
+        await listening.Get<IListenBrainzLinks>().LinkAsync(ann, Token, Cancel);
+        listenBrainz.Listens = Enumerable.Range(0, 999)
+            .Select(minute => Listen(TestClock.Now.AddMinutes(-minute), Recording))
+            .Append(Listen(TestClock.Now.AddMinutes(-999), Recording))
+            .Append(Listen(TestClock.Now.AddMinutes(-999), OtherRecording))
+            .ToList();
+
+        var result = await listening.Get<IListenBrainzImport>().ImportAsync(ann, Cancel);
+
+        Assert.Equal(1001, result!.PlaysAdded);
+    }
+
+    [Fact]
     public async Task ASongJustStartedIsSentAsPlayingNowOnceHoweverOftenItIsReported()
     {
         var (listening, listenBrainz, _) = await CreateAsync();
@@ -166,10 +204,11 @@ public sealed class ListenBrainzTests(Postgres postgres)
 
         var result = await listening.Get<IListenBrainzImport>().ImportAsync(ann, Cancel);
 
-        Assert.Equal(1003, result!.ListensRead);
+        // The oldest of the first page is read again, for its second's other listens.
+        Assert.Equal(1004, result!.ListensRead);
         Assert.Equal(1003, result.PlaysAdded);
         Assert.Equal(2, listenBrainz.ListensRequests.Count);
-        Assert.Contains($"max_ts={TestClock.Now.AddMinutes(-999).ToUnixTimeSeconds()}", listenBrainz.ListensRequests[1], StringComparison.Ordinal);
+        Assert.Contains($"max_ts={TestClock.Now.AddMinutes(-999).AddSeconds(1).ToUnixTimeSeconds()}", listenBrainz.ListensRequests[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -244,6 +283,8 @@ public sealed class ListenBrainzTests(Postgres postgres)
     private sealed class FakeListenBrainz : HttpMessageHandler
     {
         public List<JsonObject> Submissions { get; } = [];
+        public List<JsonObject> Accepted { get; } = [];
+        public string? RefusedTrack { get; set; }
         public List<string> Authorizations { get; } = [];
         public List<string> ListensRequests { get; } = [];
         public HttpStatusCode SubmitStatus { get; set; } = HttpStatusCode.OK;
@@ -260,6 +301,13 @@ public sealed class ListenBrainzTests(Postgres postgres)
             {
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject();
                 Submissions.Add(body);
+                if (RefusedTrack is not null
+                    && body["payload"]!.AsArray().Any(listen => listen!["track_metadata"]!["track_name"]!.GetValue<string>() == RefusedTrack))
+                {
+                    return Answer(HttpStatusCode.BadRequest, new JsonObject { ["status"] = "error" });
+                }
+
+                Accepted.Add(body);
                 return Answer(SubmitStatus, new JsonObject { ["status"] = "ok" });
             }
 

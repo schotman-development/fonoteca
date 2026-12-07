@@ -30,10 +30,11 @@ internal sealed class ListenBrainzLinkStore(
 
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var sealedToken = vault.Seal(PurposeOf(account.Id), token);
-        var newestPlay = await context.Plays
-            .Where(play => play.AccountId == account.Id)
-            .MaxAsync(play => (long?)play.Id, cancellationToken)
-            .ConfigureAwait(false) ?? 0;
+        // What was played before linking is not sent: only what is played from now on.
+        await context.Plays
+            .Where(play => play.AccountId == account.Id && play.IsWaitingToBeSent)
+            .ExecuteUpdateAsync(set => set.SetProperty(play => play.IsWaitingToBeSent, false), cancellationToken)
+            .ConfigureAwait(false);
         var link = await context.ListenBrainzLinks.FindAsync([account.Id], cancellationToken).ConfigureAwait(false);
         if (link is null)
         {
@@ -42,14 +43,12 @@ internal sealed class ListenBrainzLinkStore(
                 AccountId = account.Id,
                 ListenBrainzUser = user,
                 Token = sealedToken,
-                SentThroughPlayId = newestPlay,
             });
         }
         else
         {
             link.ListenBrainzUser = user;
             link.Token = sealedToken;
-            link.SentThroughPlayId = newestPlay;
         }
 
         await AccountGone.IgnoreAsync(() => context.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);

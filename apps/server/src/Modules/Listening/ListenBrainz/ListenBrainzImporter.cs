@@ -53,7 +53,8 @@ internal sealed class ListenBrainzImporter(
                 return (read, added);
             }
 
-            before = page.Next;
+            // A whole page in one second would be asked for again for ever: past it, that second is passed over.
+            before = before is { } asked && page.Next >= asked ? page.Next.Value.AddSeconds(-1) : page.Next;
             await Task.Delay(BetweenRequests, cancellationToken).ConfigureAwait(false);
         }
     }

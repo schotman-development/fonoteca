@@ -87,9 +87,6 @@ namespace Fonoteca.Listening.Storage.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<long>("SentThroughPlayId")
-                        .HasColumnType("bigint");
-
                     b.Property<byte[]>("Token")
                         .IsRequired()
                         .HasColumnType("bytea");
@@ -145,6 +142,9 @@ namespace Fonoteca.Listening.Storage.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsImported")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsWaitingToBeSent")
                         .HasColumnType("boolean");
 
                     b.Property<string>("SongId")

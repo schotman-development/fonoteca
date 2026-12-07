@@ -51,7 +51,7 @@ internal sealed class ListenBrainzClient : IDisposable
             cancellationToken);
 
     /// <summary>
-    /// The listens before <paramref name="before"/>, newest first; those ListenBrainz matched to no
+    /// The listens before <paramref name="before"/>, newest first, with <see cref="Page{TItem}.Next"/> the second after the oldest read, so that others of that second are on the next page; those ListenBrainz matched to no
     /// recording are not in <see cref="Page{TItem}.Items"/>.
     /// </summary>
     public async Task<Page<(DateTimeOffset At, string RecordingId)>> GetListensAsync(
@@ -78,7 +78,7 @@ internal sealed class ListenBrainzClient : IDisposable
                 .ToList(),
             heard.Count,
             heard.Count < PageSize,
-            heard.Count == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(heard.Min(listen => listen.At!.Value)));
+            heard.Count == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(heard.Min(listen => listen.At!.Value) + 1));
     }
 
     /// <summary>The recordings the user has loved, from the <paramref name="offset"/>th.</summary>
