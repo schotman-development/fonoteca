@@ -21,9 +21,15 @@ internal sealed class SignedLinks(TimeProvider time)
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
 
     /// <summary>A link relative to <c>/rest/</c> that holds these values and nothing else.</summary>
-    public string To(string method, params (string Name, string Value)[] values)
+    public string To(string method, params (string Name, string Value)[] values) =>
+        To(method, notAfter: null, values);
+
+    /// <summary>As above, but never good for longer than <paramref name="notAfter"/>, where given.</summary>
+    public string To(string method, DateTimeOffset? notAfter, params (string Name, string Value)[] values)
     {
-        var expires = (time.GetUtcNow() + Lifetime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        var expiry = time.GetUtcNow() + Lifetime;
+        var expires = (notAfter < expiry ? notAfter.Value : expiry).ToUnixTimeSeconds()
+            .ToString(CultureInfo.InvariantCulture);
         (string Name, string Value)[] signed = [.. values, (ExpiryName, expires)];
         var query = string.Join('&', signed.Append((SignatureName, Sign(method, signed)))
             .Select(value => $"{value.Item1}={Uri.EscapeDataString(value.Item2)}"));
@@ -31,7 +37,15 @@ internal sealed class SignedLinks(TimeProvider time)
     }
 
     /// <summary>The values of a link followed, refused unless it is one made here and still good.</summary>
-    public IReadOnlyList<string> Read(string method, SubsonicParameters parameters, params string[] names)
+    public IReadOnlyList<string> Read(string method, SubsonicParameters parameters, params string[] names) =>
+        Read(method, parameters, out _, names);
+
+    /// <summary>As above, saying also when the link stops being good.</summary>
+    public IReadOnlyList<string> Read(
+        string method,
+        SubsonicParameters parameters,
+        out DateTimeOffset expires,
+        params string[] names)
     {
         (string Name, string Value)[] signed =
             [.. names.Append(ExpiryName).Select(name => (name, parameters.Find(name) ?? string.Empty))];
@@ -41,6 +55,8 @@ internal sealed class SignedLinks(TimeProvider time)
         {
             throw SubsonicException.NotAuthorized();
         }
+
+        expires = DateTimeOffset.FromUnixTimeSeconds(long.Parse(signed[^1].Value, CultureInfo.InvariantCulture));
 
         return signed[..^1].Select(value => value.Value).ToList();
     }

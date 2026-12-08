@@ -18,7 +18,9 @@ internal static class AudioNames
     private static readonly string[] Lossless =
         ["flac", "alac", Pcm, "wavpack", "ape", "tta", "tak", "shorten", "wmalossless", "mlp", "truehd"];
 
-    public static bool IsLossless(string codec) => Lossless.Contains(codec) || codec.StartsWith("dsd", StringComparison.Ordinal);
+    public static bool IsLossless(string codec) => Lossless.Contains(codec) || IsDsd(codec);
+
+    public static bool IsDsd(string codec) => codec.StartsWith("dsd", StringComparison.Ordinal);
 
     // ffprobe names every kind of PCM, DSD and WMA apart (pcm_s24be, dsd_lsbf_planar, wmav2), where a
     // client names the family.

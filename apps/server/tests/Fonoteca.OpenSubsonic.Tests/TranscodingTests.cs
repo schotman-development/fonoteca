@@ -229,8 +229,10 @@ public sealed class TranscodingTests
         Assert.Equal(HttpStatusCode.Gone, overLimit.StatusCode);
     }
 
-    [Fact]
-    public async Task AChangedFileEndsItsParameters()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AChangedFileEndsItsParameters(bool keepsItsTime)
     {
         await using var surface = await SurfaceUnderTest.StartAsync();
         const string Changing = "mediaId=so-changing&mediaType=song";
@@ -239,7 +241,15 @@ public sealed class TranscodingTests
         var url = $"/rest/getTranscodeStream?{SignedIn}&{Changing}&transcodeParams={word}";
 
         using var before = await surface.Client.GetAsync(url, Stop);
-        SampleMedia.TouchChangingSong();
+        if (keepsItsTime)
+        {
+            SampleMedia.ReplaceChangingSongKeepingItsTime();
+        }
+        else
+        {
+            SampleMedia.TouchChangingSong();
+        }
+
         using var after = await surface.Client.GetAsync(url, Stop);
 
         Assert.Equal(HttpStatusCode.OK, before.StatusCode);

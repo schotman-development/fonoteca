@@ -7,7 +7,7 @@ namespace Fonoteca.OpenSubsonic.Transcoding;
 
 /// <summary>
 /// What a decision settled, as the word a client hands back to <c>getTranscodeStream</c>. It holds
-/// for that song as the file then was: signed over the file's date, so a changed file voids it.
+/// for that song as the file then was: signed over the file's date and size, so a changed file voids it.
 /// A null <see cref="Format"/> is the file as it is.
 /// </summary>
 internal sealed record TranscodeParams(TranscodeFormat? Format, int Kbps, int? Channels, int? SampleRate, int? BitDepth)
@@ -43,8 +43,12 @@ internal sealed record TranscodeParams(TranscodeFormat? Format, int Kbps, int? C
                 Number(values[4]))
             : null;
 
-    private static string Subject(string songId, SongFile file) =>
-        $"{File.GetLastWriteTimeUtc(file.FullPath).Ticks.ToString(CultureInfo.InvariantCulture)}:{songId}";
+    // The size too: a file put in the place of another can keep its time.
+    private static string Subject(string songId, SongFile file)
+    {
+        var info = new FileInfo(file.FullPath);
+        return string.Create(CultureInfo.InvariantCulture, $"{info.LastWriteTimeUtc.Ticks}:{info.Length}:{songId}");
+    }
 
     private static string Text(int? number) => number?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 

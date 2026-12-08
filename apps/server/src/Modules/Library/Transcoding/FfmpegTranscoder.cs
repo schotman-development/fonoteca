@@ -138,7 +138,7 @@ public sealed class FfmpegTranscoder(string ffmpegPath, int maximumAtOnce) : ITr
             arguments.AddRange(["-output_ts_offset", Seconds(offset)]);
         }
 
-        arguments.AddRange(["-f", request.Format.Muxer, "pipe:1"]);
+        arguments.AddRange([.. request.Format.MuxerOptions, "-f", request.Format.Muxer, "pipe:1"]);
         return arguments;
     }
 

@@ -11,6 +11,9 @@ public sealed record TranscodeFormat(
     /// <summary>What the encoder is told besides the codec and the bitrate.</summary>
     public IReadOnlyList<string> EncoderOptions { get; private init; } = [];
 
+    /// <summary>What the muxer is told, where it needs more than its name.</summary>
+    public IReadOnlyList<string> MuxerOptions { get; private init; } = [];
+
     /// <summary>The most the encoder takes, where that is less than <see cref="MaximumKbps"/>.</summary>
     public int EncoderMaximumKbps { get; private init; } = MaximumKbps;
 
@@ -64,7 +67,13 @@ public sealed record TranscodeFormat(
     };
 
     /// <summary>AAC in an MPEG transport stream, the container HLS segments come in.</summary>
-    public static readonly TranscodeFormat HlsSegment = new("ts", "video/mp2t", "aac", "mpegts", 192);
+    public static readonly TranscodeFormat HlsSegment = new("ts", "video/mp2t", "aac", "mpegts", 192)
+    {
+        // The aac encoder ignores maxrate and bufsize, and what lifts a segment over the bitrate is
+        // the muxer: its tables come every tenth of a second, a fifth more than the audio at 64 kbps.
+        // A segment is shorter than the period, so each still starts with them.
+        MuxerOptions = ["-pat_period", "10", "-sdt_period", "10"],
+    };
 
     private static readonly TranscodeFormat[] Askable = [Opus, Mp3, Aac];
 
@@ -94,6 +103,25 @@ public sealed record TranscodeFormat(
 
     public long? RateAtOrBelow(long most) =>
         SampleRates.Length == 0 ? most > 0 ? most : null : AtOrBelow(SampleRates, most);
+
+    /// <summary>
+    /// What DSD, at 1 bit and several times a CD's rate, is made into: PCM at a rate within the
+    /// source's own family (44.1 or 48 kHz) that players and FLAC take, 96 kHz at most.
+    /// </summary>
+    public static int? PcmRateForDsd(int? dsdRate)
+    {
+        const int MostPcmRate = 96000;
+        var rate = dsdRate;
+        while (rate > MostPcmRate)
+        {
+            rate /= 2;
+        }
+
+        return rate;
+    }
+
+    /// <summary>One bit has no depth to keep; 24 holds what the conversion makes.</summary>
+    public const int DsdBitDepth = 24;
 
     public static int DepthFor(int sourceDepth) => sourceDepth > BitDepths[0] ? BitDepths[^1] : BitDepths[0];
 

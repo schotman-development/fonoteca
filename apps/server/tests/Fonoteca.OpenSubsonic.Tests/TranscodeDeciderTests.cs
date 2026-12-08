@@ -218,6 +218,19 @@ public sealed class TranscodeDeciderTests
         Assert.Equal((96000, 24, 2), (audio.SampleRate, audio.BitDepth, audio.Channels));
     }
 
+    [Theory]
+    [InlineData(352800, 88200)]
+    [InlineData(705600, 88200)]
+    [InlineData(384000, 96000)]
+    public void FlacOfDsdIsPcmAtARateClientsTake(int dsdRate, int pcmRate)
+    {
+        var dsd = Cd with { Suffix = "dsf", Codec = "dsd_lsbf_planar", SampleRate = dsdRate, BitDepth = 1 };
+
+        var audio = Decide(dsd, new() { Transcodes = [Into("flac")] }).Target!.Audio;
+
+        Assert.Equal((pcmRate, 24, 2), (audio.SampleRate, audio.BitDepth, audio.Channels));
+    }
+
     [Fact]
     public void FlacIsNotMadeOfALossyFileNorPastABitRateLimit()
     {
@@ -249,6 +262,20 @@ public sealed class TranscodeDeciderTests
         var audio = Decide(Surround, client).Target!.Audio;
 
         Assert.Equal((rate, depth, channels), (audio.SampleRate, audio.BitDepth, audio.Channels));
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, 32_000)]
+    public void AnUnmeetableBitRateLimitKeepsTheProfileAtTheLeastTheEncoderMakes(bool isRequired, int? bitRate)
+    {
+        var client = new ClientCapabilities
+        {
+            Transcodes = [Into("mp3")],
+            Codecs = [Limit("mp3", AudioProperty.BitRate, LimitComparison.AtMost, isRequired, "20000")],
+        };
+
+        Assert.Equal(bitRate, Decide(Cd, client).Target?.Audio.BitRate);
     }
 
     [Theory]

@@ -449,6 +449,21 @@ public sealed class RetrievalTests
     }
 
     [Fact]
+    public async Task AVariantLinkDoesNotExtendTheAccessItCameWith()
+    {
+        var listening = new SampleListening();
+        await using var surface = await SurfaceUnderTest.StartAsync(listening: listening);
+        var variant = Links(await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-1&bitRate=64&bitRate=128"))[0];
+        listening.Elapsed = TimeSpan.FromHours(11);
+        var segment = Links(await surface.GetAsync($"/rest/{variant}"))[0];
+        listening.Elapsed = TimeSpan.FromHours(13);
+
+        var answer = await surface.GetAsync($"/rest/{segment}&f=json");
+
+        Assert.Equal(50, Code(answer));
+    }
+
+    [Fact]
     public async Task OnlySoManyTranscodeAtOnce()
     {
         using var transcoder = new FfmpegTranscoder("ffmpeg", maximumAtOnce: 1);
@@ -547,6 +562,35 @@ public sealed class RetrievalTests
         // Ten of the song's 25 seconds, at 320 kbps at most, and a transport stream's overhead.
         Assert.InRange(bytes.Length, 100_000, 600_000);
         Assert.Contains("bitRate=320&", links[0], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(64)]
+    [InlineData(192)]
+    public async Task AnHlsSegmentStaysNearTheBitrateAskedOfIt(int kbps)
+    {
+        const int Seconds = 10;
+        var source = Path.Combine(AppContext.BaseDirectory, $"noise for {kbps}.wav");
+        using (var make = System.Diagnostics.Process.Start(
+            "ffmpeg",
+            ["-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "anoisesrc=d=30:a=0.5,aformat=channel_layouts=stereo:sample_rates=44100", source]))
+        {
+            await make.WaitForExitAsync(Stop);
+        }
+
+        using var transcoder = new FfmpegTranscoder("ffmpeg", maximumAtOnce: 1);
+        var request = new TranscodeRequest(source, TranscodeFormat.HlsSegment, kbps)
+        {
+            Start = TimeSpan.FromSeconds(Seconds),
+            Length = TimeSpan.FromSeconds(Seconds),
+            KeepsPlaceInSong = true,
+        };
+        await using var audio = await transcoder.OpenAsync(request, Stop);
+        using var bytes = new MemoryStream();
+        await audio.CopyToAsync(bytes, Stop);
+
+        // The transport stream's own repeated tables used to add a fifth.
+        Assert.InRange(bytes.Length * 8 / Seconds / 1000.0, kbps * 0.9, kbps * 1.1);
     }
 
     [Fact]

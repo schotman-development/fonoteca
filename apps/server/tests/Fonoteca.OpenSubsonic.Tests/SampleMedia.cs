@@ -32,6 +32,14 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
     public static void TouchChangingSong() =>
         File.SetLastWriteTimeUtc(ChangingPath.Value, File.GetLastWriteTimeUtc(ChangingPath.Value).AddMinutes(1));
 
+    /// <summary>Another file in the place of the changing song, its time put back.</summary>
+    public static void ReplaceChangingSongKeepingItsTime()
+    {
+        var time = File.GetLastWriteTimeUtc(ChangingPath.Value);
+        File.AppendAllText(ChangingPath.Value, "x");
+        File.SetLastWriteTimeUtc(ChangingPath.Value, time);
+    }
+
     /// <summary>Makes everything here lie in the first root, so a scope without it finds nothing.</summary>
     public bool LivesInFirstRoot { get; init; }
 

@@ -168,25 +168,32 @@ public static class TranscodeDecider
         }
 
         var channels = Math.Min(source.Channels ?? MostChannels, MostChannels);
+        var isDsd = format.IsLossless && AudioNames.IsDsd(source.Codec);
         var audio = new AudioDetails(format.Containers[0], format.Suffix)
         {
             Channels = profile.MaximumChannels > 0 ? Math.Min(channels, profile.MaximumChannels) : channels,
-            SampleRate = format.RateFor(source.SampleRate),
-            BitDepth = format.IsLossless && source.BitDepth is { } depth ? TranscodeFormat.DepthFor(depth) : null,
+            SampleRate = isDsd ? TranscodeFormat.PcmRateForDsd(source.SampleRate) : format.RateFor(source.SampleRate),
+            BitDepth = isDsd ? TranscodeFormat.DsdBitDepth
+                : format.IsLossless && source.BitDepth is { } depth ? TranscodeFormat.DepthFor(depth)
+                : null,
             BitRate = format.IsLossless ? source.BitRate : BitRateFor(source, format, client, cap),
             Profile = format.Profile,
         };
+
+        var leastBitRate = (long)TranscodeFormat.MinimumKbps * Bits;
+        if (!format.IsLossless && audio.BitRate < leastBitRate)
+        {
+            return null;
+        }
 
         var limits = LimitsOn(audio, client).ToList();
         audio = limits.Aggregate(audio, (made, limit) => Lower(made, limit, format));
         if (!format.IsLossless)
         {
-            // Encoders are told whole kilobits, rounded down to stay inside the limit.
-            audio = audio with { BitRate = audio.BitRate / Bits * Bits };
-            if (audio.BitRate < TranscodeFormat.MinimumKbps * Bits)
-            {
-                return null;
-            }
+            // Encoders are told whole kilobits, rounded down to stay inside the limit. One made to
+            // go under what an encoder can do is held at that, and the check below refuses it
+            // where the limit is required.
+            audio = audio with { BitRate = Math.Max(audio.BitRate!.Value / Bits * Bits, leastBitRate) };
         }
 
         // Checked at the end: lowering for one limit can break another.

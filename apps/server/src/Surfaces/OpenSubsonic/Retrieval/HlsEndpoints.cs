@@ -48,7 +48,7 @@ public static class HlsEndpoints
         var links = call.Services.GetRequiredService<SignedLinks>();
         return bitrates.Count > 1
             ? Variants(links, call.Account, id, bitrates)
-            : Segments(links, call.Account, id, bitrates[0], duration);
+            : Segments(links, call.Account, id, bitrates[0], duration, notAfter: null);
     }
 
     private static async Task<IResult> GetVariantAsync(
@@ -57,13 +57,15 @@ public static class HlsEndpoints
         CancellationToken cancellationToken)
     {
         var links = services.GetRequiredService<SignedLinks>();
-        var values = links.Read(VariantMethod, parameters, "user", "account", "id", "bitRate");
+        var values = links.Read(VariantMethod, parameters, out var expires, "user", "account", "id", "bitRate");
         var account = await FindStreamerAsync(services, values[0], values[1], cancellationToken)
             .ConfigureAwait(false);
         var duration = await FindDurationAsync(services, values[2], new(account.MusicRootIds), cancellationToken)
             .ConfigureAwait(false);
         var kbps = TranscodeChoice.Tighter(Number(values[3]), account.MaximumBitRateKbps);
-        return Segments(links, account, values[2], kbps, duration);
+
+        // The segments may not outlast the link that led here, or one link could be followed for ever.
+        return Segments(links, account, values[2], kbps, duration, notAfter: expires);
     }
 
     private static async Task<IResult> GetSegmentAsync(
@@ -122,7 +124,13 @@ public static class HlsEndpoints
         return Playlist(playlist);
     }
 
-    private static IResult Segments(SignedLinks links, Account account, string id, int kbps, TimeSpan duration)
+    private static IResult Segments(
+        SignedLinks links,
+        Account account,
+        string id,
+        int kbps,
+        TimeSpan duration,
+        DateTimeOffset? notAfter)
     {
         var playlist = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n")
             .Append(CultureInfo.InvariantCulture, $"#EXT-X-TARGETDURATION:{SegmentSeconds}\n")
@@ -135,6 +143,7 @@ public static class HlsEndpoints
                 .Append(CultureInfo.InvariantCulture, $"#EXTINF:{length:0.000},\n")
                 .Append(links.To(
                     SegmentMethod,
+                    notAfter,
                     [.. SignedLinks.Of(account), ("id", id), ("bitRate", Text(kbps)), ("segment", Text(segment))]))
                 .Append('\n');
         }
