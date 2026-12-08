@@ -65,6 +65,9 @@ internal sealed class SampleAccounts : IAccountAuthentication, IAccounts
     public Task<AccountChange> SaveAsync(Account account, CancellationToken cancellationToken) =>
         Write(() => With(account.Username, _ => account), account.Username);
 
+    public Task<AccountChange> ChangeAsync(string username, Func<Account, Account> change, CancellationToken cancellationToken) =>
+        Write(() => With(username, change), username);
+
     public Task<AccountChange> SetPasswordAsync(string username, string password, CancellationToken stop) =>
         Write(() => Passwords[username] = password, username);
 

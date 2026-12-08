@@ -55,8 +55,13 @@ public static class PlaylistEndpoints
         {
             var owned = await FindOwnedAsync(call, playlistId).ConfigureAwait(false);
             await EnsureHeldAsync(call, songIds).ConfigureAwait(false);
-            var saved = await ChangeAsync(call, owned.Id, current => Task.FromResult(current with { SongIds = songIds }))
-                .ConfigureAwait(false);
+            var saved = await ChangeAsync(call, owned.Id, async current =>
+            {
+                // What the caller cannot see was not theirs to replace, as with updatePlaylist's removals.
+                var shown = await FindSongsAsync(call, current.SongIds).ConfigureAwait(false);
+                var unseen = current.SongIds.Where(songId => !shown.ContainsKey(songId));
+                return current with { SongIds = [.. songIds, .. unseen] };
+            }).ConfigureAwait(false);
             return await WithSongsAsync(call, saved).ConfigureAwait(false);
         }
 

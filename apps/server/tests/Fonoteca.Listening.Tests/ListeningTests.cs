@@ -119,6 +119,25 @@ public sealed class ListeningTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task ChangesToDifferentFieldsOfOneAccountMadeAtOnceAreAllKept()
+    {
+        await using var listening = await TestListening.CreateAsync(postgres);
+        var accounts = listening.Get<IAccounts>();
+        await listening.AddAccountAsync("ann", AccountRoles.Admin);
+
+        var changes = Enumerable.Range(0, 4).Select(number => number % 2 == 0
+            ? accounts.ChangeAsync("ann", account => account with { Email = "a@b" }, Cancel)
+            : accounts.ChangeAsync("ann", account => account with { MaximumBitRateKbps = 128 }, Cancel));
+        Assert.All(await Task.WhenAll(changes), change => Assert.Equal(AccountChange.Done, change));
+
+        var saved = (await accounts.FindAsync("ann", Cancel))!;
+        Assert.Equal("a@b", saved.Email);
+        Assert.Equal(128, saved.MaximumBitRateKbps);
+        Assert.Equal(AccountChange.NotFound, await accounts.ChangeAsync("nobody", account => account, Cancel));
+        Assert.Equal(AccountChange.LastAdmin, await accounts.ChangeAsync("ann", account => account with { Roles = AccountRoles.Stream }, Cancel));
+    }
+
+    [Fact]
     public async Task AFolderLimitAndAPasswordChangeAreKept()
     {
         await using var listening = await TestListening.CreateAsync(postgres);

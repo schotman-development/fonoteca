@@ -150,6 +150,17 @@ public sealed class PlaylistTests
         Assert.Equal(SamplePlaylists.Start.AddMinutes(1), replaced.GetProperty("changed").GetDateTimeOffset());
     }
 
+    [Fact]
+    public async Task CreatingOverAPlaylistKeepsTheSongsItsOwnerCannotSee()
+    {
+        var playlists = Holding(new SamplePlaylists(), SurfaceUnderTest.Username, songs: ["so-1", "hidden", "so-2"]);
+        await using var surface = await SurfaceUnderTest.StartAsync(playlists: playlists);
+
+        await surface.GetJsonAsync("createPlaylist", $"{SignedIn}&playlistId=pl-1&songId=so-2");
+
+        Assert.Equal(["so-2", "hidden"], Assert.Single(playlists.All).SongIds);
+    }
+
     [Theory]
     [InlineData("createPlaylist", "songId=so-1", 10)]
     [InlineData("createPlaylist", "name=&songId=so-1", 10)]

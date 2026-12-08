@@ -76,10 +76,9 @@ public static class UserEndpoints
         var password = ReadPassword(parameters);
         var defaults = Roles.Where(role => role.IsGiven)
             .Aggregate(AccountRoles.None, (roles, role) => roles | role.Role);
-        var account = await ReadChangesAsync(
-                call,
-                new Account(username) { Roles = defaults, Email = parameters.RequireText("email") })
-            .ConfigureAwait(false);
+        var email = parameters.RequireText("email");
+        var apply = await ReadChangesAsync(call).ConfigureAwait(false);
+        var account = apply(new Account(username) { Roles = defaults, Email = email });
 
         EnsureDone(await Accounts(call).AddAsync(account, password, call.CancellationToken).ConfigureAwait(false));
         return null;
@@ -91,12 +90,14 @@ public static class UserEndpoints
         var parameters = call.Parameters;
         var saved = await FindAsync(call, parameters.Require("username")).ConfigureAwait(false);
         var password = parameters.Has("password") ? ReadPassword(parameters) : null;
-        var changed = await ReadChangesAsync(call, saved).ConfigureAwait(false);
+        var apply = await ReadChangesAsync(call).ConfigureAwait(false);
 
-        EnsureDone(await Accounts(call).SaveAsync(changed, call.CancellationToken).ConfigureAwait(false));
+        // Applied to the account as it is when the change's turn comes, so a concurrent update of
+        // another field is not undone.
+        EnsureDone(await Accounts(call).ChangeAsync(saved.Username, apply, call.CancellationToken).ConfigureAwait(false));
         if (password is not null)
         {
-            await SetPasswordAsync(call, changed.Username, password).ConfigureAwait(false);
+            await SetPasswordAsync(call, saved.Username, password).ConfigureAwait(false);
         }
 
         return null;
@@ -119,8 +120,8 @@ public static class UserEndpoints
         return null;
     }
 
-    /// <summary>The account with what the request says about it, and the rest as it was.</summary>
-    private static async Task<Account> ReadChangesAsync(SubsonicCall call, Account account)
+    /// <summary>What the request says about an account, to lay over the account as it is; checked before it is returned.</summary>
+    private static async Task<Func<Account, Account>> ReadChangesAsync(SubsonicCall call)
     {
         var parameters = call.Parameters;
         if (parameters.FindFlag("ldapAuthenticated") == true)
@@ -128,25 +129,31 @@ public static class UserEndpoints
             throw new SubsonicException(SubsonicErrorCode.Generic, "LDAP is not supported.");
         }
 
-        var roles = account.Roles;
-        foreach (var (parameter, role, _) in Roles)
-        {
-            roles = parameters.FindFlag(parameter) switch
-            {
-                true => roles | role,
-                false => roles & ~role,
-                null => roles,
-            };
-        }
+        var roleFlags = Roles.Select(role => (role.Role, Flag: parameters.FindFlag(role.Parameter))).ToList();
+        var email = parameters.FindText("email");
+        var bitRateLimit = ReadBitRateLimit(parameters);
+        var rootIds = parameters.Has("musicFolderId") ? await ReadRootsAsync(call).ConfigureAwait(false) : null;
 
-        return account with
+        return account =>
         {
-            Roles = roles,
-            Email = parameters.FindText("email") ?? account.Email,
-            MaximumBitRateKbps = ReadBitRateLimit(parameters) ?? account.MaximumBitRateKbps,
-            MusicRootIds = parameters.Has("musicFolderId")
-                ? await ReadRootsAsync(call).ConfigureAwait(false)
-                : account.MusicRootIds,
+            var roles = account.Roles;
+            foreach (var (role, flag) in roleFlags)
+            {
+                roles = flag switch
+                {
+                    true => roles | role,
+                    false => roles & ~role,
+                    null => roles,
+                };
+            }
+
+            return account with
+            {
+                Roles = roles,
+                Email = email ?? account.Email,
+                MaximumBitRateKbps = bitRateLimit ?? account.MaximumBitRateKbps,
+                MusicRootIds = rootIds ?? account.MusicRootIds,
+            };
         };
     }
 

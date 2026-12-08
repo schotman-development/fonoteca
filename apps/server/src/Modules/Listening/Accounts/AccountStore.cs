@@ -134,21 +134,28 @@ internal sealed class AccountStore(
         }
     }
 
-    public async Task<AccountChange> SaveAsync(Account account, CancellationToken cancellationToken)
+    public Task<AccountChange> SaveAsync(Account account, CancellationToken cancellationToken) =>
+        ChangeAsync(account.Username, _ => account, cancellationToken);
+
+    public async Task<AccountChange> ChangeAsync(
+        string username,
+        Func<Account, Account> change,
+        CancellationToken cancellationToken)
     {
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         using var transaction = await BeginChangeAsync(context, cancellationToken).ConfigureAwait(false);
-        if (await FindRowAsync(context, account.Username, cancellationToken).ConfigureAwait(false) is not { } row)
+        if (await FindRowAsync(context, username, cancellationToken).ConfigureAwait(false) is not { } row)
         {
             return AccountChange.NotFound;
         }
 
-        if (!account.IsAdmin && await IsLastAdminAsync(context, row, cancellationToken).ConfigureAwait(false))
+        var changed = change(AsAccount(row));
+        if (!changed.IsAdmin && await IsLastAdminAsync(context, row, cancellationToken).ConfigureAwait(false))
         {
             return AccountChange.LastAdmin;
         }
 
-        Copy(account, row);
+        Copy(changed, row);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return AccountChange.Done;

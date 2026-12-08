@@ -16,6 +16,12 @@ public interface IAccounts
     /// <summary>Replaces the account of the same name; it never adds one.</summary>
     Task<AccountChange> SaveAsync(Account account, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Saves what <paramref name="change"/> makes of the account as it is when its turn comes, so that
+    /// two changes to different fields both stay. Replaces nothing of another name.
+    /// </summary>
+    Task<AccountChange> ChangeAsync(string username, Func<Account, Account> change, CancellationToken cancellationToken);
+
     Task<AccountChange> SetPasswordAsync(string username, string password, CancellationToken cancellationToken);
 
     /// <summary>
