@@ -20,11 +20,15 @@ internal static class AudioNames
 
     public static bool IsLossless(string codec) => Lossless.Contains(codec) || codec.StartsWith("dsd", StringComparison.Ordinal);
 
-    // ffprobe names every kind of PCM apart: pcm_s16le, pcm_s24be and so on.
+    // ffprobe names every kind of PCM, DSD and WMA apart (pcm_s24be, dsd_lsbf_planar, wmav2), where a
+    // client names the family.
     public static string Codec(string probed)
     {
         var codec = probed.ToLowerInvariant();
-        return codec.StartsWith("pcm_", StringComparison.Ordinal) ? Pcm : codec;
+        return codec.StartsWith("pcm_", StringComparison.Ordinal) ? Pcm
+            : codec.StartsWith("dsd_", StringComparison.Ordinal) ? "dsd"
+            : codec is "wmav1" or "wmav2" or "wmapro" ? "wma"
+            : codec;
     }
 
     public static bool IsContainer(string container, string asked) =>
@@ -33,7 +37,7 @@ internal static class AudioNames
 
     // A browser that plays WAV names it as the codec too, which for the file is PCM.
     public static bool IsCodec(AudioDetails audio, string asked) =>
-        Same(audio.Codec, asked)
+        Same(audio.Codec, Codec(asked))
         || (audio.Codec == Pcm && audio.Container == Wav && Same(asked, Wav));
 
     private static bool Same(string name, string other) => name.Equals(other, StringComparison.OrdinalIgnoreCase);

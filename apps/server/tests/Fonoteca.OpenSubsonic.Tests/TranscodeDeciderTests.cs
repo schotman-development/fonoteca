@@ -64,6 +64,17 @@ public sealed class TranscodeDeciderTests
     }
 
     [Theory]
+    [InlineData("wmav2", "asf", "wma")]
+    [InlineData("wmapro", "asf", "WMA")]
+    [InlineData("dsd_lsbf_planar", "dsf", "dsd")]
+    public void ACodecFamilyIsNamedAsTheClientNamesIt(string probed, string container, string asked)
+    {
+        var file = new SongFile("/x", container, "audio/x", 700) { Codec = probed };
+
+        Assert.True(Decide(file, new() { DirectPlay = [Direct(container, asked)] }).CanDirectPlay);
+    }
+
+    [Theory]
     [InlineData(900_000, 0, true)]
     [InlineData(899_999, 0, false)]
     [InlineData(0, 900, true)]
