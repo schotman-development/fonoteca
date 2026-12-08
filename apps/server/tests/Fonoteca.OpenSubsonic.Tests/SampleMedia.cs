@@ -50,6 +50,9 @@ internal sealed class SampleMedia : IMediaFiles, IAvatars
 
             // Said to hold more than it does, so that what is asked of ffmpeg shows in what comes out.
             "so-wide" => Song(SongPath.Value) with { Channels = 2, BitDepth = 24 },
+
+            // Tagged longer than its audio, so the last segments of its playlist lie past the end.
+            "so-overlong" => Song(SongPath.Value) with { Duration = TimeSpan.FromSeconds(Seconds * 2) },
             "so-changing" => Song(ChangingPath.Value),
             _ => null,
         });

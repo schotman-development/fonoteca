@@ -385,6 +385,20 @@ public sealed class RetrievalTests
     }
 
     [Fact]
+    public async Task ASegmentPastTheEndOfTheAudioIsEmptyNotAFailure()
+    {
+        await using var surface = await SurfaceUnderTest.StartAsync();
+
+        var links = Links(await surface.GetAsync($"/rest/hls.m3u8?{SignedIn}&id=so-overlong&bitRate=96"));
+        using var last = await GetAsync(surface, links[^1]);
+
+        Assert.Equal(5, links.Count);
+        Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+        Assert.Equal("video/mp2t", last.Content.Headers.ContentType?.MediaType);
+        Assert.Empty(await last.Content.ReadAsByteArrayAsync(Stop));
+    }
+
+    [Fact]
     public async Task SeveralBitratesGiveAPlaylistOfPlaylists()
     {
         await using var surface = await SurfaceUnderTest.StartAsync();

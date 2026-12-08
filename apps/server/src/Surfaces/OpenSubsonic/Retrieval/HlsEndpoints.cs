@@ -85,7 +85,16 @@ public static class HlsEndpoints
             Length = SegmentLength,
             KeepsPlaceInSong = true,
         };
-        return await RetrievalEndpoints.TranscodedAsync(services, request, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await RetrievalEndpoints.TranscodedAsync(services, request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TranscodeException) when (Number(values[4]) > 0)
+        {
+            // The playlist is drawn from the tagged length, which may exceed the audio: a segment past the
+            // end is an empty one, not a failure that stops a player a few seconds from the finish.
+            return Results.Bytes([], TranscodeFormat.HlsSegment.ContentType);
+        }
     }
 
     private static async Task<Account> FindStreamerAsync(
