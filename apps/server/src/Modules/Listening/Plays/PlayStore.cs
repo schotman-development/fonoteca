@@ -86,8 +86,8 @@ internal sealed class PlayStore(
         if (timeline.State != PlaybackState.Stopped)
         {
             var listedFor = PlaybackRules.ListedFor(timeline, report.SongLength);
-            playing.List(account, report.SongId, report.PlayerName, report.SongLength, listedFor, timeline);
-            if (timeline.State is PlaybackState.Starting or PlaybackState.Playing)
+            var isListed = playing.List(account, report.SongId, report.PlayerName, report.SongLength, listedFor, timeline);
+            if (isListed && timeline.State is PlaybackState.Starting or PlaybackState.Playing)
             {
                 listenBrainz.Playing(account.Id, report.SongId);
             }

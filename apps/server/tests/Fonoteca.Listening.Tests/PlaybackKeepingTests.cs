@@ -207,6 +207,58 @@ public sealed class PlaybackKeepingTests : IAsyncLifetime
         Assert.Equal(0, await PlaysAsync("so-1"));
     }
 
+    [Fact]
+    public async Task AStartingReportAfterAPlayingOneOfTheSameSongChangesNothing()
+    {
+        await ReportAsync(PlaybackState.Playing, Minutes(1));
+        _clock.Elapsed = TimeSpan.FromSeconds(30);
+
+        await ReportAsync(PlaybackState.Starting, TimeSpan.Zero);
+
+        var listed = (await ListedAsync())!;
+        Assert.Equal(PlaybackState.Playing, listed.Timeline!.State);
+        Assert.Equal(Minutes(1) + TimeSpan.FromSeconds(30), listed.Timeline.Position);
+        Assert.Equal(TestClock.Now, listed.Since);
+    }
+
+    [Fact]
+    public async Task AStartingReportOfAnotherSongStillReplacesAPlayingOne()
+    {
+        await ReportAsync(PlaybackState.Playing, Minutes(1));
+
+        await ReportAsync(PlaybackState.Starting, TimeSpan.Zero, songId: "so-2");
+
+        Assert.Equal("so-2", (await ListedAsync())!.SongId);
+    }
+
+    [Fact]
+    public void AStopRacingAPlayingReportOfTheSamePlayerStillCounts()
+    {
+        var clock = new RacingClock();
+        var board = new PlayingBoard(clock);
+        var playing = new PlaybackTimeline(PlaybackState.Playing, Minutes(1), 1);
+        var stop = new PlaybackReport("so-1", "al-1", Length, "phone", new(PlaybackState.Stopped, Minutes(2), 1), false);
+        board.List(_ann, "so-1", "phone", Length, Minutes(33), playing);
+        var later = new PlaybackTimeline(PlaybackState.Playing, Minutes(2), 1);
+        clock.OnNextRead = () => board.List(_ann, "so-1", "phone", Length, Minutes(33), later);
+
+        Assert.True(board.TryEnd(_ann, stop));
+        Assert.Empty(board.Now());
+    }
+
+    private sealed class RacingClock : TimeProvider
+    {
+        public Action? OnNextRead { get; set; }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            var race = OnNextRead;
+            OnNextRead = null;
+            race?.Invoke();
+            return TestClock.Now;
+        }
+    }
+
     private static TimeSpan Minutes(int minutes) => TimeSpan.FromMinutes(minutes);
 
     private Task ReportAsync(

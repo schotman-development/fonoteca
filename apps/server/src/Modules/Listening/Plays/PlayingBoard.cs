@@ -13,7 +13,12 @@ internal sealed class PlayingBoard(TimeProvider time)
 
     private int _players;
 
-    public void List(
+    /// <summary>
+    /// Lists the song for the player, replacing what it was playing, and says whether it did. A
+    /// starting report of the song the player already reports as playing is a late one, and would
+    /// only freeze the position at where the song began.
+    /// </summary>
+    public bool List(
         Account account,
         string songId,
         string playerName,
@@ -23,11 +28,16 @@ internal sealed class PlayingBoard(TimeProvider time)
     {
         var now = time.GetUtcNow();
         var key = (account.Username, playerName);
-        var playerId = _playing.TryGetValue(key, out var before)
-            ? before.Entry.PlayerId
-            : Interlocked.Increment(ref _players);
+        var isKnown = _playing.TryGetValue(key, out var before);
+        if (isKnown && IsLateStart(before!, songId, timeline, now))
+        {
+            return false;
+        }
+
+        var playerId = isKnown ? before!.Entry.PlayerId : Interlocked.Increment(ref _players);
         var entry = new PlayingNow(account.Username, songId, now, playerId, playerName, timeline);
         _playing[key] = new Playback(entry, songLength, now + listedFor);
+        return true;
     }
 
     /// <summary>
@@ -37,10 +47,24 @@ internal sealed class PlayingBoard(TimeProvider time)
     public bool TryEnd(Account account, PlaybackReport report)
     {
         var key = (account.Username, report.PlayerName);
-        var isRunning = _playing.TryGetValue(key, out var playback)
-            && playback.Entry.SongId == report.SongId
-            && playback.Until > time.GetUtcNow();
-        return isRunning && _playing.TryRemove(KeyValuePair.Create(key, playback!));
+
+        // A report of the same player may replace the entry between the read and the removal; the
+        // stop then ends the replacement, as if it had come after it.
+        while (_playing.TryGetValue(key, out var playback))
+        {
+            var isRunning = playback.Entry.SongId == report.SongId && playback.Until > time.GetUtcNow();
+            if (!isRunning)
+            {
+                return false;
+            }
+
+            if (_playing.TryRemove(KeyValuePair.Create(key, playback)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public IReadOnlyList<PlayingNow> Now() =>
@@ -56,6 +80,12 @@ internal sealed class PlayingBoard(TimeProvider time)
             _playing.TryRemove(key, out _);
         }
     }
+
+    private static bool IsLateStart(Playback listed, string songId, PlaybackTimeline? timeline, DateTimeOffset now) =>
+        timeline?.State == PlaybackState.Starting
+        && listed.Entry.SongId == songId
+        && listed.Entry.Timeline?.State == PlaybackState.Playing
+        && listed.Until > now;
 
     private PlayingNow AsOfNow(Playback playback) =>
         playback.Entry.Timeline is { } reported

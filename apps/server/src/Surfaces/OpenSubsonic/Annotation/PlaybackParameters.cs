@@ -39,10 +39,20 @@ internal static class PlaybackParameters
 
     private static TimeSpan ReadPosition(SubsonicParameters parameters)
     {
-        parameters.Require("positionMs");
-        return parameters.FindLongNumber("positionMs") is { } milliseconds and >= 0
-            ? TimeSpan.FromMilliseconds(Math.Min(milliseconds, LongestPositionMilliseconds))
+        var text = parameters.Require("positionMs");
+
+        // A whole number too big for a long is still a position, only one no song reaches.
+        var milliseconds = parameters.FindLongNumber("positionMs")
+            ?? (IsWholeNumberFromZero(text) ? long.MaxValue : null);
+        return milliseconds is >= 0
+            ? TimeSpan.FromMilliseconds(Math.Min(milliseconds.Value, LongestPositionMilliseconds))
             : throw new SubsonicException(SubsonicErrorCode.Generic, "positionMs must be a number from 0.");
+    }
+
+    private static bool IsWholeNumberFromZero(string text)
+    {
+        var digits = text.StartsWith('+') ? text.AsSpan(1) : text.AsSpan();
+        return !digits.IsEmpty && digits.IndexOfAnyExceptInRange('0', '9') < 0;
     }
 
     // As with other optional numbers, what is no number is as if it were not given.

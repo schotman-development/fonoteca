@@ -54,6 +54,17 @@ public sealed class PlaybackReportTests
     }
 
     [Theory]
+    [InlineData("9223372036854775808")]
+    [InlineData("%2B99999999999999999999999999")]
+    public async Task APositionBeyondALongIsHeldLikeAnyOtherBeyondASong(string position)
+    {
+        var (answer, listening) = await CallAsync($"mediaId=so-1&mediaType=song&state=playing&positionMs={position}");
+
+        Assert.Equal("ok", answer.GetProperty("status").GetString());
+        Assert.Equal(TimeSpan.FromDays(1), Assert.Single(listening.Reports).Timeline.Position);
+    }
+
+    [Theory]
     [InlineData("mediaType=song&positionMs=0&state=playing", 10)]
     [InlineData("mediaId=so-1&positionMs=0&state=playing", 10)]
     [InlineData("mediaId=so-1&mediaType=song&state=playing", 10)]
@@ -64,6 +75,8 @@ public sealed class PlaybackReportTests
     [InlineData("mediaId=so-1&mediaType=video&positionMs=0&state=playing", 0)]
     [InlineData("mediaId=so-1&mediaType=song&positionMs=-1&state=playing", 0)]
     [InlineData("mediaId=so-1&mediaType=song&positionMs=1.5&state=playing", 0)]
+    [InlineData("mediaId=so-1&mediaType=song&positionMs=-9223372036854775809&state=playing", 0)]
+    [InlineData("mediaId=so-1&mediaType=song&positionMs=99999999999999999999x&state=playing", 0)]
     [InlineData("mediaId=so-1&mediaType=song&positionMs=0&state=Playing", 0)]
     [InlineData("mediaId=so-1&mediaType=song&positionMs=0&state=expired", 0)]
     [InlineData(Valid + "&playbackRate=0", 0)]
