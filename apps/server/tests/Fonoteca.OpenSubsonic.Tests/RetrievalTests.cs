@@ -361,9 +361,10 @@ public sealed class RetrievalTests
         Assert.Equal(70, unknown.GetProperty("code").GetInt32());
     }
 
-    private static string Compact(JsonElement element) => JsonSerializer.Serialize(
-        element,
-        new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    private static readonly JsonSerializerOptions Unescaped =
+        new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static string Compact(JsonElement element) => JsonSerializer.Serialize(element, Unescaped);
 
     [Fact]
     public async Task AnHlsPlaylistLinksSegmentsThatNeedNoSignIn()
