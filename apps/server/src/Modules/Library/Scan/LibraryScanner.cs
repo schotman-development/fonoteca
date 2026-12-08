@@ -100,7 +100,8 @@ internal sealed partial class LibraryScanner(
     private async Task ScanAsync(CancellationToken cancellationToken)
     {
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var before = await context.Songs.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+        var stored = await ReadStoredAsync(context, cancellationToken).ConfigureAwait(false);
+        var before = stored.Songs;
         var known = before.ToDictionary(row => (row.RootId, row.Path));
 
         // A song seen elsewhere before keeps the day it was added.
@@ -181,8 +182,9 @@ internal sealed partial class LibraryScanner(
             if (added.Count > saved)
             {
                 saved = added.Count;
-                var soFar = IndexBuilder.Build(before.Select(AsBefore).Concat(added), images);
-                await WriteAsync(context, soFar, cancellationToken).ConfigureAwait(false);
+                var soFar = IndexBuilder.Build(before.Select(AsBefore).Concat(added), images.Keeping(stored));
+                await WriteAsync(context, stored, soFar, cancellationToken).ConfigureAwait(false);
+                stored = soFar;
             }
 
             await Parallel.ForEachAsync(
@@ -222,7 +224,7 @@ internal sealed partial class LibraryScanner(
         }
 
         var index = IndexBuilder.Build(files, images);
-        await WriteAsync(context, index, cancellationToken).ConfigureAwait(false);
+        await WriteAsync(context, stored, index, cancellationToken).ConfigureAwait(false);
 
         foreach (var (from, to) in AlbumMoves.Between(before, index.Songs))
         {
@@ -284,22 +286,30 @@ internal sealed partial class LibraryScanner(
         }
     }
 
-    /// <summary>Brings the stored index to this one, touching only the rows that differ.</summary>
+    private static async Task<LibraryIndex> ReadStoredAsync(LibraryDbContext context, CancellationToken cancellationToken) =>
+        new(
+            await context.Songs.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false),
+            await context.Albums.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false),
+            await context.Folders.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false),
+            await context.Artists.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
+    /// Brings the stored index to this one, touching only the rows that differ. What is stored is
+    /// what this scan wrote last, or read at its start: a scan is the only writer, so it is not read
+    /// again, which at 100,000 songs is seconds of JSON and a second copy of every row in memory.
+    /// </summary>
     private static async Task WriteAsync(
         LibraryDbContext context,
+        LibraryIndex stored,
         LibraryIndex index,
         CancellationToken cancellationToken)
     {
-        var songs = await context.Songs.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
-        var albums = await context.Albums.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
-        var folders = await context.Folders.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
-        var artists = await context.Artists.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
         var state = await context.State.AsNoTracking().SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-        var isChanged = Apply(context.Songs, songs, index.Songs, row => row.Key)
-            | Apply(context.Albums, albums, index.Albums, row => row.Id)
-            | Apply(context.Folders, folders, index.Folders, row => row.Id)
-            | Apply(context.Artists, artists, index.Artists, row => row.Id);
+        var isChanged = Apply(context.Songs, stored.Songs, index.Songs, row => row.Key)
+            | Apply(context.Albums, stored.Albums, index.Albums, row => row.Id)
+            | Apply(context.Folders, stored.Folders, index.Folders, row => row.Id)
+            | Apply(context.Artists, stored.Artists, index.Artists, row => row.Id);
         if (state is null)
         {
             context.State.Add(new StateRow { LastChanged = DateTimeOffset.UtcNow });
@@ -316,7 +326,7 @@ internal sealed partial class LibraryScanner(
     /// <summary>Whether anything differs. Rows are compared by all they hold.</summary>
     private static bool Apply<TRow>(
         DbSet<TRow> set,
-        List<TRow> stored,
+        IReadOnlyList<TRow> stored,
         IReadOnlyList<TRow> built,
         Func<TRow, string> key)
         where TRow : class

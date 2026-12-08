@@ -19,7 +19,7 @@ internal sealed class LibraryCatalogue(IDbContextFactory<LibraryDbContext> datab
             .ThenBy(artist => artist.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        return await context.ToSummariesAsync(artists, scope, cancellationToken).ConfigureAwait(false);
+        return Queries.ToSummaries(artists, billed, scope);
     }
 
     public async Task<ArtistDetails?> FindArtistAsync(

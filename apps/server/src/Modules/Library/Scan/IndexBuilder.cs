@@ -14,7 +14,35 @@ internal sealed record LibraryIndex(
 /// <summary>Images by the directory they lie in, per root.</summary>
 internal sealed record FolderImages(
     IReadOnlyDictionary<(int RootId, string Directory), string> Covers,
-    IReadOnlyDictionary<(int RootId, string Directory), string> Portraits);
+    IReadOnlyDictionary<(int RootId, string Directory), string> Portraits)
+{
+    /// <summary>
+    /// These images and, where no image is known for a directory, the one the stored rows hold. For
+    /// an index built before the whole library is read: rows not yet read again sit where they sat,
+    /// and a folder that has since moved has no images in this walk.
+    /// </summary>
+    public FolderImages Keeping(LibraryIndex stored)
+    {
+        var covers = new Dictionary<(int, string), string>(Covers);
+        foreach (var (rootId, image) in stored.Songs.Select(row => (row.RootId, row.CoverPath))
+            .Concat(stored.Albums.Select(row => (row.RootId, row.CoverPath)))
+            .Concat(stored.Folders.Select(row => (row.RootId, row.CoverPath))))
+        {
+            if (image is not null)
+            {
+                covers.TryAdd((rootId, LibraryPath.ParentOf(image)), image);
+            }
+        }
+
+        var portraits = new Dictionary<(int, string), string>(Portraits);
+        foreach (var artist in stored.Artists.Where(row => row.ImagePath is not null))
+        {
+            portraits.TryAdd((artist.ImageRootId!.Value, LibraryPath.ParentOf(artist.ImagePath!)), artist.ImagePath!);
+        }
+
+        return new FolderImages(covers, portraits);
+    }
+}
 
 internal static class IndexBuilder
 {

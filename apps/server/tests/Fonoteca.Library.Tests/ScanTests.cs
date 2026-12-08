@@ -255,6 +255,36 @@ public sealed class ScanTests(Postgres postgres)
             .SearchSongsAsync(new SearchQuery(endless, 0, 10, Everything), Cancel));
     }
 
+    [Theory]
+    [InlineData("flac")]
+    [InlineData("mp3")]
+    public async Task ANegativeNumberInATagIsNoNumberWhateverTheFormat(string suffix)
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        library.Add(1, "neg." + suffix, 1020, "title=Neg", "track=-3", "disc=-2", "bpm=-90", "date=-1999");
+
+        await library.ScanAsync();
+
+        var song = Assert.Single(await Songs(library));
+        Assert.Null(song.Track);
+        Assert.Null(song.Disc);
+        Assert.Null(song.Bpm);
+        Assert.Null(song.Year);
+    }
+
+    [Fact]
+    public async Task SearchHoldsASongToEveryWordAskedHoweverManyThereAre()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        var words = Enumerable.Range(0, 100).Select(number => "word" + number).ToList();
+        library.Add(1, "long.flac", 1010, "title=" + string.Join(' ', words));
+        await library.ScanAsync();
+        var search = library.Get<ILibrarySearch>();
+
+        Assert.Single(await search.SearchSongsAsync(new SearchQuery(string.Join(' ', words), 0, 10, Everything), Cancel));
+        Assert.Empty(await search.SearchSongsAsync(new SearchQuery(string.Join(' ', words) + " missing", 0, 10, Everything), Cancel));
+    }
+
     [Fact]
     public async Task KeepsAFileItCanNoLongerReadAndStopsWhereFfmpegWillNotStart()
     {
@@ -372,6 +402,43 @@ public sealed class ScanTests(Postgres postgres)
         Assert.Equal(["b-same-path.flac", "b/moved.flac", "c/new.flac", "d/held-up.flac"], await PathsAsync(library));
         var moved = after.Single(song => song.Title == "Moved");
         Assert.Equal([(before.AlbumId!, moved.AlbumId!)], library.Moves);
+    }
+
+    [Fact]
+    public async Task ACheckpointKeepsTheCoverOfAFolderThatMovedUntilTheScanEnds()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        library.Options.CheckpointFiles = 1;
+        library.Add(1, "a/moved.flac", 1410, "title=Moved", "album=Keeper");
+        library.AddImage(1, "a/cover.jpg");
+        await library.ScanAsync();
+        Assert.True(Assert.Single(await Songs(library)).HasCover);
+
+        Directory.Move(Path.Combine(library.Root(1), "a"), Path.Combine(library.Root(1), "b"));
+        library.Add(1, "c/new.flac", 1411, "title=New");
+        library.Add(1, "d/held-up.flac", 1412, "title=Last");
+        var go = Path.Combine(library.Root(1), "..", "go");
+        var ffmpeg = Path.Combine(library.Root(1), "..", "ffmpeg");
+        await File.WriteAllTextAsync(
+            ffmpeg,
+            $"#!/bin/sh\ncase \"$*\" in *held-up*) while [ ! -e '{go}' ]; do sleep 0.05; done;; esac\nexec ffmpeg \"$@\"\n",
+            Cancel);
+        await ShellAsync("chmod +x \"$0\"", ffmpeg);
+        library.Options.FfmpegPath = ffmpeg;
+
+        var scan = library.ScanAsync();
+        for (var tries = 0; (await PathsAsync(library)).Count < 2 && tries < 200; tries++)
+        {
+            await Task.Delay(50, Cancel);
+        }
+
+        Assert.Equal(["a/moved.flac", "c/new.flac"], await PathsAsync(library));
+        Assert.All(await Songs(library), song => Assert.Equal(song.Title == "Moved", song.HasCover));
+
+        await File.WriteAllTextAsync(go, "", Cancel);
+        await scan;
+        Assert.Equal(["b/moved.flac", "c/new.flac", "d/held-up.flac"], await PathsAsync(library));
+        Assert.All(await Songs(library), song => Assert.Equal(song.Title == "Moved", song.HasCover));
     }
 
     [Fact]

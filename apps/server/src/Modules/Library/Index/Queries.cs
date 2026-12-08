@@ -38,7 +38,8 @@ internal static class Queries
             .ThenBy(song => song.RootId)
             .ThenBy(song => song.Path);
 
-    private const int MostWords = 32;
+    /// <summary>Every word is a query parameter, and PostgreSQL takes 65,535 of them.</summary>
+    private const int MostWords = 1000;
 
     /// <summary>Rows whose text holds every word, of the first <see cref="MostWords"/>.</summary>
     public static IQueryable<TRow> Matching<TRow>(
@@ -46,19 +47,29 @@ internal static class Queries
         string text,
         Expression<Func<TRow, string>> searched)
     {
-        // Each word nests the query one deeper, and a few thousand overflow the stack.
-        foreach (var word in Text.Words(text).Distinct().Take(MostWords))
-        {
-            var contains = Expression.Call(
+        var contains = Text.Words(text).Distinct().Take(MostWords)
+            .Select(word => (Expression)Expression.Call(
                 searched.Body,
                 nameof(string.Contains),
                 Type.EmptyTypes,
-                Expression.Property(Expression.Constant(new Word(word)), nameof(Word.Value)));
-            rows = rows.Where(Expression.Lambda<Func<TRow, bool>>(contains, searched.Parameters));
-        }
-
-        return rows;
+                Expression.Property(Expression.Constant(new Word(word)), nameof(Word.Value))))
+            .ToArray();
+        return contains.Length == 0
+            ? rows
+            : rows.Where(Expression.Lambda<Func<TRow, bool>>(AllOf(contains), searched.Parameters));
     }
+
+    /// <summary>
+    /// Halved again and again, so the tree is as deep as the logarithm of the words: a chain of
+    /// ANDs, or a Where per word, is as deep as they are many and overflows the stack in the
+    /// thousands.
+    /// </summary>
+    private static Expression AllOf(ReadOnlySpan<Expression> conditions) =>
+        conditions.Length == 1
+            ? conditions[0]
+            : Expression.AndAlso(
+                AllOf(conditions[..(conditions.Length / 2)]),
+                AllOf(conditions[(conditions.Length / 2)..]));
 
     /// <summary>The artists as one reader sees them: their albums counted within the scope.</summary>
     public static async Task<IReadOnlyList<ArtistSummary>> ToSummariesAsync(
@@ -78,6 +89,15 @@ internal static class Queries
             .Select(album => album.ArtistIds)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        return ToSummaries(artists, billed, scope);
+    }
+
+    /// <summary>The artists with their albums counted from the billing of the albums in the scope.</summary>
+    public static IReadOnlyList<ArtistSummary> ToSummaries(
+        IReadOnlyList<ArtistRow> artists,
+        IEnumerable<string[]> billed,
+        MusicScope scope)
+    {
         var counts = billed.SelectMany(each => each).CountBy(id => id).ToDictionary();
         return artists
             .Select(artist => artist.Summary with

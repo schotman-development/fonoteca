@@ -60,13 +60,13 @@ internal static class TagReader
             AlbumSort = Clean(track.SortAlbum) ?? tags.First("albumsort"),
             ArtistSort = Clean(track.SortArtist) ?? tags.First("artistsort"),
             AlbumArtistSort = Clean(track.SortAlbumArtist) ?? tags.First("albumartistsort"),
-            Track = Positive(track.TrackNumber),
-            Disc = Positive(track.DiscNumber),
+            Track = Counted(track.TrackNumber, Stated(audio.Tags, "track", "tracknumber")),
+            Disc = Counted(track.DiscNumber, Stated(audio.Tags, "disc", "discnumber")),
             DiscName = tags.First("discsubtitle") ?? tags.First("setsubtitle"),
             Date = Date(Stated(audio.Tags, "date", "year", "TDRC", "TYER")),
             ReleaseDate = Date(Stated(audio.Tags, "releasedate", "TDRL")),
             OriginalReleaseDate = Date(Stated(audio.Tags, "originaldate", "TDOR", "originalyear", "TORY")),
-            Bpm = Positive((int?)track.BPM),
+            Bpm = Counted((int?)track.BPM, Stated(audio.Tags, "bpm", "tbpm")),
             Comment = Clean(track.Comment),
             Genres = Split(track.Genre),
             Moods = tags.All("mood"),
@@ -119,6 +119,13 @@ internal static class TagReader
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     private static int? Positive(int? number) => number > 0 ? number : null;
+
+    /// <summary>
+    /// A number a tag states. ATL drops the sign of "-3" and reads it as 3, so a sign in the tag as
+    /// ffprobe prints it is no number: a minus is a broken tag, not a position to guess at.
+    /// </summary>
+    private static int? Counted(int? number, string? stated) =>
+        stated?.StartsWith('-') == true ? null : Positive(number);
 
     /// <summary>PostgreSQL stores no NUL, which a broken tag can hold.</summary>
     private static string? Clean(string? text) =>
