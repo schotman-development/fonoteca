@@ -15,6 +15,12 @@ public sealed class LibraryOptions
 
     /// <summary>How many files a scan reads before it saves the new ones among them.</summary>
     internal int CheckpointFiles { get; set; } = 500;
+
+    /// <summary>
+    /// How many changed rows a write holds before it saves them: the change tracker keeps a snapshot
+    /// of each, which for a whole library at once was a gigabyte at 100,000 songs.
+    /// </summary>
+    internal int SaveBatchRows { get; set; } = 2000;
 }
 
 public sealed class RootOptions

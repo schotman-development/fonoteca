@@ -475,6 +475,29 @@ public sealed class ScanTests(Postgres postgres)
         Assert.True(await folders.GetLastChangedAsync(Cancel) > removed);
     }
 
+    [Fact]
+    public async Task SavesWhatChangedAcrossSeveralBatchesAsOneScan()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        library.Options.SaveBatchRows = 1;
+        var kept = library.Add(1, "a/kept.flac", 1600, "title=Kept", "album=A", "artist=One");
+        var gone = library.Add(1, "b/gone.flac", 1601, "title=Gone", "album=B", "artist=Two");
+        library.Add(1, "c/same.flac", 1602, "title=Same", "album=C", "artist=Three");
+        await library.ScanAsync();
+
+        TestLibrary.Retag(kept, "title=Retagged");
+        File.Delete(gone);
+        library.Add(1, "d/one.flac", 1603, "title=One", "album=D", "artist=Four");
+        library.Add(1, "e/two.flac", 1604, "title=Two", "album=E", "artist=Five");
+        await library.ScanAsync();
+
+        Assert.Equal(["a/kept.flac", "c/same.flac", "d/one.flac", "e/two.flac"], await PathsAsync(library));
+        var titles = (await Songs(library)).Select(song => song.Title).Order().ToList();
+        Assert.Equal(["One", "Retagged", "Same", "Two"], titles);
+        var folders = library.Get<ILibraryCatalogue>();
+        Assert.Equal(["Five", "Four", "One", "Three"], (await folders.GetArtistsAsync(Everything, Cancel)).Select(artist => artist.Name).Order());
+    }
+
     private static async Task<List<string>> PathsAsync(TestLibrary library)
     {
         using var context = await library.Get<IDbContextFactory<LibraryDbContext>>().CreateDbContextAsync(Cancel);

@@ -21,8 +21,6 @@ internal sealed partial class LibraryScanner(
     IEnumerable<IScanFinished> finishedListeners,
     ILogger<LibraryScanner> logger) : ILibraryScan, IDisposable
 {
-    private const int SaveBatchRows = 2000;
-
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<int, int> _reached = new();
     private readonly Lock _lock = new();
@@ -300,7 +298,7 @@ internal sealed partial class LibraryScanner(
     /// what this scan wrote last, or read at its start: a scan is the only writer, so it is not read
     /// again, which at 100,000 songs is seconds of JSON and a second copy of every row in memory.
     /// </summary>
-    private static async Task WriteAsync(
+    private async Task WriteAsync(
         LibraryDbContext context,
         LibraryIndex stored,
         LibraryIndex index,
@@ -330,7 +328,7 @@ internal sealed partial class LibraryScanner(
     }
 
     /// <summary>Whether anything differs. Rows are compared by all they hold.</summary>
-    private static async Task<bool> ApplyAsync<TRow>(
+    private async Task<bool> ApplyAsync<TRow>(
         LibraryDbContext context,
         DbSet<TRow> set,
         IReadOnlyList<TRow> stored,
@@ -372,9 +370,9 @@ internal sealed partial class LibraryScanner(
     }
 
     /// <summary>The number of rows still waiting after this: none once a batch was saved.</summary>
-    private static async Task<int> SaveWhenFullAsync(LibraryDbContext context, int pending, CancellationToken cancellationToken)
+    private async Task<int> SaveWhenFullAsync(LibraryDbContext context, int pending, CancellationToken cancellationToken)
     {
-        if (pending < SaveBatchRows)
+        if (pending < options.SaveBatchRows)
         {
             return pending;
         }
