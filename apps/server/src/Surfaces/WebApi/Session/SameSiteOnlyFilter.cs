@@ -26,6 +26,8 @@ internal sealed class SameSiteOnlyFilter : IEndpointFilter
             return true;
         }
 
+        // A request with neither header passes: only a browser sends them, and a client that is not one (a script,
+        // a native app) must keep working (Chris's decision, 2026-12-09).
         // Where there is an Origin it must be this server, the way the browser reached it.
         return request.Headers.TryGetValue("Origin", out var origin)
             && !(Uri.TryCreate(origin, UriKind.Absolute, out var from)

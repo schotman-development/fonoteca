@@ -81,6 +81,8 @@ internal sealed class PlayingBoard(TimeProvider time)
         }
     }
 
+    // A repeat of `starting` for the song already playing is a retry or a late duplicate, so it must not reset a
+    // playback that is further on (Chris's decision, 2026-12-09; R104 reads as a restart and is not followed here).
     private static bool IsLateStart(Playback listed, string songId, PlaybackTimeline? timeline, DateTimeOffset now) =>
         timeline?.State == PlaybackState.Starting
         && listed.Entry.SongId == songId
