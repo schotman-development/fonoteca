@@ -1,4 +1,5 @@
 using Fonoteca.WebApi.Accounts;
+using Fonoteca.WebApi.Downloads;
 using Fonoteca.WebApi.Library;
 using Fonoteca.WebApi.Session;
 using Microsoft.AspNetCore.Builder;
@@ -13,7 +14,7 @@ namespace Fonoteca.WebApi;
 /// <see cref="Fonoteca.Listening.Accounts.IApiKeys"/>, <see cref="Fonoteca.Listening.Accounts.IAvatars"/>,
 /// <see cref="Fonoteca.Listening.ListenBrainz.IListenBrainzLinks"/>,
 /// <see cref="Fonoteca.Listening.ListenBrainz.IListenBrainzImport"/> and
-/// <see cref="Fonoteca.Library.Retrieval.IPictureScaler"/>.
+/// <see cref="Fonoteca.Library.Retrieval.IPictureScaler"/>, and <see cref="Fonoteca.Acquisition.Download.IDownloads"/>.
 /// </summary>
 public static class WebApiSurface
 {
@@ -26,6 +27,7 @@ public static class WebApiSurface
         signedIn.MapAccountEndpoints();
         signedIn.MapAccountAdministrationEndpoints();
         signedIn.MapScanEndpoints();
+        signedIn.MapDownloadEndpoints();
         return endpoints;
     }
 }

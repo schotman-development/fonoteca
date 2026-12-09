@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../Modules/Acquisition/Fonoteca.Acquisition.csproj" />
     <ProjectReference Include="../../Modules/Library/Fonoteca.Library.csproj" />
     <ProjectReference Include="../../Modules/Listening/Fonoteca.Listening.csproj" />
   </ItemGroup>

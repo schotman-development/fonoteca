@@ -1,3 +1,5 @@
+using Fonoteca.Acquisition;
+using Fonoteca.Acquisition.Download;
 using Fonoteca.Host;
 using Fonoteca.Insights;
 using Fonoteca.Library;
@@ -34,6 +36,15 @@ builder.Services.AddSingleton<ISonicSimilarity, SonicSimilarityFromVectors>();
 builder.Services.AddSingleton<IScanFinished, ListenAfterScan>();
 builder.Services.AddHostedService<SimilaritySchedule>();
 
+var acquisitionOptions = builder.Configuration.GetSection("Acquisition").Get<AcquisitionOptions>() ?? new AcquisitionOptions();
+var acquisitionConnection = builder.Configuration.GetConnectionString("Acquisition")
+    ?? throw new InvalidOperationException("ConnectionStrings:Acquisition names the PostgreSQL database and is not set.");
+builder.Services.AddAcquisition(acquisitionOptions, acquisitionConnection);
+builder.Services.AddSingleton<IMusicRoots, MusicRootsFromLibrary>();
+builder.Services.AddSingleton<IHeldAlbums, HeldAlbumsInLibrary>();
+builder.Services.AddSingleton<IMusicFiled, ScanAfterFiling>();
+builder.Services.AddHostedService<DownloadSchedule>();
+
 var libraryOptions = builder.Configuration.GetSection("Library").Get<LibraryOptions>() ?? new LibraryOptions();
 var connectionString = builder.Configuration.GetConnectionString("Library")
     ?? throw new InvalidOperationException("ConnectionStrings:Library names the PostgreSQL database and is not set.");
@@ -59,6 +70,7 @@ app.MapWebApi();
 await app.Services.MigrateListeningAsync().ConfigureAwait(false);
 await app.Services.MigrateInsightsAsync().ConfigureAwait(false);
 await app.Services.MigrateSimilarityAsync().ConfigureAwait(false);
+await app.Services.MigrateAcquisitionAsync().ConfigureAwait(false);
 if (await app.Services.CreateFirstAdminAsync().ConfigureAwait(false) is { } password)
 {
     Console.WriteLine($"First account: user admin, password {password}. It is shown only now.");

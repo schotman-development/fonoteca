@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Fonoteca.Acquisition.Download;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
@@ -73,6 +74,8 @@ internal sealed class WebApiUnderTest : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.Services.AddListening(new ListeningOptions { PasswordKey = Convert.ToBase64String(new byte[32]) }, postgres.NewDatabase());
         builder.Services.AddSingleton(scan);
+        builder.Services.AddSingleton<FakeDownloads>();
+        builder.Services.AddSingleton<IDownloads>(services => services.GetRequiredService<FakeDownloads>());
         builder.Services.AddSingleton<ILibraryScan>(scan);
         builder.Services.AddSingleton<ILibraryFolders, FakeFolders>();
         builder.Services.AddSingleton<IPictureScaler, FakeScaler>();
@@ -221,4 +224,62 @@ internal sealed class FakeListenBrainz : IListenBrainzLinks, IListenBrainzImport
 
     public Task<ListenBrainzImportResult?> ImportAsync(Account account, CancellationToken cancellationToken) =>
         Task.FromResult(_links.ContainsKey(account.Id) ? new ListenBrainzImportResult(10, 8, 3, 2) : null);
+}
+
+/// <summary>Answers as a module with one provider, "qobuz", and one album, "al-1", would.</summary>
+internal sealed class FakeDownloads : IDownloads
+{
+    private static readonly OfferedQuality Flac = new(true);
+
+    private static readonly DownloadJob Job = new(
+        Guid.Parse("11111111-1111-1111-1111-111111111111"),
+        "qobuz",
+        "al-1",
+        "Artist",
+        "Title",
+        DownloadState.AwaitingAnswer,
+        0,
+        null,
+        [],
+        null,
+        DateTimeOffset.UnixEpoch,
+        DateTimeOffset.UnixEpoch);
+
+    public List<bool> Answers { get; } = [];
+
+    public Task<IReadOnlyList<ProviderInfo>> GetProvidersAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ProviderInfo>>([new ProviderInfo("qobuz", "Qobuz", "1", true, true, true)]);
+
+    public Task<IReadOnlyList<OfferedAlbumSummary>?> SearchAsync(string providerId, string query, CancellationToken cancellationToken) =>
+        providerId == "broken"
+            ? throw new ProviderException("The provider could not be reached")
+            : Task.FromResult<IReadOnlyList<OfferedAlbumSummary>?>(
+                providerId == "qobuz" ? [new OfferedAlbumSummary("al-1", "Title", "Artist", 2000, 1, null, Flac)] : null);
+
+    public Task<OfferedAlbum?> FindAlbumAsync(string providerId, string albumId, CancellationToken cancellationToken) =>
+        Task.FromResult<OfferedAlbum?>(
+            providerId == "qobuz" && albumId == "al-1"
+                ? new OfferedAlbum("al-1", "Title", "Artist", ["Artist"], null, null, null, null, 0, 1, null, Flac, [])
+                : null);
+
+    public Task<StartResult> StartAsync(string providerId, string albumId, IReadOnlyList<string>? trackIds, CancellationToken cancellationToken) =>
+        Task.FromResult(
+            providerId != "qobuz" ? new StartResult(StartOutcome.NoSuchProvider)
+            : albumId == "busy" ? new StartResult(StartOutcome.AlreadyActive, Job)
+            : albumId != "al-1" ? new StartResult(StartOutcome.NoSuchAlbum)
+            : new StartResult(StartOutcome.Started, Job));
+
+    public Task<IReadOnlyList<DownloadJob>> GetAllAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DownloadJob>>([Job]);
+
+    public Task<DownloadJob?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult<DownloadJob?>(id == Job.Id ? Job : null);
+
+    public Task<AnswerOutcome> AnswerAsync(Guid id, bool fileAnyway, CancellationToken cancellationToken)
+    {
+        Answers.Add(fileAnyway);
+        return Task.FromResult(id == Job.Id ? AnswerOutcome.Done : AnswerOutcome.NoSuchDownload);
+    }
+
+    public Task<bool> CancelAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(false);
 }

@@ -335,6 +335,37 @@ session, named API keys shown once, a new surface project, and avatars resized t
 - Left open: no rate limit on the other endpoints, no sign-in history shown to the account, no
   OpenAPI document yet.
 
+## Acquisition: Download
+
+First slice of Acquisition (2026-12-09); Follow, Wanted and Upgrade are later pieces. Chris chose:
+
+- Download only. Providers are separate HTTP services answering contract v1
+  (`docs/download-providers.md`); the module holds its own copy of the records, a client and a
+  token per provider. No plugin Sdk yet.
+- A download lands first in an inbox folder, and is filed automatically after a check. The shop's
+  facts are not written as tags (Library has no tag writer): files carry only what the provider's
+  files hold, and are named from the provider's album facts.
+- A held album is asked about each time: the download waits for a person's answer, then files a
+  second copy or goes away.
+- Filing goes to one configured root (`Acquisition:TargetRootId`, default the first).
+
+Chosen without asking, for Chris to overrule:
+
+- Module `Fonoteca.Acquisition`, schema `acquisition`, `ConnectionStrings:Acquisition`, one table of
+  downloads; the files are the truth, the table is the job list and may be dropped.
+- One download at a time; a restart resumes a job from the provider's download id.
+- The check: no track failed, at least one file, every file's size equals what the provider
+  announced, every extension an audio one. A failed, cancelled or finished job stays in the list for a week
+  (`KeepEndedFor`); a failure removes its inbox files, except a failure while filing, which leaves
+  them where they are, since some are in the library already.
+- Layout `Artist/Album/[D-]NN Title.ext`, the disc shown only where the album has more than one;
+  every segment cleaned of what a file name cannot hold and cut to 200 UTF-8 bytes.
+- Held means: the target folder exists, or the library names an album of the same folded title
+  under an artist of the same folded name (Host adapter over Library). Yes files it as
+  `Album (2)`, `(3)`, never over anything.
+- A scan is started once an album is filed.
+- Web API under `/api/downloads`, admin only. MCP has no surface yet.
+
 ## Open
 
 - Facts no tag holds today (other editions and their track lists, refusals, artist relations):
