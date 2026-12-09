@@ -1,0 +1,180 @@
+using Fonoteca.Acquisition.Download;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Fonoteca.Acquisition.Tests;
+
+internal sealed class ManualTime : TimeProvider
+{
+    private DateTimeOffset now = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => now;
+
+    public void Advance(TimeSpan by) => now += by;
+}
+
+internal sealed class StandInRoots(string path) : IMusicRoots
+{
+    public IReadOnlyList<RootFolder> Roots { get; } = [new RootFolder(1, path)];
+}
+
+internal sealed class StandInHeld : IHeldAlbums
+{
+    public List<string> Answer { get; } = [];
+
+    public Task<IReadOnlyList<string>> FindAsync(string artist, string title, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>([.. Answer]);
+}
+
+internal sealed class StandInFiled : IMusicFiled
+{
+    public int Times { get; private set; }
+
+    public bool Fails { get; set; }
+
+    public Task FiledAsync(CancellationToken cancellationToken)
+    {
+        Times++;
+        if (Fails)
+        {
+            throw new InvalidOperationException("The library could not be told");
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The module over a database of its own, a provider in memory, and folders in the temporary one.</summary>
+internal sealed class Harness : IAsyncDisposable
+{
+    private readonly ServiceProvider services;
+    private readonly string folder = Path.Combine(Path.GetTempPath(), "acq-" + Guid.NewGuid().ToString("N"));
+    private CancellationTokenSource? running;
+    private Task? run;
+
+    private Harness(Postgres postgres, Action<AcquisitionOptions>? configure, bool inboxInRoot = false)
+    {
+        Root = Path.Combine(folder, "music");
+        Inbox = Path.Combine(folder, "inbox");
+        Directory.CreateDirectory(Root);
+        var options = new AcquisitionOptions
+        {
+            InboxPath = Inbox,
+            PollInterval = TimeSpan.FromMilliseconds(10),
+        };
+        options.Providers["qobuz"] = new ProviderOptions { Url = "http://provider.test", Token = FakeProvider.Token };
+        options.InboxPath = inboxInRoot ? Path.Combine(Root, "inbox") : options.InboxPath;
+        configure?.Invoke(options);
+        services = new ServiceCollection()
+            .AddSingleton<HttpMessageHandler>(Provider)
+            .AddSingleton<TimeProvider>(Time)
+            .AddSingleton<IMusicRoots>(new StandInRoots(Root))
+            .AddSingleton<IHeldAlbums>(Held)
+            .AddSingleton<IMusicFiled>(Filed)
+            .AddAcquisition(options, postgres.NewDatabase())
+            .BuildServiceProvider();
+    }
+
+    public FakeProvider Provider { get; } = new();
+    public ManualTime Time { get; } = new();
+    public StandInHeld Held { get; } = new();
+    public StandInFiled Filed { get; } = new();
+    public string Root { get; }
+    public string Inbox { get; }
+    public IDownloads Downloads => services.GetRequiredService<IDownloads>();
+
+    public static async Task<Harness> CreateAsync(Postgres postgres, Action<AcquisitionOptions>? configure = null, bool inboxInRoot = false)
+    {
+        var harness = new Harness(postgres, configure, inboxInRoot);
+        await harness.services.MigrateAcquisitionAsync();
+        return harness;
+    }
+
+    public void StartWorker()
+    {
+        running = new CancellationTokenSource();
+        run = services.GetRequiredService<IDownloadRun>().RunAsync(running.Token);
+    }
+
+    /// <summary>The worker's end, as the exception it stopped with.</summary>
+    public async Task<Exception?> WorkerEndAsync()
+    {
+        try
+        {
+            await run!.WaitAsync(TimeSpan.FromSeconds(20));
+            return null;
+        }
+        catch (Exception ended)
+        {
+            return ended;
+        }
+    }
+
+    public async Task StopWorkerAsync()
+    {
+        await running!.CancelAsync();
+        try
+        {
+            await run!;
+        }
+        catch (OperationCanceledException)
+        {
+            // Told to stop: that is how it ends.
+        }
+    }
+
+    public async Task<DownloadJob> StartAndFinishAsync(string albumId = "al-1", params DownloadState[] until)
+    {
+        var started = await Downloads.StartAsync("qobuz", albumId, null, TestContext.Current.CancellationToken);
+        Assert.Equal(StartOutcome.Started, started.Outcome);
+        StartWorker();
+        return await WaitForAsync(started.Job!.Id, until.Length == 0 ? [DownloadState.Done, DownloadState.Failed, DownloadState.AwaitingAnswer, DownloadState.Cancelled] : until);
+    }
+
+    public async Task<DownloadJob> WaitForAsync(Guid id, params DownloadState[] states)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            var job = await Downloads.FindAsync(id, TestContext.Current.CancellationToken);
+            if (job is not null && states.Contains(job.State))
+            {
+                return job;
+            }
+
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        throw new TimeoutException($"The download did not reach {string.Join(" or ", states)}: {(await Downloads.FindAsync(id, TestContext.Current.CancellationToken))?.State}");
+    }
+
+    public string[] FilesInRoot() =>
+        [.. Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(Root, file)).Order()];
+
+    public bool InboxIsEmpty() => !Directory.Exists(Inbox) || !Directory.EnumerateFileSystemEntries(Inbox).Any();
+
+    public async ValueTask DisposeAsync()
+    {
+        if (running is not null)
+        {
+            await running.CancelAsync();
+            try
+            {
+                await run!;
+            }
+            catch (OperationCanceledException)
+            {
+                // The worker was told to stop; that is how it ends.
+            }
+            catch (InvalidOperationException)
+            {
+                // A test of a bad configuration made it end before it was told to.
+            }
+        }
+
+        await services.DisposeAsync();
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}
