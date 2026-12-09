@@ -21,6 +21,8 @@ internal sealed partial class LibraryScanner(
     IEnumerable<IScanFinished> finishedListeners,
     ILogger<LibraryScanner> logger) : ILibraryScan, IDisposable
 {
+    private const int SaveBatchRows = 2000;
+
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<int, int> _reached = new();
     private readonly Lock _lock = new();
@@ -306,10 +308,13 @@ internal sealed partial class LibraryScanner(
     {
         var state = await context.State.AsNoTracking().SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
-        var isChanged = Apply(context.Songs, stored.Songs, index.Songs, row => row.Key)
-            | Apply(context.Albums, stored.Albums, index.Albums, row => row.Id)
-            | Apply(context.Folders, stored.Folders, index.Folders, row => row.Id)
-            | Apply(context.Artists, stored.Artists, index.Artists, row => row.Id);
+        // One transaction, saved a batch at a time: the change tracker holds a snapshot of every row it
+        // is given, which for a whole library at once was a gigabyte at 100,000 songs.
+        using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var isChanged = await ApplyAsync(context, context.Songs, stored.Songs, index.Songs, row => row.Key, cancellationToken).ConfigureAwait(false);
+        isChanged |= await ApplyAsync(context, context.Albums, stored.Albums, index.Albums, row => row.Id, cancellationToken).ConfigureAwait(false);
+        isChanged |= await ApplyAsync(context, context.Folders, stored.Folders, index.Folders, row => row.Id, cancellationToken).ConfigureAwait(false);
+        isChanged |= await ApplyAsync(context, context.Artists, stored.Artists, index.Artists, row => row.Id, cancellationToken).ConfigureAwait(false);
         if (state is null)
         {
             context.State.Add(new StateRow { LastChanged = DateTimeOffset.UtcNow });
@@ -321,35 +326,62 @@ internal sealed partial class LibraryScanner(
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         context.ChangeTracker.Clear();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Whether anything differs. Rows are compared by all they hold.</summary>
-    private static bool Apply<TRow>(
+    private static async Task<bool> ApplyAsync<TRow>(
+        LibraryDbContext context,
         DbSet<TRow> set,
         IReadOnlyList<TRow> stored,
         IReadOnlyList<TRow> built,
-        Func<TRow, string> key)
+        Func<TRow, string> key,
+        CancellationToken cancellationToken)
         where TRow : class
     {
         var held = stored.ToDictionary(key);
+        var pending = 0;
         var isChanged = false;
         foreach (var row in built)
         {
             if (!held.Remove(key(row), out var old))
             {
                 set.Add(row);
-                isChanged = true;
             }
             else if (!JsonSerializer.SerializeToUtf8Bytes(row).AsSpan()
                 .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(old)))
             {
                 set.Update(row);
-                isChanged = true;
             }
+            else
+            {
+                continue;
+            }
+
+            isChanged = true;
+            pending = await SaveWhenFullAsync(context, pending + 1, cancellationToken).ConfigureAwait(false);
         }
 
-        set.RemoveRange(held.Values);
+        foreach (var row in held.Values)
+        {
+            set.Remove(row);
+            pending = await SaveWhenFullAsync(context, pending + 1, cancellationToken).ConfigureAwait(false);
+        }
+
         return isChanged || held.Count > 0;
+    }
+
+    /// <summary>The number of rows still waiting after this: none once a batch was saved.</summary>
+    private static async Task<int> SaveWhenFullAsync(LibraryDbContext context, int pending, CancellationToken cancellationToken)
+    {
+        if (pending < SaveBatchRows)
+        {
+            return pending;
+        }
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        context.ChangeTracker.Clear();
+        return 0;
     }
 
     [LoggerMessage(LogLevel.Information, "The scan was stopped.")]
