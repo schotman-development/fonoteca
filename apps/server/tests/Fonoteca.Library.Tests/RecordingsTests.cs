@@ -38,7 +38,9 @@ public sealed class RecordingsTests(Postgres postgres)
         await library.ScanAsync();
         var band = Assert.Single(await library.Get<ILibraryCatalogue>().GetArtistsAsync(MusicScope.Everything, Cancel), artist => artist.Name == "The Band");
 
-        var found = await library.Get<ILibraryRecordings>().FindArtistIdsAsync([artistId.ToUpperInvariant(), "none"], Cancel);
+        var found = await library.Get<ILibraryRecordings>().FindArtistIdsAsync([artistId.ToUpperInvariant(), "none"], MusicScope.Everything, Cancel);
+        Assert.Empty(await library.Get<ILibraryRecordings>().FindArtistIdsAsync([artistId], new MusicScope([2]), Cancel));
+        Assert.Single(await library.Get<ILibraryRecordings>().FindArtistIdsAsync([artistId], new MusicScope([1]), Cancel));
         var lists = library.Get<Lists.ILibraryLists>();
         var byId = await lists.GetSongIdsByArtistAsync(band.Id, MusicScope.Everything, Cancel);
         var byName = await lists.GetSongIdsByArtistNameAsync("the band", MusicScope.Everything, Cancel);
@@ -48,6 +50,21 @@ public sealed class RecordingsTests(Postgres postgres)
         Assert.Equal(2, byId.Count);
         Assert.Equal(byId.Order(), byName.Order());
         Assert.Empty(await lists.GetSongIdsByArtistAsync(band.Id, new MusicScope([2]), Cancel));
+    }
+
+    [Fact]
+    public async Task AnArtistIdStatedOnlyInOtherFoldersIsNotTheReadersToLearn()
+    {
+        const string artistId = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d";
+        await using var library = await TestLibrary.CreateAsync(postgres, roots: 2);
+        library.Add(1, "Band/Album/01.flac", 200, "title=One", "album=Album", "artist=The Band", "album_artist=The Band");
+        library.Add(2, "Band/Other/01.flac", 300, "title=Two", "album=Other", "artist=The Band", "album_artist=The Band",
+            $"musicbrainz_artistid={artistId}");
+        await library.ScanAsync();
+        var recordings = library.Get<ILibraryRecordings>();
+
+        Assert.Empty(await recordings.FindArtistIdsAsync([artistId], new MusicScope([1]), Cancel));
+        Assert.Single(await recordings.FindArtistIdsAsync([artistId], new MusicScope([2]), Cancel));
     }
 
     [Fact]

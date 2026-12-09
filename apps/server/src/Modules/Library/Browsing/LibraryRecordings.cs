@@ -31,16 +31,21 @@ internal sealed class LibraryRecordings(IDbContextFactory<LibraryDbContext> data
 
     public async Task<IReadOnlyDictionary<string, string>> FindArtistIdsAsync(
         IReadOnlyList<string> musicBrainzIds,
+        MusicScope scope,
         CancellationToken cancellationToken)
     {
         var wanted = musicBrainzIds.Select(id => id.ToLowerInvariant()).Distinct().ToArray();
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var found = await context.Artists
+        var candidates = await context.Artists
             .AsNoTracking()
             .Where(artist => wanted.Contains(artist.MusicBrainzId!))
-            .Select(artist => new { Musicbrainz = artist.MusicBrainzId!, artist.Id })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        // The id is the reader's only where a tag of one of their folders states it.
+        var found = candidates
+            .Where(artist => scope.RootIds is null || artist.Parts.Any(part => scope.Holds(part.RootId) && part.MusicBrainzId is not null))
+            .Select(artist => new { Musicbrainz = artist.MusicBrainzId!, artist.Id });
 
         // Two artists of one id are the scan's doing; the first by id keeps the answer the same each time.
         return found

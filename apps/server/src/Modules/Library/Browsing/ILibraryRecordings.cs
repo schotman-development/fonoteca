@@ -13,10 +13,11 @@ public interface ILibraryRecordings
 
     /// <summary>
     /// The id of the artist holding each MusicBrainz artist id, by that id as lower-case text. An id the
-    /// library does not hold is left out.
+    /// library does not hold, or holds only in folders outside the scope, is left out.
     /// </summary>
     Task<IReadOnlyDictionary<string, string>> FindArtistIdsAsync(
         IReadOnlyList<string> musicBrainzIds,
+        MusicScope scope,
         CancellationToken cancellationToken);
 }
 
