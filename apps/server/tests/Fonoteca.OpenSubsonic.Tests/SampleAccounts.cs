@@ -14,6 +14,8 @@ internal sealed class SampleAccounts : IAccountAuthentication, IAccounts
     public const AccountRoles Everyday = AccountRoles.Settings | AccountRoles.Stream | AccountRoles.Download
         | AccountRoles.Upload | AccountRoles.CoverArt | AccountRoles.Comment;
 
+    private readonly object writes = new();
+
     public List<Account> All { get; } =
     [
         new(SurfaceUnderTest.Username) { Roles = Everyday },
@@ -74,15 +76,19 @@ internal sealed class SampleAccounts : IAccountAuthentication, IAccounts
     public Task<AccountChange> DeleteAsync(string username, CancellationToken cancellationToken) =>
         Write(() => All.RemoveAll(account => account.Username == username), username);
 
+    // One write at a time, as the real accounts hold a row lock, so that two requests at once cannot undo each other.
     private Task<AccountChange> Write(Action write, string? existing = null)
     {
-        var refusal = Refusal ?? (existing is not null && Find(existing) is null ? AccountChange.NotFound : null);
-        if (refusal is null)
+        lock (writes)
         {
-            write();
-        }
+            var refusal = Refusal ?? (existing is not null && Find(existing) is null ? AccountChange.NotFound : null);
+            if (refusal is null)
+            {
+                write();
+            }
 
-        return Task.FromResult(refusal ?? AccountChange.Done);
+            return Task.FromResult(refusal ?? AccountChange.Done);
+        }
     }
 
     private Account? Find(string username) => All.Find(account => account.Username == username);

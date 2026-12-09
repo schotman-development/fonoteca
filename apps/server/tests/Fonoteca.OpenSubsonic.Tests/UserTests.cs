@@ -180,6 +180,20 @@ public sealed class UserTests
     }
 
     [Fact]
+    public async Task TwoUpdatesAtOnceOfOtherFieldsBothStand()
+    {
+        var users = new SampleAccounts();
+        await using var surface = await StartAsync(users: users);
+
+        var responses = await Task.WhenAll(
+            surface.GetJsonAsync("updateUser", $"{AsAdmin}&username={Other}&downloadRole=false"),
+            surface.GetJsonAsync("updateUser", $"{AsAdmin}&username={Other}&uploadRole=false"));
+
+        Assert.All(responses, response => Assert.True(IsOk(response)));
+        Assert.Equal(SampleAccounts.Everyday & ~AccountRoles.Download & ~AccountRoles.Upload, users.All[1].Roles);
+    }
+
+    [Fact]
     public async Task TheFoldersNamedAreTheOnesKept()
     {
         var users = new SampleAccounts().With(Other, account => account with { MusicRootIds = [1] });
