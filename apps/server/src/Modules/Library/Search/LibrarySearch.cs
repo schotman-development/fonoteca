@@ -11,12 +11,21 @@ internal sealed class LibrarySearch(IDbContextFactory<LibraryDbContext> database
         CancellationToken cancellationToken)
     {
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var matching = context.Artists.AsNoTracking().Matching(query.Text, artist => artist.SearchText);
         if (await context.FindVisibleArtistIdsAsync(query.Scope, cancellationToken).ConfigureAwait(false) is { } seen)
         {
+            // What the reader may call an artist is in the rows, so the match is made on that, not in SQL.
             var ids = seen.ToArray();
-            matching = matching.Where(artist => ids.Contains(artist.Id));
+            var visible = await context.Artists.AsNoTracking()
+                .Where(artist => ids.Contains(artist.Id))
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return Queries.SortedAndMatched(await context.ToSummariesAsync(visible, query.Scope, cancellationToken).ConfigureAwait(false), query.Text)
+                .Skip(query.Offset)
+                .Take(query.Count)
+                .ToList();
         }
+
+        var matching = context.Artists.AsNoTracking().Matching(query.Text, artist => artist.SearchText);
 
         var rows = await matching.OrderBy(artist => artist.SortKey)
             .ThenBy(artist => artist.Id)

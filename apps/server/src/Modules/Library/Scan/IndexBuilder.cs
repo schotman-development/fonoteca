@@ -351,23 +351,23 @@ internal static class IndexBuilder
         ArtistNames names,
         FolderImages images)
     {
-        var seen = new List<(string Id, NamedArtist Artist, string? Role, string? SortName)>();
-        void See(IReadOnlyList<NamedArtist> artists, string? role, string? sortName) =>
+        var seen = new List<(string Id, int RootId, NamedArtist Artist, string? Role, string? SortName)>();
+        void See(int rootId, IReadOnlyList<NamedArtist> artists, string? role, string? sortName) =>
             seen.AddRange(artists.Select(artist =>
-                (names.IdOf(artist), artist, role, artists.Count == 1 ? sortName : null)));
+                (names.IdOf(artist), rootId, artist, role, artists.Count == 1 ? sortName : null)));
 
         foreach (var file in files)
         {
-            See(file.Facts.Artists, "artist", file.Facts.ArtistSort);
-            See(file.Facts.AlbumArtists, "albumartist", file.Facts.AlbumArtistSort);
-            See(file.Facts.Composers.Select(name => new NamedArtist(name)).ToList(), "composer", null);
-            See(file.Facts.Credits.Select(credit => new NamedArtist(credit.Name)).ToList(), null, null);
+            See(file.RootId, file.Facts.Artists, "artist", file.Facts.ArtistSort);
+            See(file.RootId, file.Facts.AlbumArtists, "albumartist", file.Facts.AlbumArtistSort);
+            See(file.RootId, file.Facts.Composers.Select(name => new NamedArtist(name)).ToList(), "composer", null);
+            See(file.RootId, file.Facts.Credits.Select(credit => new NamedArtist(credit.Name)).ToList(), null, null);
         }
 
         // An album without an album artist tag still has somebody it is filed under.
         foreach (var album in albums)
         {
-            See(AlbumBilling(album.Files).Artists, "albumartist", null);
+            See(album.Key.RootId, AlbumBilling(album.Files).Artists, "albumartist", null);
         }
 
         var portraits = new Dictionary<string, (int RootId, string Path)>();
@@ -396,6 +396,17 @@ internal static class IndexBuilder
                     SearchText = Text.Fold(name),
                     ImageRootId = hasPortrait ? portrait.RootId : null,
                     ImagePath = hasPortrait ? portrait.Path : null,
+                    Parts = artist
+                        .GroupBy(each => each.RootId)
+                        .OrderBy(root => root.Key)
+                        .Select(root => new ArtistPart(
+                            root.Key,
+                            MostCommon(root.Select(each => each.Artist.Name))!,
+                            MostCommon(root.Select(each => each.SortName)),
+                            MostCommon(root.Select(each => each.Artist.MusicBrainzId?.ToLowerInvariant())),
+                            root.Select(each => each.Role).OfType<string>().Distinct().Order().ToList(),
+                            root.Count()))
+                        .ToList(),
                     Summary = new ArtistSummary
                     {
                         Id = artist.Key,

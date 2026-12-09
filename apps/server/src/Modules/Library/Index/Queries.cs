@@ -100,13 +100,45 @@ internal static class Queries
     {
         var counts = billed.SelectMany(each => each).CountBy(id => id).ToDictionary();
         return artists
-            .Select(artist => artist.Summary with
+            .Select(artist => artist.SeenWithin(scope) with
             {
                 AlbumCount = counts.GetValueOrDefault(artist.Id),
                 HasCover = artist.ImageRootId is { } root && scope.Holds(root),
             })
             .ToList();
     }
+
+    /// <summary>
+    /// The artist as the folders in the scope describe them: the name most of their files give, and
+    /// the sort name, id and roles they state, never a spelling or an id only another folder holds.
+    /// </summary>
+    private static ArtistSummary SeenWithin(this ArtistRow artist, MusicScope scope)
+    {
+        if (scope.RootIds is null || artist.Parts.Where(part => scope.Holds(part.RootId)).ToList() is not { Count: > 0 } parts)
+        {
+            return artist.Summary;
+        }
+
+        var name = parts.GroupBy(part => part.Name).MaxBy(named => named.Sum(part => part.Files))!.Key;
+        return artist.Summary with
+        {
+            Name = name,
+            SortName = parts.Where(part => part.Name == name && part.SortName is not null).OrderByDescending(part => part.Files).Select(part => part.SortName).FirstOrDefault(),
+            MusicBrainzId = parts.Select(part => part.MusicBrainzId).FirstOrDefault(id => id is not null),
+            Roles = parts.SelectMany(part => part.Roles).Distinct().Order().ToList(),
+        };
+    }
+
+    /// <summary>
+    /// The artists in the order and with the words of what the reader sees: sorted and searched by the
+    /// scoped name, never by a spelling only a folder outside the scope holds.
+    /// </summary>
+    public static IReadOnlyList<ArtistSummary> SortedAndMatched(IEnumerable<ArtistSummary> artists, string? text) =>
+        artists
+            .Where(artist => text is null || Text.Words(text).Distinct().Take(MostWords).All(Text.Fold(artist.Name).Contains))
+            .OrderBy(artist => Text.Fold(artist.SortName ?? artist.Name), StringComparer.Ordinal)
+            .ThenBy(artist => artist.Id, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>The artists a song in the scope names; null where the scope is everything.</summary>
     public static async Task<HashSet<string>?> FindVisibleArtistIdsAsync(

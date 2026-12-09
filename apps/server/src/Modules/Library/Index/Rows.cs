@@ -95,9 +95,23 @@ internal sealed class ArtistRow
     public int? ImageRootId { get; init; }
     public string? ImagePath { get; init; }
 
+    /// <summary>What each music folder says of the artist, so a reader sees only what its own folders say.</summary>
+    public required IReadOnlyList<ArtistPart> Parts { get; init; }
+
     /// <summary>Its album count is nothing here: that depends on what the reader may see.</summary>
     public required ArtistSummary Summary { get; init; }
 }
+
+/// <summary>What the files of one music folder say of an artist.</summary>
+/// <param name="MusicBrainzId">Only an id a tag of this folder states.</param>
+/// <param name="Files">How many files name the artist, which settles the spelling where folders differ.</param>
+internal sealed record ArtistPart(
+    int RootId,
+    string Name,
+    string? SortName,
+    string? MusicBrainzId,
+    IReadOnlyList<string> Roles,
+    int Files);
 
 /// <summary>One row, about the index as a whole.</summary>
 internal sealed class StateRow

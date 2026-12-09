@@ -49,4 +49,30 @@ public sealed class RecordingsTests(Postgres postgres)
         Assert.Equal(byId.Order(), byName.Order());
         Assert.Empty(await lists.GetSongIdsByArtistAsync(band.Id, new MusicScope([2]), Cancel));
     }
+
+    [Fact]
+    public async Task AnArtistIsDescribedOnlyByTheFoldersOfTheReader()
+    {
+        const string artistId = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d";
+        await using var library = await TestLibrary.CreateAsync(postgres, roots: 2);
+        library.Add(1, "Prince/Album/01.flac", 200, "title=One", "album=Album", "artist=Prince", "album_artist=Prince");
+        library.Add(2, "Symbol/Album/01.flac", 300, "title=Two", "album=Other", "artist=Love Symbol", "album_artist=Love Symbol",
+            "composer=Prince", $"musicbrainz_artistid={artistId}");
+        library.Add(2, "Symbol/Album/02.flac", 400, "title=Three", "album=Other", "artist=Love Symbol", "album_artist=Love Symbol",
+            $"musicbrainz_artistid={artistId}");
+        await library.ScanAsync();
+        var catalogue = library.Get<ILibraryCatalogue>();
+
+        var first = Assert.Single(await catalogue.GetArtistsAsync(new MusicScope([1]), Cancel));
+        var second = Assert.Single(await catalogue.GetArtistsAsync(new MusicScope([2]), Cancel), artist => artist.Name == "Love Symbol");
+
+        Assert.Equal("Prince", first.Name);
+        Assert.Null(first.MusicBrainzId);
+        Assert.Equal(["albumartist", "artist"], first.Roles);
+        Assert.Equal(artistId, second.MusicBrainzId);
+
+        var search = library.Get<Search.ILibrarySearch>();
+        Assert.Empty(await search.SearchArtistsAsync(new Search.SearchQuery("Love Symbol", 0, 10, new MusicScope([1])), Cancel));
+        Assert.Equal("Prince", Assert.Single(await search.SearchArtistsAsync(new Search.SearchQuery("prin", 0, 10, new MusicScope([1])), Cancel)).Name);
+    }
 }

@@ -91,6 +91,10 @@ namespace Fonoteca.Library.Index.Migrations
                         .HasColumnType("text")
                         .HasComputedColumnSql("lower(\"Summary\" ->> 'MusicBrainzId')", true);
 
+                    b.Property<string>("Parts")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("SearchText")
                         .IsRequired()
                         .HasColumnType("text");
