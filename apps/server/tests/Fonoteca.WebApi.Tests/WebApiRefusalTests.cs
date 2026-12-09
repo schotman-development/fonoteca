@@ -9,6 +9,12 @@ public sealed class WebApiRefusalTests(Postgres postgres)
 {
     private const AccountRoles Everything = (AccountRoles)127;
 
+    private static readonly string[] StreamRole = ["stream"];
+
+    private static readonly string[] AdminRole = ["admin"];
+
+    private static readonly string[] UnknownRole = ["wizard"];
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     public static TheoryData<string, string> ClosedRoutes => new()
@@ -288,15 +294,15 @@ public sealed class WebApiRefusalTests(Postgres postgres)
                      new { username = new string('u', 101), password = "pw" },
                      new { username = "cy", password = "" },
                      new { username = "cy", password = "a\0b" },
-                     new { username = "cy", password = "pw", settings = new { roles = new[] { "wizard" } } },
-                     new { username = "cy", password = "pw", settings = new { roles = new[] { "stream" }, maximumBitRateKbps = -1 } },
+                     new { username = "cy", password = "pw", settings = new { roles = UnknownRole } },
+                     new { username = "cy", password = "pw", settings = new { roles = StreamRole, maximumBitRateKbps = -1 } },
                  })
         {
             Assert.Equal(HttpStatusCode.BadRequest, (await boss.PostAsync("/api/accounts", body)).StatusCode);
         }
 
         Assert.Single(await api.Accounts.GetAllAsync(Cancel));
-        Assert.Equal(HttpStatusCode.NotFound, (await boss.PutAsync("/api/accounts/nobody", new { roles = new[] { "stream" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await boss.PutAsync("/api/accounts/nobody", new { roles = StreamRole })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await boss.PutAsync("/api/accounts/nobody/password", new { password = "x" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await boss.PutAsync("/api/accounts/boss/password", new { password = "" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await boss.PostAsync("/api/accounts", new { username = new string('u', 100), password = "pw" })).StatusCode);
@@ -310,7 +316,7 @@ public sealed class WebApiRefusalTests(Postgres postgres)
         var boss = api.OpenBrowser();
         await boss.SignInAsync("boss");
 
-        Assert.Equal(HttpStatusCode.Conflict, (await boss.PutAsync("/api/accounts/boss", new { roles = new[] { "stream" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await boss.PutAsync("/api/accounts/boss", new { roles = StreamRole })).StatusCode);
 
         var listed = await (await boss.GetAsync("/api/accounts")).Content.ReadAsStringAsync(Cancel);
         Assert.Contains("boss", listed, StringComparison.Ordinal);
@@ -328,7 +334,7 @@ public sealed class WebApiRefusalTests(Postgres postgres)
         await ann.SignInAsync("ann");
 
         Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync("/api/accounts", new { username = "cy", password = "pw" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await ann.PutAsync("/api/accounts/ann", new { roles = new[] { "admin" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ann.PutAsync("/api/accounts/ann", new { roles = AdminRole })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await ann.PutAsync("/api/accounts/boss/password", new { password = "pw" })).StatusCode);
 
         Assert.Null(await api.Accounts.FindAsync("cy", Cancel));

@@ -8,6 +8,14 @@ public sealed class WebApiTests(Postgres postgres)
 {
     private const AccountRoles Everything = (AccountRoles)127;
 
+    private static readonly string[] StreamRole = ["stream"];
+
+    private static readonly string[] UnknownRole = ["wizard"];
+
+    private static readonly int[] FirstRoot = [1];
+
+    private static readonly int[] UnknownRoot = [9];
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -219,14 +227,14 @@ public sealed class WebApiTests(Postgres postgres)
         await boss.SignInAsync("boss");
         var added = await boss.PostAsync(
             "/api/accounts",
-            new { username = "cy", password = "pw", settings = new { roles = new[] { "stream" }, email = "cy@example.test", maximumBitRateKbps = 128, musicRootIds = new[] { 1 } } });
+            new { username = "cy", password = "pw", settings = new { roles = StreamRole, email = "cy@example.test", maximumBitRateKbps = 128, musicRootIds = FirstRoot } });
         Assert.Equal(HttpStatusCode.NoContent, added.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await boss.PostAsync("/api/accounts", new { username = "CY", password = "pw" })).StatusCode);
         Assert.Equal([1], (await api.Accounts.FindAsync("cy", Cancel))!.MusicRootIds);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await boss.PutAsync("/api/accounts/cy", new { roles = new[] { "stream" }, musicRootIds = new[] { 9 } })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await boss.PutAsync("/api/accounts/cy", new { roles = new[] { "wizard" } })).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await boss.PutAsync("/api/accounts/cy", new { roles = new[] { "stream" }, musicRootIds = (int[]?)null })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await boss.PutAsync("/api/accounts/cy", new { roles = StreamRole, musicRootIds = UnknownRoot })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await boss.PutAsync("/api/accounts/cy", new { roles = UnknownRole })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await boss.PutAsync("/api/accounts/cy", new { roles = StreamRole, musicRootIds = (int[]?)null })).StatusCode);
         Assert.Null((await api.Accounts.FindAsync("cy", Cancel))!.MusicRootIds);
 
         Assert.Equal(HttpStatusCode.NoContent, (await boss.PutAsync("/api/accounts/cy/password", new { password = "other" })).StatusCode);

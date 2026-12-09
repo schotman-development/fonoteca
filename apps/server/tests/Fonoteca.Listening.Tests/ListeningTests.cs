@@ -23,8 +23,10 @@ public sealed class ListeningTests(Postgres postgres)
         Assert.Null(await authentication.VerifyPasswordAsync("ann", "secret", Cancel));
         Assert.Null(await authentication.VerifyPasswordAsync("Bob", "secret", Cancel));
 
-        // md5("secret" + "salt")
+        // The Subsonic token scheme is md5("secret" + "salt"), so the test has to compute one.
+#pragma warning disable CA5351
         var token = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData("secretsalt"u8));
+#pragma warning restore CA5351
         Assert.Equal(ann, await authentication.VerifyTokenAsync("Ann", token, "salt", Cancel));
         Assert.Null(await authentication.VerifyTokenAsync("Ann", token, "pepper", Cancel));
         Assert.Null(await authentication.FindByApiKeyAsync("anything", Cancel));

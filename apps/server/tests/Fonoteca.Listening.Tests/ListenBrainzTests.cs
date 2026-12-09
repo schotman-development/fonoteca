@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -377,7 +378,7 @@ public sealed class ListenBrainzTests(Postgres postgres)
             {
                 ListensRequests.Add(target);
                 var before = target.Contains("max_ts=", StringComparison.Ordinal)
-                    ? long.Parse(target[(target.IndexOf("max_ts=", StringComparison.Ordinal) + 7)..])
+                    ? long.Parse(target[(target.IndexOf("max_ts=", StringComparison.Ordinal) + 7)..], CultureInfo.InvariantCulture)
                     : long.MaxValue;
                 var page = Listens
                     .Where(listen => listen["listened_at"]!.GetValue<long>() < before)
@@ -388,7 +389,7 @@ public sealed class ListenBrainzTests(Postgres postgres)
                 return Answer(HttpStatusCode.OK, new JsonObject { ["payload"] = new JsonObject { ["listens"] = new JsonArray(page) } });
             }
 
-            var offset = int.Parse(target[(target.IndexOf("offset=", StringComparison.Ordinal) + 7)..]);
+            var offset = int.Parse(target[(target.IndexOf("offset=", StringComparison.Ordinal) + 7)..], CultureInfo.InvariantCulture);
             var feedback = Loved
                 .Skip(offset)
                 .Take(ListenBrainzClient.PageSize)
