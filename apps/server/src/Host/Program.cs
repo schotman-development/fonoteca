@@ -10,6 +10,8 @@ using Fonoteca.Library.Transcoding;
 using Fonoteca.Listening;
 using Fonoteca.Listening.ListenBrainz;
 using Fonoteca.OpenSubsonic;
+using Fonoteca.Plugins;
+using Fonoteca.Sdk;
 using Fonoteca.Similarity;
 using Fonoteca.WebApi;
 
@@ -35,6 +37,21 @@ builder.Services.AddSingleton<ISongsToHear, SongsToHearFromLibrary>();
 builder.Services.AddSingleton<ISonicSimilarity, SonicSimilarityFromVectors>();
 builder.Services.AddSingleton<IScanFinished, ListenAfterScan>();
 builder.Services.AddHostedService<SimilaritySchedule>();
+
+var pluginsOptions = builder.Configuration.GetSection("Plugins").Get<PluginsOptions>() ?? new PluginsOptions();
+var pluginsConnection = builder.Configuration.GetConnectionString("Plugins")
+    ?? throw new InvalidOperationException("ConnectionStrings:Plugins names the PostgreSQL database and is not set.");
+var plugins = PluginCatalog.Load(pluginsOptions.Path);
+builder.Services.AddPlugins(pluginsOptions, pluginsConnection, plugins);
+foreach (var provider in plugins.DownloadProviders)
+{
+    builder.Services.AddSingleton(new NamedDownloadProvider(provider.PluginId, provider.Provider));
+}
+
+foreach (var source in plugins.FactSources)
+{
+    builder.Services.AddSingleton(source.Source);
+}
 
 var acquisitionOptions = builder.Configuration.GetSection("Acquisition").Get<AcquisitionOptions>() ?? new AcquisitionOptions();
 var acquisitionConnection = builder.Configuration.GetConnectionString("Acquisition")
@@ -71,6 +88,8 @@ await app.Services.MigrateListeningAsync().ConfigureAwait(false);
 await app.Services.MigrateInsightsAsync().ConfigureAwait(false);
 await app.Services.MigrateSimilarityAsync().ConfigureAwait(false);
 await app.Services.MigrateAcquisitionAsync().ConfigureAwait(false);
+await app.Services.MigratePluginsAsync().ConfigureAwait(false);
+await app.Services.GetRequiredService<IPluginRuntime>().StartAsync(app.Lifetime.ApplicationStopping).ConfigureAwait(false);
 if (await app.Services.CreateFirstAdminAsync().ConfigureAwait(false) is { } password)
 {
     Console.WriteLine($"First account: user admin, password {password}. It is shown only now.");

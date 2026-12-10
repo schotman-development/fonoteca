@@ -1,3 +1,5 @@
+using Fonoteca.Sdk.Downloads;
+
 namespace Fonoteca.Acquisition.Download;
 
 /// <summary>Albums from providers, put in the library.</summary>

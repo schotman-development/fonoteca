@@ -1,4 +1,5 @@
 using Fonoteca.Acquisition.Download;
+using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Tests;
 
@@ -238,6 +239,32 @@ public sealed class DownloadTests(Postgres postgres)
         }
 
         Assert.Equal(DownloadState.Cancelled, (await harness.Downloads.FindAsync(started.Job.Id, TestContext.Current.CancellationToken))!.State);
+        Assert.True(harness.InboxIsEmpty());
+        Assert.Empty(harness.FilesInRoot());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellingAfterTheLastTrackClearsTheInboxAndTheProviderCopy(bool libraryHoldsIt)
+    {
+        await using var harness = await Harness.CreateAsync(postgres);
+        if (libraryHoldsIt)
+        {
+            harness.Held.Answer.Add("The Beatles: Abbey Road (17 songs)");
+        }
+
+        Guid id = default;
+        harness.Held.WhileAsked = async () => Assert.True(await harness.Downloads.CancelAsync(id, TestContext.Current.CancellationToken));
+        var started = await harness.Downloads.StartAsync("qobuz", "al-1", null, TestContext.Current.CancellationToken);
+        id = started.Job!.Id;
+        harness.StartWorker();
+        await harness.WaitForAsync(id, DownloadState.Cancelled);
+        while (harness.Provider.Forgets == 0)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
         Assert.True(harness.InboxIsEmpty());
         Assert.Empty(harness.FilesInRoot());
     }

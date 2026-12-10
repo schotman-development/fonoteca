@@ -1,7 +1,9 @@
 <Solution>
   <Project Path="src/Host/Fonoteca.Host.csproj" />
   <Project Path="src/Modules/Acquisition/Fonoteca.Acquisition.csproj" />
+  <Project Path="src/Sdk/Fonoteca.Sdk.csproj" />
   <Project Path="src/Modules/Insights/Fonoteca.Insights.csproj" />
+  <Project Path="src/Modules/Plugins/Fonoteca.Plugins.csproj" />
   <Project Path="src/Modules/Library/Fonoteca.Library.csproj" />
   <Project Path="src/Modules/Similarity/Fonoteca.Similarity.csproj" />
   <Project Path="src/Modules/Listening/Fonoteca.Listening.csproj" />
@@ -12,6 +14,8 @@
   <Project Path="tests/Fonoteca.Insights.Tests/Fonoteca.Insights.Tests.csproj" />
   <Project Path="tests/Fonoteca.Listening.Tests/Fonoteca.Listening.Tests.csproj" />
   <Project Path="tests/Fonoteca.Library.Tests/Fonoteca.Library.Tests.csproj" />
+  <Project Path="tests/Fonoteca.Plugins.Tests/Fonoteca.Plugins.Tests.csproj" />
+  <Project Path="tests/SamplePlugin/SamplePlugin.csproj" />
   <Project Path="tests/Fonoteca.Similarity.Tests/Fonoteca.Similarity.Tests.csproj" />
   <Project Path="tests/Fonoteca.OpenSubsonic.Tests/Fonoteca.OpenSubsonic.Tests.csproj" />
   <Project Path="tests/Fonoteca.WebApi.Tests/Fonoteca.WebApi.Tests.csproj" />

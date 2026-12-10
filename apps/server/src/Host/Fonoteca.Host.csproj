@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../Modules/Acquisition/Fonoteca.Acquisition.csproj" />
     <ProjectReference Include="../Modules/Insights/Fonoteca.Insights.csproj" />
+    <ProjectReference Include="../Modules/Plugins/Fonoteca.Plugins.csproj" />
     <ProjectReference Include="../Modules/Similarity/Fonoteca.Similarity.csproj" />
     <ProjectReference Include="../Surfaces/OpenSubsonic/Fonoteca.OpenSubsonic.csproj" />
     <ProjectReference Include="../Surfaces/WebApi/Fonoteca.WebApi.csproj" />

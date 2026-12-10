@@ -5,6 +5,7 @@ using Fonoteca.Library;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Scan;
 using Fonoteca.Library.Search;
+using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Host;
 

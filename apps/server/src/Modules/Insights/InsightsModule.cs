@@ -1,8 +1,10 @@
 using Fonoteca.Insights.Sources;
 using Fonoteca.Insights.Storage;
+using Fonoteca.Sdk;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Fonoteca.Insights;
 
@@ -29,7 +31,9 @@ public static class InsightsModule
             new Wikipedia(
                 services.GetRequiredService<OutsideHttp>(),
                 new Uri(options.WikidataUrl),
-                new Uri(options.WikipediaUrl))));
+                new Uri(options.WikipediaUrl)),
+            [.. services.GetServices<IFactSource>()],
+            services.GetRequiredService<ILogger<OutsideSources>>()));
         services.AddSingleton<OutsideFactStore>();
         services.AddSingleton<IOutsideFacts>(services => services.GetRequiredService<OutsideFactStore>());
         services.AddSingleton<IOutsideFactsRefresh>(services => services.GetRequiredService<OutsideFactStore>());

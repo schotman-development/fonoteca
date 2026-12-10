@@ -7,6 +7,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../Sdk/Fonoteca.Sdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Fonoteca.Insights.Tests" />
   </ItemGroup>
 

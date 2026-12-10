@@ -1,3 +1,4 @@
+using Fonoteca.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fonoteca.Insights.Tests;
@@ -35,7 +36,7 @@ internal sealed class TestInsights : IAsyncDisposable
         .Says("https://wikidata.test/wiki/Special:EntityData/Q1299.json", """{"entities":{"Q1299":{"sitelinks":{"enwiki":{"title":"The Beatles"}}}}}""")
         .Says("https://wikipedia.test/api/rest_v1/page/summary/The_Beatles", """{"type":"standard","extract":"The Beatles were an English rock band.","content_urls":{"desktop":{"page":"https://wikipedia.test/wiki/The_Beatles"}}}""");
 
-    public static async Task<TestInsights> CreateAsync(Postgres postgres, Action<InsightsOptions>? configure = null)
+    public static async Task<TestInsights> CreateAsync(Postgres postgres, Action<InsightsOptions>? configure = null, params IFactSource[] plugins)
     {
         var insights = new TestInsights();
         var options = new InsightsOptions
@@ -46,7 +47,13 @@ internal sealed class TestInsights : IAsyncDisposable
             RequestGap = TimeSpan.Zero,
         };
         configure?.Invoke(options);
-        insights._services = new ServiceCollection()
+        var services = new ServiceCollection();
+        foreach (var plugin in plugins)
+        {
+            services.AddSingleton(plugin);
+        }
+
+        insights._services = services
             .AddLogging()
             .AddSingleton<TimeProvider>(insights.Clock)
             .AddSingleton(insights.Services.Client())

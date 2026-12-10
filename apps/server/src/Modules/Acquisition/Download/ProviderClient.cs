@@ -2,11 +2,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Download;
 
 /// <summary>One provider, over contract v1.</summary>
-internal sealed class ProviderClient(HttpClient http)
+internal sealed class ProviderClient(HttpClient http) : IDownloadProvider
 {
     /// <summary>How long a body may give nothing before the track is given up on.</summary>
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
@@ -32,7 +33,7 @@ internal sealed class ProviderClient(HttpClient http)
         {
             return await ReadAsync<OfferedAlbum>(HttpMethod.Get, ProviderRoutes.Album(albumId), null, cancellationToken).ConfigureAwait(false);
         }
-        catch (ProviderException refused) when (refused.Status == HttpStatusCode.NotFound)
+        catch (ProviderException refused) when (refused.Failure == ProviderFailure.NotFound)
         {
             return null;
         }
@@ -132,7 +133,7 @@ internal sealed class ProviderClient(HttpClient http)
         }
         catch (JsonException wrong)
         {
-            throw new ProviderException("The provider answered something that is not contract v1", response.StatusCode, wrong);
+            throw new ProviderException("The provider answered something that is not contract v1", FailureOf(response.StatusCode), wrong);
         }
     }
 
@@ -162,9 +163,14 @@ internal sealed class ProviderClient(HttpClient http)
 
         using (response)
         {
-            throw new ProviderException(await ProblemDetailAsync(response, cancellationToken).ConfigureAwait(false), response.StatusCode);
+            throw new ProviderException(await ProblemDetailAsync(response, cancellationToken).ConfigureAwait(false), FailureOf(response.StatusCode));
         }
     }
+
+    private static ProviderFailure FailureOf(HttpStatusCode status) =>
+        status == HttpStatusCode.NotFound ? ProviderFailure.NotFound
+        : (int)status is >= 400 and < 500 ? ProviderFailure.Refused
+        : ProviderFailure.Other;
 
     private static async Task<string> ProblemDetailAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {

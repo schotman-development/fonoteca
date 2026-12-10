@@ -8,6 +8,8 @@ using Fonoteca.Library.Scan;
 using Fonoteca.Listening;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.ListenBrainz;
+using Fonoteca.Plugins;
+using Fonoteca.Sdk.Downloads;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,6 +76,8 @@ internal sealed class WebApiUnderTest : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.Services.AddListening(new ListeningOptions { PasswordKey = Convert.ToBase64String(new byte[32]) }, postgres.NewDatabase());
         builder.Services.AddSingleton(scan);
+        builder.Services.AddSingleton<FakePlugins>();
+        builder.Services.AddSingleton<IPlugins>(services => services.GetRequiredService<FakePlugins>());
         builder.Services.AddSingleton<FakeDownloads>();
         builder.Services.AddSingleton<IDownloads>(services => services.GetRequiredService<FakeDownloads>());
         builder.Services.AddSingleton<ILibraryScan>(scan);
@@ -282,4 +286,51 @@ internal sealed class FakeDownloads : IDownloads
     }
 
     public Task<bool> CancelAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(false);
+}
+
+/// <summary>One plugin, "sample", with a setting and a secret.</summary>
+internal sealed class FakePlugins : IPlugins
+{
+    public bool IsEnabled { get; private set; }
+
+    public Dictionary<string, string?> Kept { get; } = [];
+
+    public Task<IReadOnlyList<PluginView>> GetAllAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<PluginView>>(
+        [
+            new PluginView("Broken", null, null, "No such assembly", false, []),
+            new PluginView(
+                "sample",
+                "sample",
+                "Sample",
+                null,
+                IsEnabled,
+                [new SettingView("greeting", "Greeting", false, Kept.ContainsKey("greeting"), Kept.GetValueOrDefault("greeting")), new SettingView("token", "Token", true, Kept.ContainsKey("token"), null)]),
+        ]);
+
+    public Task<bool> SetEnabledAsync(string pluginId, bool isEnabled, CancellationToken cancellationToken)
+    {
+        IsEnabled = pluginId == "sample" ? isEnabled : IsEnabled;
+        return Task.FromResult(pluginId == "sample");
+    }
+
+    public Task<SettingsOutcome> SetSettingsAsync(string pluginId, IReadOnlyDictionary<string, string?> values, CancellationToken cancellationToken)
+    {
+        if (pluginId != "sample")
+        {
+            return Task.FromResult(SettingsOutcome.NoSuchPlugin);
+        }
+
+        if (values.Keys.Any(name => name is not ("greeting" or "token")))
+        {
+            return Task.FromResult(SettingsOutcome.UnknownSetting);
+        }
+
+        foreach (var (name, value) in values)
+        {
+            Kept[name] = value;
+        }
+
+        return Task.FromResult(SettingsOutcome.Done);
+    }
 }

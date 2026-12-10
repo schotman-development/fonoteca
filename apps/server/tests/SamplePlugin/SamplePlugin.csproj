@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A plugin as somebody else would write it: it references the Sdk and nothing else of the server. -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sdk/Fonoteca.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

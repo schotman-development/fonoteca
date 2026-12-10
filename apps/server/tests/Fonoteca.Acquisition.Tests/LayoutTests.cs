@@ -1,5 +1,6 @@
 using System.Text;
 using Fonoteca.Acquisition.Download;
+using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Tests;
 

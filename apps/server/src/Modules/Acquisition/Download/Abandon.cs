@@ -1,4 +1,5 @@
 using Fonoteca.Acquisition.Storage;
+using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Download;
 

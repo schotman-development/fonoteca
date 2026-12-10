@@ -366,6 +366,37 @@ Chosen without asking, for Chris to overrule:
 - A scan is started once an album is filed.
 - Web API under `/api/downloads`, admin only. MCP has no surface yet.
 
+## Plugins
+
+Chris chose (2026-12-09), after asking how extensible the server is (it was not: `src/Sdk` and
+`plugins/` held READMEs only; the one seam was a download provider as an HTTP service):
+
+- A plugin can add a download provider or a data source for Insights. Nothing existing moves: the
+  HTTP providers stay, and MusicBrainz and Wikipedia stay inside Insights as the first source.
+- Plugins are folders of DLLs under `Plugins:Path`, each loaded in an `AssemblyLoadContext` of its own
+  that shares only `Fonoteca.Sdk`; loaded at start, no hot reload.
+- A plugin's settings are kept by the server in PostgreSQL (schema `plugins`), set through the web
+  API. Secrets are sealed with AES-GCM under a key from `Plugins:SecretKeyFile` or
+  `Plugins:SecretKey`, separate from Listening's; the API never returns a secret, only whether it is
+  set, and saving one without a key is refused.
+- Data sources answer in a set order: MusicBrainz and Wikipedia first, and only where they have no
+  text the plugins' sources by folder name, the first with text winning along with its own link
+  (web addresses only). A plugin source that fails is skipped and logged.
+
+Chosen without asking, for Chris to overrule:
+
+- `Fonoteca.Sdk` is the only assembly a plugin references; modules may reference it too. It holds
+  `IPlugin`, the setting declarations, `IDownloadProvider` (contract v1 as an interface, with its
+  records, moved out of Acquisition) and `IFactSource`.
+- A plugin is trusted with the server's full access, as DESIGN.md says. An installed plugin starts
+  disabled until an administrator enables it, which takes effect at once (a plugin registers at
+  load and is gated on every call); a plugin that fails to load is listed with its error
+  and stops nothing else.
+- A plugin's provider id is the plugin's id; it may not equal a configured HTTP provider's.
+- New module `Fonoteca.Plugins` (loading, settings, enabling, schema `plugins`,
+  `ConnectionStrings:Plugins`); the Host wires what it finds into Acquisition and Insights.
+- Web API `/api/plugins`, admin only.
+
 ## Open
 
 - Facts no tag holds today (other editions and their track lists, refusals, artist relations):

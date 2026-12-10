@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Fonoteca.Acquisition.Storage;
+using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Download;
 
@@ -85,6 +86,11 @@ internal sealed class DownloadRun(
         if (providerDownloadId is null)
         {
             providerDownloadId = await provider.StartAsync(album.Id, row.TrackIds, cancellationToken).ConfigureAwait(false);
+            if (!ProviderIds.IsValid(providerDownloadId))
+            {
+                throw new ProviderException("The provider answered a download without a usable id");
+            }
+
             if (!await store.SetProviderDownloadIdAsync(row.Id, providerDownloadId, cancellationToken).ConfigureAwait(false))
             {
                 await AbandonAsync(row, cancellationToken).ConfigureAwait(false);
@@ -119,7 +125,7 @@ internal sealed class DownloadRun(
     /// <summary>Null where the download was cancelled meanwhile.</summary>
     private async Task<PreparationStatus?> WaitUntilReadyAsync(
         DownloadRow row,
-        ProviderClient provider,
+        IDownloadProvider provider,
         string providerDownloadId,
         CancellationToken cancellationToken)
     {
@@ -163,7 +169,7 @@ internal sealed class DownloadRun(
     /// <summary>False where the download was cancelled meanwhile.</summary>
     private async Task<bool> FetchTracksAsync(
         DownloadRow row,
-        ProviderClient provider,
+        IDownloadProvider provider,
         string providerDownloadId,
         OfferedAlbum album,
         PreparationStatus prepared,
@@ -208,7 +214,7 @@ internal sealed class DownloadRun(
 
     /// <summary>False where the provider does not offer the track after all.</summary>
     private static async Task<bool> FetchTrackAsync(
-        ProviderClient provider,
+        IDownloadProvider provider,
         string providerDownloadId,
         PreparedTrack track,
         string path,
@@ -229,7 +235,7 @@ internal sealed class DownloadRun(
                 throw new ProviderException($"The provider announced {announced} bytes of a track and sent {length}");
             }
         }
-        catch (ProviderException notOffered) when (notOffered.Status == System.Net.HttpStatusCode.NotFound)
+        catch (ProviderException notOffered) when (notOffered.Failure == ProviderFailure.NotFound)
         {
             return false;
         }
@@ -366,14 +372,15 @@ internal sealed class DownloadRun(
 
     private async Task FailAsync(DownloadRow row, string message, CancellationToken cancellationToken)
     {
-        await store.EndAsync(row.Id, DownloadState.Failed, ProviderText.Clean(message), cancellationToken).ConfigureAwait(false);
-
         // A failure while filing leaves the files where they are: some are in the library already, and
-        // the rest are all that is left of the download.
+        // the rest are all that is left of the download. Anything else is cleared away before the failure
+        // is shown, so a person who sees it finds nothing left behind.
         if (row.State != DownloadState.Filing)
         {
             await AbandonAsync(row, cancellationToken).ConfigureAwait(false);
         }
+
+        await store.EndAsync(row.Id, DownloadState.Failed, ProviderText.Clean(message), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task AbandonAsync(DownloadRow row, CancellationToken cancellationToken) =>

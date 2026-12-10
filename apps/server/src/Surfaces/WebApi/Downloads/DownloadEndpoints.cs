@@ -1,4 +1,5 @@
 using Fonoteca.Acquisition.Download;
+using Fonoteca.Sdk.Downloads;
 using Fonoteca.WebApi.Accounts;
 using Fonoteca.WebApi.Session;
 using Microsoft.AspNetCore.Builder;

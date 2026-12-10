@@ -5,6 +5,7 @@
     <ProjectReference Include="../../Modules/Acquisition/Fonoteca.Acquisition.csproj" />
     <ProjectReference Include="../../Modules/Library/Fonoteca.Library.csproj" />
     <ProjectReference Include="../../Modules/Listening/Fonoteca.Listening.csproj" />
+    <ProjectReference Include="../../Modules/Plugins/Fonoteca.Plugins.csproj" />
   </ItemGroup>
 
   <ItemGroup>

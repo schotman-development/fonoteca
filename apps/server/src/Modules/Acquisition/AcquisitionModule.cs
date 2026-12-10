@@ -23,7 +23,7 @@ public static class AcquisitionModule
         services.AddSingleton(options);
 
         // A test puts its own handler here first, so no provider is reached.
-        services.AddSingleton(services => new Providers(options, services.GetService<HttpMessageHandler>()));
+        services.AddSingleton(services => new Providers(options, services.GetService<HttpMessageHandler>(), services.GetServices<NamedDownloadProvider>()));
         services.AddSingleton<DownloadStore>();
         services.AddSingleton<DownloadWake>();
         services.AddSingleton<Inbox>();

@@ -1,3 +1,4 @@
+using Fonoteca.Sdk.Downloads;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(Fonoteca.Acquisition.Tests.Postgres))]

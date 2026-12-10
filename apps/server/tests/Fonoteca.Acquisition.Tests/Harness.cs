@@ -1,4 +1,5 @@
 using Fonoteca.Acquisition.Download;
+using Fonoteca.Sdk.Downloads;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fonoteca.Acquisition.Tests;
@@ -21,8 +22,18 @@ internal sealed class StandInHeld : IHeldAlbums
 {
     public List<string> Answer { get; } = [];
 
-    public Task<IReadOnlyList<string>> FindAsync(string artist, string title, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<string>>([.. Answer]);
+    /// <summary>Runs while the library is asked, which is after the last track is fetched.</summary>
+    public Func<Task>? WhileAsked { get; set; }
+
+    public async Task<IReadOnlyList<string>> FindAsync(string artist, string title, CancellationToken cancellationToken)
+    {
+        if (WhileAsked is not null)
+        {
+            await WhileAsked();
+        }
+
+        return [.. Answer];
+    }
 }
 
 internal sealed class StandInFiled : IMusicFiled
@@ -51,7 +62,7 @@ internal sealed class Harness : IAsyncDisposable
     private CancellationTokenSource? running;
     private Task? run;
 
-    private Harness(Postgres postgres, Action<AcquisitionOptions>? configure, bool inboxInRoot = false)
+    private Harness(Postgres postgres, Action<AcquisitionOptions>? configure, bool inboxInRoot = false, params NamedDownloadProvider[] plugins)
     {
         Root = Path.Combine(folder, "music");
         Inbox = Path.Combine(folder, "inbox");
@@ -70,6 +81,7 @@ internal sealed class Harness : IAsyncDisposable
             .AddSingleton<IMusicRoots>(new StandInRoots(Root))
             .AddSingleton<IHeldAlbums>(Held)
             .AddSingleton<IMusicFiled>(Filed)
+            .AddSingleton<IEnumerable<NamedDownloadProvider>>(plugins)
             .AddAcquisition(options, postgres.NewDatabase())
             .BuildServiceProvider();
     }
@@ -82,9 +94,9 @@ internal sealed class Harness : IAsyncDisposable
     public string Inbox { get; }
     public IDownloads Downloads => services.GetRequiredService<IDownloads>();
 
-    public static async Task<Harness> CreateAsync(Postgres postgres, Action<AcquisitionOptions>? configure = null, bool inboxInRoot = false)
+    public static async Task<Harness> CreateAsync(Postgres postgres, Action<AcquisitionOptions>? configure = null, bool inboxInRoot = false, params NamedDownloadProvider[] plugins)
     {
-        var harness = new Harness(postgres, configure, inboxInRoot);
+        var harness = new Harness(postgres, configure, inboxInRoot, plugins);
         await harness.services.MigrateAcquisitionAsync();
         return harness;
     }

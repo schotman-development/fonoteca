@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Fonoteca.Acquisition.Storage;
+using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Download;
 
@@ -27,6 +28,7 @@ internal sealed class Downloads(
             }
         }
 
+        infos.AddRange(providers.Refused.Select(refused => new ProviderInfo(refused.Key, refused.Key, "", false, Configured: false, CanDownload: false, refused.Value)));
         return infos;
     }
 
