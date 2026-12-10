@@ -1,4 +1,6 @@
 using Fonoteca.Acquisition.Download;
+using Fonoteca.Acquisition.Follow;
+using Fonoteca.Acquisition.Wanted;
 using Fonoteca.Sdk.Downloads;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -93,6 +95,8 @@ internal sealed class Harness : IAsyncDisposable
     public string Root { get; }
     public string Inbox { get; }
     public IDownloads Downloads => services.GetRequiredService<IDownloads>();
+    public IFollows Follows => services.GetRequiredService<IFollows>();
+    public IWanted Wanted => services.GetRequiredService<IWanted>();
 
     public static async Task<Harness> CreateAsync(Postgres postgres, Action<AcquisitionOptions>? configure = null, bool inboxInRoot = false, params NamedDownloadProvider[] plugins)
     {

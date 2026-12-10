@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Fonoteca.Acquisition.Download;
+using Fonoteca.Acquisition.Follow;
+using Fonoteca.Acquisition.Wanted;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
@@ -80,6 +82,9 @@ internal sealed class WebApiUnderTest : IAsyncDisposable
         builder.Services.AddSingleton<IPlugins>(services => services.GetRequiredService<FakePlugins>());
         builder.Services.AddSingleton<FakeDownloads>();
         builder.Services.AddSingleton<IDownloads>(services => services.GetRequiredService<FakeDownloads>());
+        builder.Services.AddSingleton<FakeFollowing>();
+        builder.Services.AddSingleton<IFollows>(services => services.GetRequiredService<FakeFollowing>());
+        builder.Services.AddSingleton<IWanted>(services => services.GetRequiredService<FakeFollowing>());
         builder.Services.AddSingleton<ILibraryScan>(scan);
         builder.Services.AddSingleton<ILibraryFolders, FakeFolders>();
         builder.Services.AddSingleton<IPictureScaler, FakeScaler>();
@@ -333,4 +338,63 @@ internal sealed class FakePlugins : IPlugins
 
         return Task.FromResult(SettingsOutcome.Done);
     }
+}
+
+/// <summary>Follows and wanted albums kept in memory, each as the account that asked.</summary>
+internal sealed class FakeFollowing : IFollows, IWanted
+{
+    public List<(string Account, string Name)> Followed { get; } = [];
+
+    public List<string> Refreshed { get; } = [];
+
+    public List<(string Account, string Artist, string Title)> Dismissals { get; } = [];
+
+    public Task<IReadOnlyList<Follow>> GetAsync(string accountId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Follow>>([.. Followed.Where(follow => follow.Account == accountId).Select(follow => new Follow(follow.Name, DateTimeOffset.UnixEpoch))]);
+
+    public Task<FollowOutcome> AddAsync(string accountId, string name, CancellationToken cancellationToken)
+    {
+        if (name == "")
+        {
+            return Task.FromResult(FollowOutcome.BadName);
+        }
+
+        if (Followed.Contains((accountId, name)))
+        {
+            return Task.FromResult(FollowOutcome.AlreadyFollowed);
+        }
+
+        Followed.Add((accountId, name));
+        return Task.FromResult(FollowOutcome.Added);
+    }
+
+    public Task<bool> RemoveAsync(string accountId, string name, CancellationToken cancellationToken) =>
+        Task.FromResult(Followed.Remove((accountId, name)));
+
+    Task<WantedList> IWanted.GetAsync(string accountId, CancellationToken cancellationToken) =>
+        Task.FromResult(new WantedList(
+            [new WantedAlbum("Artist", "Title", 2000, [new WantedOffer("qobuz", "al-1", 1, null, new OfferedQuality(true))])],
+            [],
+            [],
+            null));
+
+    public Task RefreshAsync(string accountId, CancellationToken cancellationToken)
+    {
+        Refreshed.Add(accountId);
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> DismissAsync(string accountId, string artist, string title, CancellationToken cancellationToken)
+    {
+        if (artist == "")
+        {
+            return Task.FromResult(false);
+        }
+
+        Dismissals.Add((accountId, artist, title));
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> RestoreAsync(string accountId, string artist, string title, CancellationToken cancellationToken) =>
+        Task.FromResult(Dismissals.RemoveAll(dismissal => dismissal == (accountId, artist, title)) > 0);
 }

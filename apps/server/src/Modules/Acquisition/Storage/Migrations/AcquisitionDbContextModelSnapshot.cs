@@ -23,6 +23,33 @@ namespace Fonoteca.Acquisition.Storage.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Fonoteca.Acquisition.Storage.DismissedRow", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArtistKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TitleKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Artist")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("AccountId", "ArtistKey", "TitleKey");
+
+                    b.ToTable("dismissed", "acquisition");
+                });
+
             modelBuilder.Entity("Fonoteca.Acquisition.Storage.DownloadRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -87,6 +114,49 @@ namespace Fonoteca.Acquisition.Storage.Migrations
                         .HasFilter("\"State\" IN ('Queued', 'Fetching', 'AwaitingAnswer', 'Filing')");
 
                     b.ToTable("downloads", "acquisition");
+                });
+
+            modelBuilder.Entity("Fonoteca.Acquisition.Storage.FollowRow", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Key")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("AccountId", "Key");
+
+                    b.ToTable("follows", "acquisition");
+                });
+
+            modelBuilder.Entity("Fonoteca.Acquisition.Storage.SearchRow", b =>
+                {
+                    b.Property<string>("ArtistKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProviderId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("Answered")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Problem")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ResultsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("ArtistKey", "ProviderId");
+
+                    b.ToTable("searches", "acquisition");
                 });
 #pragma warning restore 612, 618
         }

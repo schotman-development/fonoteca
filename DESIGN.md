@@ -337,7 +337,7 @@ session, named API keys shown once, a new surface project, and avatars resized t
 
 ## Acquisition: Download
 
-First slice of Acquisition (2026-12-09); Follow, Wanted and Upgrade are later pieces. Chris chose:
+First slice of Acquisition (2026-12-09); Follow and Wanted came next (below), Upgrade is a later piece. Chris chose:
 
 - Download only. Providers are separate HTTP services answering contract v1
   (`docs/download-providers.md`); the module holds its own copy of the records, a client and a
@@ -351,9 +351,9 @@ First slice of Acquisition (2026-12-09); Follow, Wanted and Upgrade are later pi
 
 Chosen without asking, for Chris to overrule:
 
-- Module `Fonoteca.Acquisition`, schema `acquisition`, `ConnectionStrings:Acquisition`, one table of
-  downloads; the files are the truth, the table is the job list and may be dropped.
-- One download at a time; a restart resumes a job from the provider's download id.
+- Module `Fonoteca.Acquisition`, schema `acquisition`, `ConnectionStrings:Acquisition`; the files are
+  the truth of a download, its table only the job list.
+- One download at a time; a restart resumes a job from the provider's download id. The downloads table is the job list and may be dropped; the follows and dismissals beside it are standing intent and may not.
 - The check: no track failed, at least one file, every file's size equals what the provider
   announced, every extension an audio one. A failed, cancelled or finished job stays in the list for a week
   (`KeepEndedFor`); a failure removes its inbox files, except a failure while filing, which leaves
@@ -365,6 +365,33 @@ Chosen without asking, for Chris to overrule:
   `Album (2)`, `(3)`, never over anything.
 - A scan is started once an album is filed.
 - Web API under `/api/downloads`, admin only. MCP has no surface yet.
+
+## Acquisition: Follow and Wanted
+
+Chris chose (2026-12-10): Follow and Wanted together, Upgrade later; each account follows its own
+artists; Wanted finds releases by asking the download providers' own search; an artist is followed by
+name; the providers are asked when a person asks, and an answer is kept a day; an album is wanted
+where its artist's name matches and the library holds no album of that title.
+
+Chosen without asking, for Chris to overrule:
+
+- An artist is a name (folded: case and accents) as typed, 1 to 200 characters, so one may be followed
+  before the library holds a song of theirs. An account follows at most 500.
+- Follows are in the `acquisition` schema with the account's id as text, no foreign key: another
+  module's schema. Deleting an account leaves its rows, which nothing reads.
+- What a provider answered for an artist (the first 25 results of searching the name) is kept per
+  artist and provider, shared by every account, and is replaced by a refresh once older than a day. A
+  provider that fails keeps its earlier answer and is listed as a problem until it answers.
+- Wanted keeps only results whose artist folds to the followed name, groups them by folded title across
+  providers, and drops those the library holds (`IHeldAlbums`, asked at each read) and those the
+  account dismissed. A dismissal is the account's own and can be undone.
+- Any signed-in account may follow, read and refresh (a refresh searches only its own followed
+  artists, at most once a day each, so its cost is bounded); starting a download stays admin only.
+- Web API: `/api/follows` (GET, POST `{name}`, DELETE `?name=`), `/api/wanted` (GET),
+  `/api/wanted/refresh` (POST), `/api/wanted/dismissals` (POST `{artist,title}`, DELETE
+  `?artist=&title=`). MCP has no surface yet.
+- Left open: an artist with more than 25 albums shows what the provider ranks first; the library is
+  asked once per candidate album at each read; no release type, so singles and EPs are wanted too.
 
 ## Plugins
 

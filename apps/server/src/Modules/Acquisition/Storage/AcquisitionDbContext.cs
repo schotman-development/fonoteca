@@ -4,12 +4,15 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace Fonoteca.Acquisition.Storage;
 
-/// <summary>The list of downloads. The files are what counts; dropping this loses only the list.</summary>
+/// <summary>The list of downloads, which the files outrank, and what accounts follow and dismiss.</summary>
 internal sealed class AcquisitionDbContext(DbContextOptions<AcquisitionDbContext> options) : DbContext(options)
 {
     public const string Schema = "acquisition";
 
     public DbSet<DownloadRow> Downloads => Set<DownloadRow>();
+    public DbSet<FollowRow> Follows => Set<FollowRow>();
+    public DbSet<SearchRow> Searches => Set<SearchRow>();
+    public DbSet<DismissedRow> Dismissed => Set<DismissedRow>();
 
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder builder, string connectionString) =>
         builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__migrations", Schema));
@@ -24,6 +27,21 @@ internal sealed class AcquisitionDbContext(DbContextOptions<AcquisitionDbContext
             download.Property(row => row.State).HasConversion<string>();
             download.HasIndex(row => row.State);
             download.HasIndex(row => new { row.ProviderId, row.AlbumId }).IsUnique().HasFilter(DownloadStore.ActiveFilter);
+        });
+        modelBuilder.Entity<FollowRow>(follow =>
+        {
+            follow.ToTable("follows");
+            follow.HasKey(row => new { row.AccountId, row.Key });
+        });
+        modelBuilder.Entity<SearchRow>(search =>
+        {
+            search.ToTable("searches");
+            search.HasKey(row => new { row.ArtistKey, row.ProviderId });
+        });
+        modelBuilder.Entity<DismissedRow>(dismissed =>
+        {
+            dismissed.ToTable("dismissed");
+            dismissed.HasKey(row => new { row.AccountId, row.ArtistKey, row.TitleKey });
         });
     }
 }

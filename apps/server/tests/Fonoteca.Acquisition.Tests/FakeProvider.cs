@@ -32,6 +32,10 @@ internal sealed class FakeProvider : HttpMessageHandler
     /// <summary>Tracks the status calls ready and the provider then answers 404 for.</summary>
     public HashSet<string> Unserved { get; } = [];
 
+    /// <summary>Makes a search fail, as a provider that is down does.</summary>
+    public bool SearchFails { get; set; }
+
+    public int Searches { get; private set; }
     public int Starts { get; private set; }
     public int Forgets { get; private set; }
     public int Polls { get; private set; }
@@ -61,6 +65,12 @@ internal sealed class FakeProvider : HttpMessageHandler
 
         if (method == HttpMethod.Get && parts is ["v1", "albums"])
         {
+            Searches++;
+            if (SearchFails)
+            {
+                return Refusal(HttpStatusCode.ServiceUnavailable, "Down for the night");
+            }
+
             return Json(Albums.Values.Select(album => new OfferedAlbumSummary(album.Id, album.Title, album.Artist, 1969, album.TrackCount, null, album.Quality)));
         }
 

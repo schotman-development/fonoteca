@@ -1,5 +1,7 @@
 using Fonoteca.Acquisition.Download;
+using Fonoteca.Acquisition.Follow;
 using Fonoteca.Acquisition.Storage;
+using Fonoteca.Acquisition.Wanted;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -29,6 +31,9 @@ public static class AcquisitionModule
         services.AddSingleton<Inbox>();
         services.AddSingleton<IDownloads, Downloads>();
         services.AddSingleton<IDownloadRun, DownloadRun>();
+        services.AddSingleton<IFollows, FollowStore>();
+        services.AddSingleton<WantedStore>();
+        services.AddSingleton<IWanted, Wanted.Wanted>();
         return services;
     }
 
