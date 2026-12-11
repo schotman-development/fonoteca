@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Fonoteca.Kernel.Events;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Index;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ internal sealed partial class LibraryScanner(
     IDbContextFactory<LibraryDbContext> database,
     IEnumerable<IAlbumMoves> listeners,
     IEnumerable<IScanFinished> finishedListeners,
+    IEventLog log,
     ILogger<LibraryScanner> logger) : ILibraryScan, IDisposable
 {
     private readonly CancellationTokenSource _stopping = new();
@@ -225,6 +227,7 @@ internal sealed partial class LibraryScanner(
 
         var index = IndexBuilder.Build(files, images);
         await WriteAsync(context, stored, index, cancellationToken).ConfigureAwait(false);
+        await TellAsync(before, index.Songs, cancellationToken).ConfigureAwait(false);
 
         foreach (var (from, to) in AlbumMoves.Between(before, index.Songs))
         {
@@ -233,6 +236,20 @@ internal sealed partial class LibraryScanner(
                 await listener.AlbumMovedAsync(from, to, cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    private Task TellAsync(IReadOnlyList<SongRow> before, IReadOnlyList<SongRow> after, CancellationToken cancellationToken)
+    {
+        var heldBefore = before.Select(row => row.Key).ToHashSet();
+        var heldAfter = after.Select(row => row.Key).ToHashSet();
+        var added = heldAfter.Count(key => !heldBefore.Contains(key));
+        var removed = heldBefore.Count(key => !heldAfter.Contains(key));
+        return log.AppendAsync(
+            new NewEvent(
+                "Library.Scan",
+                ScanSummary.Sentence(heldAfter.Count, added, removed),
+                new Dictionary<string, long> { ["files"] = heldAfter.Count, ["added"] = added, ["removed"] = removed }),
+            cancellationToken);
     }
 
     private static IndexedFile AsBefore(SongRow row) =>

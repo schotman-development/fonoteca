@@ -15,6 +15,7 @@ internal sealed class AccountRow
 
     public int Roles { get; set; }
     public string? Email { get; set; }
+    public string? DisplayName { get; set; }
     public int MaximumBitRateKbps { get; set; }
     public int[]? MusicRootIds { get; set; }
 

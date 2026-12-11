@@ -1,6 +1,7 @@
 using Fonoteca.Acquisition.Download;
 using Fonoteca.Acquisition.Follow;
 using Fonoteca.Acquisition.Storage;
+using Fonoteca.Acquisition.Upgrade;
 using Fonoteca.Acquisition.Wanted;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +11,7 @@ namespace Fonoteca.Acquisition;
 
 /// <summary>
 /// What the host calls to have albums fetched from providers and filed. The host also registers
-/// <see cref="IMusicRoots"/>, <see cref="IHeldAlbums"/> and <see cref="IMusicFiled"/>, and runs
+/// <see cref="IMusicRoots"/>, <see cref="IHeldAlbums"/>, <see cref="IHeldQuality"/>, <see cref="IMusicFiled"/> and the Kernel's <c>ISystemFacts</c>, and runs
 /// <see cref="IDownloadRun"/>.
 /// </summary>
 public static class AcquisitionModule
@@ -33,6 +34,9 @@ public static class AcquisitionModule
         services.AddSingleton<IDownloadRun, DownloadRun>();
         services.AddSingleton<IFollows, FollowStore>();
         services.AddSingleton<WantedStore>();
+        services.AddSingleton<UpgradeStore>();
+        services.AddSingleton<Wants>();
+        services.AddSingleton<Upgrades>();
         services.AddSingleton<IWanted, Wanted.Wanted>();
         return services;
     }

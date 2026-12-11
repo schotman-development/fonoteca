@@ -246,6 +246,7 @@ internal sealed class AccountStore(
     {
         row.Roles = (int)account.Roles;
         row.Email = account.Email;
+        row.DisplayName = account.DisplayName;
         row.MaximumBitRateKbps = account.MaximumBitRateKbps;
         row.MusicRootIds = account.MusicRootIds?.ToArray();
     }
@@ -256,6 +257,7 @@ internal sealed class AccountStore(
             Id = row.Id,
             Roles = (AccountRoles)row.Roles,
             Email = row.Email,
+            DisplayName = row.DisplayName,
             MaximumBitRateKbps = row.MaximumBitRateKbps,
             MusicRootIds = row.MusicRootIds,
         };

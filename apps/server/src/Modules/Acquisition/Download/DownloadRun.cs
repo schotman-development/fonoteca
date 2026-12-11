@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Fonoteca.Acquisition.Storage;
+using Fonoteca.Kernel.Events;
+using Fonoteca.Kernel.Facts;
 using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Download;
@@ -17,6 +19,8 @@ internal sealed class DownloadRun(
     IMusicRoots roots,
     IHeldAlbums heldAlbums,
     IMusicFiled musicFiled,
+    ISystemFacts systemFacts,
+    IEventLog log,
     TimeProvider time) : IDownloadRun
 {
     private const string PartSuffix = ".part";
@@ -93,7 +97,7 @@ internal sealed class DownloadRun(
 
             if (!await store.SetProviderDownloadIdAsync(row.Id, providerDownloadId, cancellationToken).ConfigureAwait(false))
             {
-                await AbandonAsync(row, cancellationToken).ConfigureAwait(false);
+                await StopAsync(row, cancellationToken).ConfigureAwait(false);
                 return null;
             }
         }
@@ -118,11 +122,11 @@ internal sealed class DownloadRun(
         }
 
         // Cancelled after the last track: nobody else is going to clear what it fetched.
-        await AbandonAsync(row, cancellationToken).ConfigureAwait(false);
+        await StopAsync(row, cancellationToken).ConfigureAwait(false);
         return null;
     }
 
-    /// <summary>Null where the download was cancelled meanwhile.</summary>
+    /// <summary>Null where the download was cancelled or paused meanwhile.</summary>
     private async Task<PreparationStatus?> WaitUntilReadyAsync(
         DownloadRow row,
         IDownloadProvider provider,
@@ -162,11 +166,11 @@ internal sealed class DownloadRun(
             await Task.Delay(options.PollInterval, time, cancellationToken).ConfigureAwait(false);
         }
 
-        await AbandonAsync(row, cancellationToken).ConfigureAwait(false);
+        await StopAsync(row, cancellationToken).ConfigureAwait(false);
         return null;
     }
 
-    /// <summary>False where the download was cancelled meanwhile.</summary>
+    /// <summary>False where the download was cancelled or paused meanwhile.</summary>
     private async Task<bool> FetchTracksAsync(
         DownloadRow row,
         IDownloadProvider provider,
@@ -178,12 +182,16 @@ internal sealed class DownloadRun(
         var folder = Path.Combine(inbox.Of(row.Id), AlbumLayout.ArtistFolder(album), AlbumLayout.AlbumFolder(album));
         Directory.CreateDirectory(folder);
         var files = NameFiles(album, prepared);
+        var sizes = prepared.Tracks.Where(track => track.State != PreparedTrackStates.Skipped).Select(track => track.SizeBytes).ToList();
+        var already = files.Where(file => file.Name.Length > 0 && File.Exists(Path.Combine(folder, file.Name))).Sum(file => new FileInfo(Path.Combine(folder, file.Name)).Length);
+        await store.BeginFetchAsync(row.Id, time.GetUtcNow(), already, sizes.All(size => size is not null) ? sizes.Sum(size => size!.Value) : null, cancellationToken).ConfigureAwait(false);
+        var done = already;
         var skipped = 0;
         foreach (var (track, name) in files)
         {
             if (!await IsWantedAsync(row.Id, cancellationToken).ConfigureAwait(false))
             {
-                await AbandonAsync(row, cancellationToken).ConfigureAwait(false);
+                await StopAsync(row, cancellationToken).ConfigureAwait(false);
                 return false;
             }
 
@@ -193,9 +201,16 @@ internal sealed class DownloadRun(
                 continue;
             }
 
-            if (!await FetchTrackAsync(provider, providerDownloadId, track, Path.Combine(folder, name), cancellationToken).ConfigureAwait(false))
+            var path = Path.Combine(folder, name);
+            var fetched = File.Exists(path);
+            if (!await FetchTrackAsync(provider, providerDownloadId, track, path, cancellationToken).ConfigureAwait(false))
             {
                 skipped++;
+            }
+            else if (!fetched)
+            {
+                done += new FileInfo(path).Length;
+                await store.SetBytesDoneAsync(row.Id, done, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -294,6 +309,12 @@ internal sealed class DownloadRun(
         CancellationToken cancellationToken)
     {
         var held = new List<string>();
+        if (row.ReplacesJson is not null)
+        {
+            // The held album is what this download replaces: nobody is asked.
+            return held;
+        }
+
         if (Directory.Exists(Path.Combine(target.Path, AlbumLayout.ArtistFolder(album), AlbumLayout.AlbumFolder(album))))
         {
             held.Add($"The folder {AlbumLayout.ArtistFolder(album)}/{AlbumLayout.AlbumFolder(album)} exists");
@@ -308,14 +329,27 @@ internal sealed class DownloadRun(
         var album = JsonSerializer.Deserialize<OfferedAlbum>(row.AlbumJson, ProviderJson.Options)!;
         var artistFolder = AlbumLayout.ArtistFolder(album);
         var from = Path.Combine(inbox.Of(row.Id), artistFolder, AlbumLayout.AlbumFolder(album));
-        var filedTo = row.FiledTo ?? FreeFolder(target, artistFolder, AlbumLayout.AlbumFolder(album));
+        var replaced = ReplacedAlbum.Of(row);
+        var root = replaced is null ? target : roots.Roots.FirstOrDefault(candidate => candidate.Id == replaced.RootId)
+            ?? throw new InvalidOperationException($"The music root {replaced.RootId} of the album being replaced is no longer configured.");
+        var filedTo = row.FiledTo ?? (replaced?.Folder.Replace('/', Path.DirectorySeparatorChar) ?? FreeFolder(target, artistFolder, AlbumLayout.AlbumFolder(album)));
         if (row.FiledTo is null
-            && !await store.SetFiledToAsync(row.Id, filedTo, cancellationToken).ConfigureAwait(false))
+            && !await store.SetFiledToAsync(row.Id, filedTo, root.Id, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
 
-        var to = Path.Combine(target.Path, filedTo);
+        if (replaced is not null)
+        {
+            if (!(await systemFacts.GetAsync(cancellationToken).ConfigureAwait(false)).FileWritesAllowed)
+            {
+                throw new IOException("File writes were switched off before the old files could be archived");
+            }
+
+            Replacement.ArchiveOnce(replaced, roots.Roots, Path.Combine(options.ReplacedPath, row.Id.ToString("N")));
+        }
+
+        var to = Path.Combine(root.Path, filedTo);
         Directory.CreateDirectory(to);
 
         // A restart after the last move has nothing left in the inbox: the album is filed already.
@@ -331,6 +365,7 @@ internal sealed class DownloadRun(
         var note = await ForgetAtProviderAsync(row, cancellationToken).ConfigureAwait(false);
         inbox.Remove(row.Id);
         await store.EndAsync(row.Id, DownloadState.Done, note ?? row.Message, cancellationToken).ConfigureAwait(false);
+        await TellAsync($"Downloaded {row.Title} by {row.Artist}", row, cancellationToken).ConfigureAwait(false);
         await musicFiled.FiledAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -381,6 +416,26 @@ internal sealed class DownloadRun(
         }
 
         await store.EndAsync(row.Id, DownloadState.Failed, ProviderText.Clean(message), cancellationToken).ConfigureAwait(false);
+        await TellAsync($"Could not download {row.Title} by {row.Artist}: {ProviderText.Clean(message)}", row, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task TellAsync(string sentence, DownloadRow row, CancellationToken cancellationToken) =>
+        log.AppendAsync(
+            new NewEvent("Acquisition", sentence, row.TrackIds is { } tracks ? new Dictionary<string, long> { ["tracks"] = tracks.Length } : new Dictionary<string, long>()),
+            cancellationToken);
+
+    /// <summary>
+    /// The download is no longer being fetched: cancelled, which clears what it fetched, or paused or
+    /// resumed, which keeps it.
+    /// </summary>
+    private async Task StopAsync(DownloadRow row, CancellationToken cancellationToken)
+    {
+        if (await store.FindAsync(row.Id, cancellationToken).ConfigureAwait(false) is { State: not DownloadState.Cancelled })
+        {
+            return;
+        }
+
+        await AbandonAsync(row, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task AbandonAsync(DownloadRow row, CancellationToken cancellationToken) =>
@@ -414,8 +469,18 @@ internal sealed class DownloadRun(
             {
                 throw new InvalidOperationException($"Acquisition:InboxPath lies in or around the music root {root.Id}: a scan would index albums still arriving.");
             }
-        }
 
+            if (options.ReplacedPath != "" && IsAround(Path.GetFullPath(options.ReplacedPath), rootPath))
+            {
+                throw new InvalidOperationException($"Acquisition:ReplacedPath lies in or around the music root {root.Id}: a scan would index what was replaced.");
+            }
+        }
+    }
+
+    private static bool IsAround(string path, string folder)
+    {
+        path = Path.TrimEndingDirectorySeparator(path);
+        return IsWithin(path, folder) || IsWithin(folder, path);
     }
 
     private static bool IsWithin(string path, string folder) =>

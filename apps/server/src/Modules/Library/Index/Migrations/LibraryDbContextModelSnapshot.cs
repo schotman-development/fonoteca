@@ -49,6 +49,16 @@ namespace Fonoteca.Library.Index.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<bool>("HasLabel")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("boolean")
+                        .HasComputedColumnSql("coalesce(jsonb_array_length(\"Summary\" -> 'RecordLabels'), 0) > 0", true);
+
+                    b.Property<string>("MusicBrainzId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("\"Summary\" ->> 'MusicBrainzId'", true);
+
                     b.Property<string>("PicturePath")
                         .HasColumnType("text");
 
@@ -114,6 +124,30 @@ namespace Fonoteca.Library.Index.Migrations
                     b.ToTable("Artists", "library");
                 });
 
+            modelBuilder.Entity("Fonoteca.Library.Index.DecisionRow", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("DecidedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Kind", "Subject");
+
+                    b.ToTable("Decisions", "library");
+                });
+
             modelBuilder.Entity("Fonoteca.Library.Index.FolderRow", b =>
                 {
                     b.Property<string>("Id")
@@ -156,6 +190,31 @@ namespace Fonoteca.Library.Index.Migrations
                     b.ToTable("Folders", "library");
                 });
 
+            modelBuilder.Entity("Fonoteca.Library.Index.IntegrityRow", b =>
+                {
+                    b.Property<string>("SongKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CheckedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDamaged")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("Modified")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("SongKey");
+
+                    b.ToTable("Integrity", "library");
+                });
+
             modelBuilder.Entity("Fonoteca.Library.Index.SongRow", b =>
                 {
                     b.Property<string>("Key")
@@ -174,6 +233,21 @@ namespace Fonoteca.Library.Index.Migrations
                     b.Property<string>("ArtistKey")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("BitDepth")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("integer")
+                        .HasComputedColumnSql("(\"Facts\" ->> 'BitDepth')::integer", true);
+
+                    b.Property<int?>("BitRateKbps")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("integer")
+                        .HasComputedColumnSql("(\"Facts\" ->> 'BitRateKbps')::integer", true);
+
+                    b.Property<string>("Codec")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(\"Facts\" ->> 'Codec')", true);
 
                     b.Property<string>("CoverPath")
                         .HasColumnType("text");
@@ -210,6 +284,11 @@ namespace Fonoteca.Library.Index.Migrations
 
                     b.Property<int>("RootId")
                         .HasColumnType("integer");
+
+                    b.Property<int?>("SamplingRate")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("integer")
+                        .HasComputedColumnSql("(\"Facts\" ->> 'SamplingRate')::integer", true);
 
                     b.Property<string>("SearchText")
                         .IsRequired()
@@ -260,6 +339,57 @@ namespace Fonoteca.Library.Index.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("State", "library");
+                });
+
+            modelBuilder.Entity("Fonoteca.Library.Writing.JournalRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("FolderId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDryRun")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Sentence")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("SongIds")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<DateTimeOffset?>("UndoneUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FolderId");
+
+                    b.HasIndex("SongIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SongIds"), "gin");
+
+                    b.ToTable("Journal", "library");
                 });
 #pragma warning restore 612, 618
         }

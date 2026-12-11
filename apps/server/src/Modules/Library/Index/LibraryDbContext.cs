@@ -1,12 +1,16 @@
 using System.Text.Json;
 using Fonoteca.Library.Browsing;
+using Fonoteca.Library.Writing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Fonoteca.Library.Index;
 
-/// <summary>The index of what the files say. Dropping it loses nothing a scan cannot read again.</summary>
+/// <summary>
+/// The index of what the files say. Dropping it loses nothing a scan cannot read again, except the
+/// decisions: those are a person's answers.
+/// </summary>
 internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> options) : DbContext(options)
 {
     public const string Schema = "library";
@@ -16,6 +20,9 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
     public DbSet<FolderRow> Folders => Set<FolderRow>();
     public DbSet<ArtistRow> Artists => Set<ArtistRow>();
     public DbSet<StateRow> State => Set<StateRow>();
+    public DbSet<DecisionRow> Decisions => Set<DecisionRow>();
+    public DbSet<IntegrityRow> Integrity => Set<IntegrityRow>();
+    public DbSet<JournalRow> Journal => Set<JournalRow>();
 
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder builder, string connectionString) =>
         builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__migrations", Schema));
@@ -32,10 +39,20 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
             song.Property(row => row.RecordingId)
                 .HasComputedColumnSql("\"Song\" ->> 'MusicBrainzId'", stored: true);
             song.HasIndex(row => row.RecordingId);
+            song.Property(row => row.Codec).HasComputedColumnSql("lower(\"Facts\" ->> 'Codec')", stored: true);
+            song.Property(row => row.BitDepth).HasComputedColumnSql("(\"Facts\" ->> 'BitDepth')::integer", stored: true);
+            song.Property(row => row.SamplingRate).HasComputedColumnSql("(\"Facts\" ->> 'SamplingRate')::integer", stored: true);
+            song.Property(row => row.BitRateKbps).HasComputedColumnSql("(\"Facts\" ->> 'BitRateKbps')::integer", stored: true);
             AsJson(song, row => row.Song);
             AsJson(song, row => row.Facts);
         });
-        modelBuilder.Entity<AlbumRow>(album => AsJson(album, row => row.Summary));
+        modelBuilder.Entity<AlbumRow>(album =>
+        {
+            album.Property(row => row.MusicBrainzId).HasComputedColumnSql("\"Summary\" ->> 'MusicBrainzId'", stored: true);
+            album.Property(row => row.HasLabel)
+                .HasComputedColumnSql("coalesce(jsonb_array_length(\"Summary\" -> 'RecordLabels'), 0) > 0", stored: true);
+            AsJson(album, row => row.Summary);
+        });
         modelBuilder.Entity<FolderRow>(folder =>
         {
             folder.HasIndex(row => row.ParentId);
@@ -48,6 +65,15 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
             artist.HasIndex(row => row.MusicBrainzId);
             AsJson(artist, row => row.Summary);
             AsJson(artist, row => row.Parts);
+        });
+        modelBuilder.Entity<DecisionRow>().HasKey(row => new { row.Kind, row.Subject });
+        modelBuilder.Entity<IntegrityRow>().HasKey(row => row.SongKey);
+        modelBuilder.Entity<JournalRow>(entry =>
+        {
+            entry.Property(row => row.Kind).HasConversion<string>();
+            entry.HasIndex(row => row.SongIds).HasMethod("gin");
+            entry.HasIndex(row => row.FolderId);
+            AsJson(entry, row => row.Detail);
         });
         modelBuilder.Entity<StateRow>().Property(row => row.Id).ValueGeneratedNever();
     }

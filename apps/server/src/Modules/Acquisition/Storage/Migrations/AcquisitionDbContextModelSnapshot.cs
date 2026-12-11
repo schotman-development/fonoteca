@@ -68,10 +68,37 @@ namespace Fonoteca.Acquisition.Storage.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long>("BytesBase")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("BytesDone")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("BytesTotal")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("BytesTotalExact")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CoverUrl")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("Created")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("FetchStarted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FiledAlbumId")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("FiledRootId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("FiledTo")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Format")
                         .HasColumnType("text");
 
                     b.PrimitiveCollection<string[]>("Held")
@@ -91,6 +118,9 @@ namespace Fonoteca.Acquisition.Storage.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ReplacesJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasColumnType("text");
@@ -105,13 +135,16 @@ namespace Fonoteca.Acquisition.Storage.Migrations
                     b.Property<DateTimeOffset>("Updated")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("Year")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("State");
 
                     b.HasIndex("ProviderId", "AlbumId")
                         .IsUnique()
-                        .HasFilter("\"State\" IN ('Queued', 'Fetching', 'AwaitingAnswer', 'Filing')");
+                        .HasFilter("\"State\" IN ('Queued', 'Fetching', 'AwaitingAnswer', 'Filing', 'Paused')");
 
                     b.ToTable("downloads", "acquisition");
                 });
@@ -157,6 +190,64 @@ namespace Fonoteca.Acquisition.Storage.Migrations
                     b.HasKey("ArtistKey", "ProviderId");
 
                     b.ToTable("searches", "acquisition");
+                });
+
+            modelBuilder.Entity("Fonoteca.Acquisition.Storage.UpgradeMatchRow", b =>
+                {
+                    b.Property<string>("AlbumId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProviderId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("Answered")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("Attempted")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OfferJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Problem")
+                        .HasColumnType("text");
+
+                    b.HasKey("AlbumId", "ProviderId");
+
+                    b.ToTable("upgrade_matches", "acquisition");
+                });
+
+            modelBuilder.Entity("Fonoteca.Acquisition.Storage.WantRow", b =>
+                {
+                    b.Property<string>("AccountId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ArtistKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TitleKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Artist")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReleaseGroupId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("AccountId", "ArtistKey", "TitleKey");
+
+                    b.ToTable("wants", "acquisition");
                 });
 #pragma warning restore 612, 618
         }

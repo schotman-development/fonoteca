@@ -14,12 +14,12 @@ internal sealed class DownloadStore(IDbContextFactory<AcquisitionDbContext> data
     private const string UniqueViolation = "23505";
 
     private static readonly DownloadState[] Active =
-        [DownloadState.Queued, DownloadState.Fetching, DownloadState.AwaitingAnswer, DownloadState.Filing];
+        [DownloadState.Queued, DownloadState.Fetching, DownloadState.AwaitingAnswer, DownloadState.Filing, DownloadState.Paused];
 
     private static readonly DownloadState[] Ended = [DownloadState.Done, DownloadState.Failed, DownloadState.Cancelled];
 
     /// <summary>The state the one-album-at-a-time index covers, written out for the migration.</summary>
-    public const string ActiveFilter = "\"State\" IN ('Queued', 'Fetching', 'AwaitingAnswer', 'Filing')";
+    public const string ActiveFilter = "\"State\" IN ('Queued', 'Fetching', 'AwaitingAnswer', 'Filing', 'Paused')";
 
     public async Task<IReadOnlyList<DownloadRow>> ListAsync(CancellationToken cancellationToken)
     {
@@ -103,12 +103,96 @@ internal sealed class DownloadStore(IDbContextFactory<AcquisitionDbContext> data
             changes => changes.SetProperty(row => row.State, DownloadState.AwaitingAnswer).SetProperty(row => row.Held, held),
             cancellationToken);
 
-    public Task<bool> SetFiledToAsync(Guid id, string folder, CancellationToken cancellationToken) =>
+    public Task<bool> SetFiledToAsync(Guid id, string folder, int rootId, CancellationToken cancellationToken) =>
         ChangedAsync(
             id,
             row => row.State == DownloadState.Filing,
-            changes => changes.SetProperty(row => row.FiledTo, folder),
+            changes => changes.SetProperty(row => row.FiledTo, folder).SetProperty(row => row.FiledRootId, rootId),
             cancellationToken);
+
+    public Task<bool> SetFiledAlbumAsync(Guid id, string albumId, CancellationToken cancellationToken) =>
+        ChangedAsync(id, row => row.FiledAlbumId == null, changes => changes.SetProperty(row => row.FiledAlbumId, albumId), cancellationToken);
+
+    /// <summary>Notes where this run of fetching began; <paramref name="bytesTotal"/> is exact where the provider announced every size.</summary>
+    public Task<bool> BeginFetchAsync(Guid id, DateTimeOffset at, long bytesBase, long? bytesTotal, CancellationToken cancellationToken) =>
+        ChangedAsync(
+            id,
+            row => row.State == DownloadState.Fetching,
+            changes => changes
+                .SetProperty(row => row.FetchStarted, at)
+                .SetProperty(row => row.BytesBase, bytesBase)
+                .SetProperty(row => row.BytesDone, bytesBase)
+                .SetProperty(row => row.BytesTotal, row => bytesTotal ?? row.BytesTotal)
+                .SetProperty(row => row.BytesTotalExact, bytesTotal != null),
+            cancellationToken);
+
+    public Task<bool> SetBytesDoneAsync(Guid id, long bytesDone, CancellationToken cancellationToken) =>
+        ChangedAsync(id, row => row.State == DownloadState.Fetching, changes => changes.SetProperty(row => row.BytesDone, bytesDone), cancellationToken);
+
+    /// <summary>False where it was neither queued nor being fetched.</summary>
+    public Task<bool> PauseAsync(Guid id, CancellationToken cancellationToken) =>
+        ChangedAsync(
+            id,
+            row => row.State == DownloadState.Queued || row.State == DownloadState.Fetching,
+            changes => changes.SetProperty(row => row.State, DownloadState.Paused),
+            cancellationToken);
+
+    public Task<bool> ResumeAsync(Guid id, CancellationToken cancellationToken) =>
+        ChangedAsync(
+            id,
+            row => row.State == DownloadState.Paused,
+            changes => changes.SetProperty(row => row.State, DownloadState.Queued),
+            cancellationToken);
+
+    /// <summary>How many were paused.</summary>
+    public Task<int> PauseAllAsync(CancellationToken cancellationToken) =>
+        UpdatedAsync(
+            null,
+            row => row.State == DownloadState.Queued || row.State == DownloadState.Fetching,
+            changes => changes.SetProperty(row => row.State, DownloadState.Paused),
+            cancellationToken);
+
+    /// <summary>How many were resumed.</summary>
+    public Task<int> ResumeAllAsync(CancellationToken cancellationToken) =>
+        UpdatedAsync(
+            null,
+            row => row.State == DownloadState.Paused,
+            changes => changes.SetProperty(row => row.State, DownloadState.Queued),
+            cancellationToken);
+
+    /// <summary>
+    /// Starts a failed download again with the tracks it was asked for. A failure while filing goes back
+    /// to filing, since its files are in the inbox and the library; any other starts over at the provider.
+    /// </summary>
+    public async Task<RetryOutcome> RetryAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (await FindAsync(id, cancellationToken).ConfigureAwait(false) is not { } row)
+        {
+            return RetryOutcome.NoSuchDownload;
+        }
+
+        var filing = row.FiledTo is not null;
+        try
+        {
+            var changed = await UpdatedAsync(
+                id,
+                failed => failed.State == DownloadState.Failed,
+                changes => changes
+                    .SetProperty(failed => failed.State, filing ? DownloadState.Filing : DownloadState.Queued)
+                    .SetProperty(failed => failed.Message, (string?)null)
+                    .SetProperty(failed => failed.Progress, 0d)
+                    .SetProperty(failed => failed.BytesDone, 0L)
+                    .SetProperty(failed => failed.BytesBase, 0L)
+                    .SetProperty(failed => failed.FetchStarted, (DateTimeOffset?)null)
+                    .SetProperty(failed => failed.ProviderDownloadId, failed => filing ? failed.ProviderDownloadId : null),
+                cancellationToken).ConfigureAwait(false);
+            return changed == 1 ? RetryOutcome.Done : RetryOutcome.NotFailed;
+        }
+        catch (Exception failed) when (IsUniqueViolation(failed))
+        {
+            return RetryOutcome.AlreadyActive;
+        }
+    }
 
     public Task<bool> NoteAsync(Guid id, string message, CancellationToken cancellationToken) =>
         ChangedAsync(id, row => true, changes => changes.SetProperty(row => row.Message, message), cancellationToken);
@@ -123,16 +207,27 @@ internal sealed class DownloadStore(IDbContextFactory<AcquisitionDbContext> data
             .ConfigureAwait(false);
     }
 
+    private static bool IsUniqueViolation(Exception failed) =>
+        failed is PostgresException { SqlState: UniqueViolation } or DbUpdateException { InnerException: PostgresException { SqlState: UniqueViolation } };
+
     private async Task<bool> ChangedAsync(
         Guid id,
+        System.Linq.Expressions.Expression<Func<DownloadRow, bool>> expected,
+        Action<UpdateSettersBuilder<DownloadRow>> changes,
+        CancellationToken cancellationToken) =>
+        await UpdatedAsync(id, expected, changes, cancellationToken).ConfigureAwait(false) == 1;
+
+    /// <summary>Changes the rows in the expected state, of one download or, where <paramref name="id"/> is null, of all.</summary>
+    private async Task<int> UpdatedAsync(
+        Guid? id,
         System.Linq.Expressions.Expression<Func<DownloadRow, bool>> expected,
         Action<UpdateSettersBuilder<DownloadRow>> changes,
         CancellationToken cancellationToken)
     {
         using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        var rows = await context.Downloads
-            .Where(row => row.Id == id)
+        return await context.Downloads
+            .Where(row => id == null || row.Id == id)
             .Where(expected)
             .ExecuteUpdateAsync(
                 setters =>
@@ -142,6 +237,5 @@ internal sealed class DownloadStore(IDbContextFactory<AcquisitionDbContext> data
                 },
                 cancellationToken)
             .ConfigureAwait(false);
-        return rows == 1;
     }
 }

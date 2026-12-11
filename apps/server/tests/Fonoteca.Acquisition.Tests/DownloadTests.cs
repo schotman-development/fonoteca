@@ -25,6 +25,22 @@ public sealed class DownloadTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task AFiledAlbumAndAFailedOneEachAreToldInTheEventLog()
+    {
+        await using var done = await Harness.CreateAsync(postgres);
+        await done.StartAndFinishAsync();
+        await using var failed = await Harness.CreateAsync(postgres);
+        failed.Provider.State = _ => "failed";
+        await failed.StartAndFinishAsync();
+
+        var filed = Assert.Single(done.Events.Told);
+        Assert.Equal("Acquisition", filed.Source);
+        Assert.StartsWith("Downloaded ", filed.Sentence, StringComparison.Ordinal);
+        Assert.Empty(filed.Counts);
+        Assert.StartsWith("Could not download ", Assert.Single(failed.Events.Told).Sentence, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AHeldFolderWaitsForAnAnswerAndYesFilesACopyBesideIt()
     {
         await using var harness = await Harness.CreateAsync(postgres);

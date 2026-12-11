@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace Fonoteca.Acquisition.Storage;
 
-/// <summary>The list of downloads, which the files outrank, and what accounts follow and dismiss.</summary>
+/// <summary>The list of downloads, which the files outrank, and what accounts follow, want and dismiss, and what providers offered as held albums.</summary>
 internal sealed class AcquisitionDbContext(DbContextOptions<AcquisitionDbContext> options) : DbContext(options)
 {
     public const string Schema = "acquisition";
@@ -13,6 +13,8 @@ internal sealed class AcquisitionDbContext(DbContextOptions<AcquisitionDbContext
     public DbSet<FollowRow> Follows => Set<FollowRow>();
     public DbSet<SearchRow> Searches => Set<SearchRow>();
     public DbSet<DismissedRow> Dismissed => Set<DismissedRow>();
+    public DbSet<WantRow> Wants => Set<WantRow>();
+    public DbSet<UpgradeMatchRow> UpgradeMatches => Set<UpgradeMatchRow>();
 
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder builder, string connectionString) =>
         builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__migrations", Schema));
@@ -42,6 +44,16 @@ internal sealed class AcquisitionDbContext(DbContextOptions<AcquisitionDbContext
         {
             dismissed.ToTable("dismissed");
             dismissed.HasKey(row => new { row.AccountId, row.ArtistKey, row.TitleKey });
+        });
+        modelBuilder.Entity<WantRow>(want =>
+        {
+            want.ToTable("wants");
+            want.HasKey(row => new { row.AccountId, row.ArtistKey, row.TitleKey });
+        });
+        modelBuilder.Entity<UpgradeMatchRow>(match =>
+        {
+            match.ToTable("upgrade_matches");
+            match.HasKey(row => new { row.AlbumId, row.ProviderId });
         });
     }
 }

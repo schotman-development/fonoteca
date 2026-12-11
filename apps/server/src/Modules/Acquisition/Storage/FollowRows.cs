@@ -36,3 +36,19 @@ internal sealed class DismissedRow
     public string Title { get; set; } = "";
     public DateTimeOffset At { get; set; }
 }
+
+/// <summary>An album an account asked for by name, whether or not an artist it follows made it.</summary>
+internal sealed class WantRow
+{
+    public string AccountId { get; set; } = "";
+    public string ArtistKey { get; set; } = "";
+    public string TitleKey { get; set; } = "";
+    public string Artist { get; set; } = "";
+    public string Title { get; set; } = "";
+    public int? Year { get; set; }
+
+    /// <summary>The MusicBrainz release group, where the person's screen knew it.</summary>
+    public string? ReleaseGroupId { get; set; }
+
+    public DateTimeOffset At { get; set; }
+}

@@ -71,4 +71,43 @@ internal sealed class WantedStore(IDbContextFactory<AcquisitionDbContext> databa
             .ExecuteDeleteAsync(cancellationToken)
             .ConfigureAwait(false) == 1;
     }
+
+    public async Task<IReadOnlyList<WantRow>> ListWantsAsync(string accountId, CancellationToken cancellationToken)
+    {
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.Wants
+            .Where(row => row.AccountId == accountId)
+            .OrderBy(row => row.ArtistKey)
+            .ThenBy(row => row.TitleKey)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<int> CountWantsAsync(string accountId, CancellationToken cancellationToken)
+    {
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.Wants.CountAsync(row => row.AccountId == accountId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>False where the account wanted it already; the first want of an album stands.</summary>
+    public async Task<bool> AddWantAsync(WantRow row, CancellationToken cancellationToken)
+    {
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO acquisition.wants ("AccountId", "ArtistKey", "TitleKey", "Artist", "Title", "Year", "ReleaseGroupId", "At")
+            VALUES ({row.AccountId}, {row.ArtistKey}, {row.TitleKey}, {row.Artist}, {row.Title}, {row.Year}, {row.ReleaseGroupId}, {row.At})
+            ON CONFLICT DO NOTHING
+            """,
+            cancellationToken).ConfigureAwait(false) == 1;
+    }
+
+    public async Task<bool> RemoveWantAsync(string accountId, string artistKey, string titleKey, CancellationToken cancellationToken)
+    {
+        using var context = await database.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.Wants
+            .Where(row => row.AccountId == accountId && row.ArtistKey == artistKey && row.TitleKey == titleKey)
+            .ExecuteDeleteAsync(cancellationToken)
+            .ConfigureAwait(false) == 1;
+    }
 }

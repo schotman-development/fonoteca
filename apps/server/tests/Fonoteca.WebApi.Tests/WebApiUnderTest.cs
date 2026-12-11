@@ -3,10 +3,28 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Fonoteca.Acquisition.Download;
 using Fonoteca.Acquisition.Follow;
+using Fonoteca.Acquisition.Upgrade;
 using Fonoteca.Acquisition.Wanted;
+using Fonoteca.Kernel.Facts;
+using Fonoteca.Kernel.Jobs;
+using Fonoteca.Kernel.NeedsYou;
 using Fonoteca.Library.Browsing;
+using Fonoteca.Library.Catalogue;
+using Fonoteca.Library.Catalogue.MusicBrainz;
+using Fonoteca.Library.Duplicates;
+using Fonoteca.Library.Identify;
+using Fonoteca.Library.Incomplete;
+using Fonoteca.Library.Insights;
+using Fonoteca.Library.Lists;
+using Fonoteca.Library.Organise;
+using Fonoteca.Library.Playlists;
+using Fonoteca.Library.Quality.Integrity;
 using Fonoteca.Library.Retrieval;
 using Fonoteca.Library.Scan;
+using Fonoteca.Library.Statistics;
+using Fonoteca.Library.Transcoding;
+using Fonoteca.Library.Works;
+using Fonoteca.Library.Writing;
 using Fonoteca.Listening;
 using Fonoteca.Listening.Accounts;
 using Fonoteca.Listening.ListenBrainz;
@@ -89,6 +107,45 @@ internal sealed class WebApiUnderTest : IAsyncDisposable
         builder.Services.AddSingleton<ILibraryFolders, FakeFolders>();
         builder.Services.AddSingleton<IPictureScaler, FakeScaler>();
         builder.Services.AddSingleton(listenBrainz);
+        builder.Services.AddSingleton<FakeMedia>();
+        builder.Services.AddSingleton<IMediaFiles>(services => services.GetRequiredService<FakeMedia>());
+        builder.Services.AddSingleton<FakeTranscoder>();
+        builder.Services.AddSingleton<ITranscoder>(services => services.GetRequiredService<FakeTranscoder>());
+        builder.Services.AddSingleton<FakeCatalogue>();
+        builder.Services.AddSingleton<FakeWorks>();
+        builder.Services.AddSingleton<ILibraryWorks>(services => services.GetRequiredService<FakeWorks>());
+        builder.Services.AddSingleton<ILibraryComposers>(services => services.GetRequiredService<FakeWorks>());
+        builder.Services.AddSingleton<ILibraryArtists>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<ILibraryAlbums>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<ILibrarySongs>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<ILibraryFiles>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<ILibraryFind>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<ILibraryStatistics>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<ILibraryMusicBrainz>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<ILibraryReleaseCalendar>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<TimeProvider>(new FixedDay());
+        builder.Services.AddSingleton<ILibraryBiographies>(services => services.GetRequiredService<FakeCatalogue>());
+        builder.Services.AddSingleton<IPasses, FakePasses>();
+        builder.Services.AddSingleton<FakeFlow>();
+        builder.Services.AddSingleton<IFlow>(services => services.GetRequiredService<FakeFlow>());
+        builder.Services.AddSingleton<FakeActivity>();
+        builder.Services.AddSingleton<Fonoteca.Kernel.Events.IActivity>(services => services.GetRequiredService<FakeActivity>());
+        builder.Services.AddSingleton<INeedsYou, FakeNeedsYou>();
+        builder.Services.AddSingleton<FakeDuplicates>();
+        builder.Services.AddSingleton<IDuplicates>(services => services.GetRequiredService<FakeDuplicates>());
+        builder.Services.AddSingleton<FakeIncompleteAlbums>();
+        builder.Services.AddSingleton<IIncompleteAlbums>(services => services.GetRequiredService<FakeIncompleteAlbums>());
+        builder.Services.AddSingleton<FakeUnidentifiedFolders>();
+        builder.Services.AddSingleton<IUnidentifiedFolders>(services => services.GetRequiredService<FakeUnidentifiedFolders>());
+        builder.Services.AddSingleton<IDamagedFiles, FakeDamagedFiles>();
+        builder.Services.AddSingleton<ISystemFacts, FakeSystemFacts>();
+        builder.Services.AddSingleton<FakeWriting>();
+        builder.Services.AddSingleton<ILibraryWriting>(services => services.GetRequiredService<FakeWriting>());
+        builder.Services.AddSingleton<IFileManager>(services => services.GetRequiredService<FakeWriting>());
+        builder.Services.AddSingleton<FakePlaylists>();
+        builder.Services.AddSingleton<ILibraryPlaylists>(services => services.GetRequiredService<FakePlaylists>());
+        builder.Services.AddSingleton<IPlaylistImprovements>(services => services.GetRequiredService<FakePlaylists>());
+        builder.Services.AddSingleton<ILibraryLists>(services => services.GetRequiredService<FakePlaylists>());
         builder.Services.AddSingleton<IListenBrainzLinks>(listenBrainz);
         builder.Services.AddSingleton<IListenBrainzImport>(listenBrainz);
         var app = builder.Build();
@@ -113,7 +170,13 @@ internal sealed class WebApiUnderTest : IAsyncDisposable
     /// <summary>A browser: it keeps the session cookie the server sets.</summary>
     public Browser OpenBrowser() => new(Server.CreateClient());
 
-    public async ValueTask DisposeAsync() => await _app.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await _app.DisposeAsync();
+
+        // Each test has a database of its own and PostgreSQL a limit on clients: a pool outlives its context.
+        Npgsql.NpgsqlConnection.ClearAllPools();
+    }
 }
 
 internal sealed class Browser(HttpClient client)
@@ -291,6 +354,50 @@ internal sealed class FakeDownloads : IDownloads
     }
 
     public Task<bool> CancelAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(false);
+
+    public List<(string AlbumId, string Replaces)> Replacements { get; } = [];
+
+    public List<string> Controlled { get; } = [];
+
+    /// <summary>What a retry answers.</summary>
+    public RetryOutcome Retried { get; set; } = RetryOutcome.Done;
+
+    public Task<StartResult> StartReplacementAsync(string providerId, string albumId, string replacesAlbumId, CancellationToken cancellationToken)
+    {
+        Replacements.Add((albumId, replacesAlbumId));
+        return Task.FromResult(
+            replacesAlbumId == "cd" ? new StartResult(StartOutcome.NotAnUpgrade)
+            : replacesAlbumId == "gone" ? new StartResult(StartOutcome.NoSuchHeldAlbum)
+            : replacesAlbumId == "locked" ? new StartResult(StartOutcome.ReplacementNotAllowed)
+            : new StartResult(StartOutcome.Started, Job));
+    }
+
+    public Task<bool> PauseAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Controlled.Add($"pause {id}");
+        return Task.FromResult(false);
+    }
+
+    public Task<bool> ResumeAsync(Guid id, CancellationToken cancellationToken)
+    {
+        Controlled.Add($"resume {id}");
+        return Task.FromResult(id == Job.Id);
+    }
+
+    public Task<int> PauseAllAsync(CancellationToken cancellationToken)
+    {
+        Controlled.Add("pause all");
+        return Task.FromResult(2);
+    }
+
+    public Task<int> ResumeAllAsync(CancellationToken cancellationToken)
+    {
+        Controlled.Add("resume all");
+        return Task.FromResult(1);
+    }
+
+    public Task<RetryOutcome> RetryAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(id == Job.Id ? Retried : RetryOutcome.NoSuchDownload);
 }
 
 /// <summary>One plugin, "sample", with a setting and a secret.</summary>
@@ -378,6 +485,23 @@ internal sealed class FakeFollowing : IFollows, IWanted
             [],
             null));
 
+    public List<(string Account, NewWant Want)> Wants { get; } = [];
+
+    public Task<WantOutcome> WantAsync(string accountId, NewWant want, CancellationToken cancellationToken)
+    {
+        Wants.Add((accountId, want));
+        return Task.FromResult(want.Artist == "" ? WantOutcome.Invalid : want.Title == "twice" ? WantOutcome.AlreadyWanted : WantOutcome.Added);
+    }
+
+    public Task<bool> UnwantAsync(string accountId, string artist, string title, CancellationToken cancellationToken) =>
+        Task.FromResult(Wants.RemoveAll(want => want.Account == accountId && want.Want.Artist == artist && want.Want.Title == title) > 0);
+
+    public Task<WantedOfferDetail?> FindOfferAsync(string providerId, string albumId, string? heldAlbumId, CancellationToken cancellationToken) =>
+        albumId == "broken" ? throw new ProviderException("The provider could not be reached")
+        : Task.FromResult<WantedOfferDetail?>(albumId == "al-1"
+            ? new WantedOfferDetail(providerId, albumId, "Title", "Artist", 2000, null, "FLAC 16/44.1", true, null, [new OfferedTrackHeld("t1", 1, 1, "One", 1000, true, heldAlbumId == "held")])
+            : null);
+
     public Task RefreshAsync(string accountId, CancellationToken cancellationToken)
     {
         Refreshed.Add(accountId);
@@ -397,4 +521,10 @@ internal sealed class FakeFollowing : IFollows, IWanted
 
     public Task<bool> RestoreAsync(string accountId, string artist, string title, CancellationToken cancellationToken) =>
         Task.FromResult(Dismissals.RemoveAll(dismissal => dismissal == (accountId, artist, title)) > 0);
+}
+
+/// <summary>10 December 2026, so a default span is one a test can state.</summary>
+internal sealed class FixedDay : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 }

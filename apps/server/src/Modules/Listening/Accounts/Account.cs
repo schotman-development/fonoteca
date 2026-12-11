@@ -12,6 +12,9 @@ public sealed record Account(string Username)
     public AccountRoles Roles { get; init; }
     public string? Email { get; init; }
 
+    /// <summary>What the web shows for the account; null until set, then <see cref="Username"/> is shown.</summary>
+    public string? DisplayName { get; init; }
+
     /// <summary>The most a stream may be sent at, 0 for no limit.</summary>
     public int MaximumBitRateKbps { get; init; }
 

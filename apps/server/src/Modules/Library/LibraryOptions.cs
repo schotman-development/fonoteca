@@ -7,6 +7,13 @@ namespace Fonoteca.Library;
 public sealed class LibraryOptions
 {
     public IList<RootOptions> Roots { get; } = [];
+
+    /// <summary>
+    /// Where the file manager moves what a person trashes. Outside every music root, or the scan would
+    /// catalogue the trash; none set means nothing can be trashed.
+    /// </summary>
+    public string? TrashPath { get; set; }
+
     public string FfmpegPath { get; set; } = "ffmpeg";
     public string FfprobePath { get; set; } = "ffprobe";
 

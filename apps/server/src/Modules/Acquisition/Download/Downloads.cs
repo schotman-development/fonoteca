@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Fonoteca.Acquisition.Storage;
+using Fonoteca.Acquisition.Upgrade;
+using Fonoteca.Kernel.Facts;
+using Fonoteca.Sdk.Audio;
 using Fonoteca.Sdk.Downloads;
 
 namespace Fonoteca.Acquisition.Download;
@@ -9,6 +12,9 @@ internal sealed class Downloads(
     DownloadStore store,
     DownloadWake wake,
     Inbox inbox,
+    AcquisitionOptions options,
+    IHeldQuality heldQuality,
+    ISystemFacts systemFacts,
     TimeProvider time) : IDownloads
 {
     private const int SearchResults = 25;
@@ -42,10 +48,17 @@ internal sealed class Downloads(
             ? await provider.FindAlbumAsync(albumId, cancellationToken).ConfigureAwait(false)
             : null;
 
-    public async Task<StartResult> StartAsync(
+    public Task<StartResult> StartAsync(string providerId, string albumId, IReadOnlyList<string>? trackIds, CancellationToken cancellationToken) =>
+        StartAsync(providerId, albumId, trackIds, replacesAlbumId: null, cancellationToken);
+
+    public Task<StartResult> StartReplacementAsync(string providerId, string albumId, string replacesAlbumId, CancellationToken cancellationToken) =>
+        StartAsync(providerId, albumId, null, replacesAlbumId, cancellationToken);
+
+    private async Task<StartResult> StartAsync(
         string providerId,
         string albumId,
         IReadOnlyList<string>? trackIds,
+        string? replacesAlbumId,
         CancellationToken cancellationToken)
     {
         if (providers.Find(providerId) is not { } provider)
@@ -75,6 +88,18 @@ internal sealed class Downloads(
             return new StartResult(StartOutcome.NoSuchTrack);
         }
 
+        ReplacedAlbum? replaces = null;
+        if (replacesAlbumId is not null)
+        {
+            var refused = await CheckReplacementAsync(album, replacesAlbumId, cancellationToken).ConfigureAwait(false);
+            if (refused.Outcome is not null)
+            {
+                return new StartResult(refused.Outcome.Value);
+            }
+
+            replaces = refused.Replaces;
+        }
+
         var now = time.GetUtcNow();
         var row = new DownloadRow
         {
@@ -85,6 +110,11 @@ internal sealed class Downloads(
             Title = ProviderText.Clean(album.Title),
             AlbumJson = JsonSerializer.Serialize(album, ProviderJson.Options),
             TrackIds = wanted,
+            CoverUrl = album.CoverUrl,
+            Format = AudioFormatText.Of(album.Quality),
+            Year = YearOf(album.ReleaseDate),
+            BytesTotal = SizeEstimate.Of(album, wanted),
+            ReplacesJson = replaces?.ToJson(),
             State = DownloadState.Queued,
             Created = now,
             Updated = now,
@@ -92,18 +122,20 @@ internal sealed class Downloads(
         if (!await store.TryAddAsync(row, cancellationToken).ConfigureAwait(false))
         {
             var active = await store.FindActiveAsync(providerId, album.Id, cancellationToken).ConfigureAwait(false);
-            return new StartResult(StartOutcome.AlreadyActive, active?.ToJob());
+            return new StartResult(StartOutcome.AlreadyActive, active is null ? null : await ToJobAsync(active, cancellationToken).ConfigureAwait(false));
         }
 
         wake.Signal();
-        return new StartResult(StartOutcome.Started, row.ToJob());
+        return new StartResult(StartOutcome.Started, row.ToJob(now));
     }
 
     public async Task<IReadOnlyList<DownloadJob>> GetAllAsync(CancellationToken cancellationToken) =>
-        (await store.ListAsync(cancellationToken).ConfigureAwait(false)).Select(row => row.ToJob()).ToList();
+        await ToJobsAsync(await store.ListAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
 
     public async Task<DownloadJob?> FindAsync(Guid id, CancellationToken cancellationToken) =>
-        (await store.FindAsync(id, cancellationToken).ConfigureAwait(false))?.ToJob();
+        await store.FindAsync(id, cancellationToken).ConfigureAwait(false) is { } row
+            ? await ToJobAsync(row, cancellationToken).ConfigureAwait(false)
+            : null;
 
     public async Task<AnswerOutcome> AnswerAsync(Guid id, bool fileAnyway, CancellationToken cancellationToken)
     {
@@ -152,4 +184,104 @@ internal sealed class Downloads(
 
         return true;
     }
+
+    public Task<bool> PauseAsync(Guid id, CancellationToken cancellationToken) => store.PauseAsync(id, cancellationToken);
+
+    public Task<bool> ResumeAsync(Guid id, CancellationToken cancellationToken) => Resumed(store.ResumeAsync(id, cancellationToken));
+
+    public Task<int> PauseAllAsync(CancellationToken cancellationToken) => store.PauseAllAsync(cancellationToken);
+
+    public async Task<int> ResumeAllAsync(CancellationToken cancellationToken)
+    {
+        var resumed = await store.ResumeAllAsync(cancellationToken).ConfigureAwait(false);
+        if (resumed > 0)
+        {
+            wake.Signal();
+        }
+
+        return resumed;
+    }
+
+    public async Task<RetryOutcome> RetryAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var outcome = await store.RetryAsync(id, cancellationToken).ConfigureAwait(false);
+        if (outcome == RetryOutcome.Done)
+        {
+            wake.Signal();
+        }
+
+        return outcome;
+    }
+
+    private async Task<bool> Resumed(Task<bool> resuming)
+    {
+        var resumed = await resuming.ConfigureAwait(false);
+        if (resumed)
+        {
+            wake.Signal();
+        }
+
+        return resumed;
+    }
+
+    /// <summary>What a replacement needs before anything is fetched: writes allowed, a place for the old files, the same album, a better one.</summary>
+    private async Task<(StartOutcome? Outcome, ReplacedAlbum? Replaces)> CheckReplacementAsync(
+        OfferedAlbum album,
+        string replacesAlbumId,
+        CancellationToken cancellationToken)
+    {
+        if (!(await systemFacts.GetAsync(cancellationToken).ConfigureAwait(false)).FileWritesAllowed || string.IsNullOrWhiteSpace(options.ReplacedPath))
+        {
+            return (StartOutcome.ReplacementNotAllowed, null);
+        }
+
+        if (await heldQuality.FindAsync([replacesAlbumId], cancellationToken).ConfigureAwait(false) is not [{ } held, ..])
+        {
+            return (StartOutcome.NoSuchHeldAlbum, null);
+        }
+
+        if (!UpgradeRule.IsSameAlbum(held.Artist, held.Title, album.Artist, album.Title))
+        {
+            return (StartOutcome.NotTheSameAlbum, null);
+        }
+
+        if (!UpgradeRule.IsUpgrade(held, album.Quality, album.TrackCount))
+        {
+            return (StartOutcome.NotAnUpgrade, null);
+        }
+
+        var songs = await heldQuality.GetSongsAsync(replacesAlbumId, cancellationToken).ConfigureAwait(false);
+        return ReplacedAlbum.From(held, songs) is { } replaces ? (null, replaces) : (StartOutcome.NoSuchHeldAlbum, null);
+    }
+
+    private async Task<IReadOnlyList<DownloadJob>> ToJobsAsync(IReadOnlyList<DownloadRow> rows, CancellationToken cancellationToken)
+    {
+        var jobs = new List<DownloadJob>(rows.Count);
+        foreach (var row in rows)
+        {
+            jobs.Add(await ToJobAsync(row, cancellationToken).ConfigureAwait(false));
+        }
+
+        return jobs;
+    }
+
+    /// <summary>
+    /// The job, with the library's album for what it filed where a scan has made one by now: it is
+    /// asked for when the list is read, and kept once found.
+    /// </summary>
+    private async Task<DownloadJob> ToJobAsync(DownloadRow row, CancellationToken cancellationToken)
+    {
+        if (row is { State: DownloadState.Done, FiledAlbumId: null, FiledTo: { } folder, FiledRootId: { } rootId }
+            && await heldQuality.FindAlbumIdInFolderAsync(rootId, folder.Replace('\\', '/'), cancellationToken).ConfigureAwait(false) is { } albumId)
+        {
+            row.FiledAlbumId = albumId;
+            await store.SetFiledAlbumAsync(row.Id, albumId, cancellationToken).ConfigureAwait(false);
+        }
+
+        return row.ToJob(time.GetUtcNow());
+    }
+
+    /// <summary>A date as a provider writes it, "1969" or "1969-09-26": its year.</summary>
+    private static int? YearOf(string? date) =>
+        date is { Length: >= 4 } && int.TryParse(date.AsSpan(0, 4), out var year) ? year : null;
 }

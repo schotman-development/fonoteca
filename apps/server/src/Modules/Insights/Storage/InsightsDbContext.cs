@@ -10,6 +10,7 @@ internal sealed class InsightsDbContext(DbContextOptions<InsightsDbContext> opti
 
     public DbSet<ArtistFactsRow> Artists => Set<ArtistFactsRow>();
     public DbSet<AlbumFactsRow> Albums => Set<AlbumFactsRow>();
+    public DbSet<MusicBrainzAnswerRow> MusicBrainzAnswers => Set<MusicBrainzAnswerRow>();
 
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder builder, string connectionString) =>
         builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__migrations", Schema));
@@ -26,6 +27,13 @@ internal sealed class InsightsDbContext(DbContextOptions<InsightsDbContext> opti
         {
             album.ToTable("albums");
             album.HasKey(row => row.AlbumId);
+        });
+        modelBuilder.Entity<MusicBrainzAnswerRow>(answer =>
+        {
+            answer.ToTable("musicbrainz_answers");
+            answer.HasKey(row => new { row.Kind, row.Id });
+            answer.Property(row => row.Kind).HasConversion<string>().HasMaxLength(16);
+            answer.Property(row => row.Document).HasColumnType("jsonb");
         });
     }
 }

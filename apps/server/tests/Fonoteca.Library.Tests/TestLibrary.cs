@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using Fonoteca.Kernel.Events;
+using Fonoteca.Kernel.Facts;
 using Fonoteca.Library.Scan;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
@@ -46,6 +48,14 @@ internal sealed class TestLibrary : IAsyncDisposable
 
     public int ScansFinished { get; set; }
 
+    /// <summary>What the library told the event log, in order.</summary>
+    public List<NewEvent> Told { get; } = [];
+
+    /// <summary>What the server's setting says; on, so that a test of a write need not turn it on.</summary>
+    public bool FileWritesAllowed { get; set; } = true;
+
+    public string Trash => Path.Combine(_temporary, "trash");
+
     public IServiceProvider Services => _services!;
 
     public string Root(int id) => Path.Combine(_temporary, "root" + id.ToString(CultureInfo.InvariantCulture));
@@ -53,6 +63,7 @@ internal sealed class TestLibrary : IAsyncDisposable
     public static async Task<TestLibrary> CreateAsync(Postgres postgres, int roots = 1)
     {
         var library = new TestLibrary();
+        library.Options.TrashPath = library.Trash;
         for (var id = 1; id <= roots; id++)
         {
             Directory.CreateDirectory(library.Root(id));
@@ -63,6 +74,8 @@ internal sealed class TestLibrary : IAsyncDisposable
             .AddLogging()
             .AddSingleton<IAlbumMoves>(new Recorder(library.Moves))
             .AddSingleton<IScanFinished>(new Counter(library))
+            .AddSingleton<ISystemFacts>(new Facts(library))
+            .AddSingleton<IEventLog>(new Log(library.Told))
             .AddLibrary(library.Options, postgres.NewDatabase())
             .BuildServiceProvider();
         await library.Services.MigrateLibraryAsync(TestContext.Current.CancellationToken);
@@ -117,6 +130,9 @@ internal sealed class TestLibrary : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _services!.DisposeAsync();
+
+        // Each test has a database of its own and PostgreSQL a limit on clients: a pool outlives its context.
+        Npgsql.NpgsqlConnection.ClearAllPools();
         Directory.Delete(_temporary, recursive: true);
     }
 
@@ -125,6 +141,12 @@ internal sealed class TestLibrary : IAsyncDisposable
         using var process = Process.Start("ffmpeg", arguments);
         process.WaitForExit();
         Assert.Equal(0, process.ExitCode);
+    }
+
+    private sealed class Facts(TestLibrary library) : ISystemFacts
+    {
+        public Task<SystemFacts> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new SystemFacts(library.FileWritesAllowed, []));
     }
 
     private sealed class Counter(TestLibrary library) : IScanFinished
@@ -143,5 +165,14 @@ internal sealed class TestLibrary : IAsyncDisposable
             moves.Add((oldId, newId));
             return Task.CompletedTask;
         }
+    }
+}
+
+internal sealed class Log(List<NewEvent> told) : IEventLog
+{
+    public Task AppendAsync(NewEvent newEvent, CancellationToken cancellationToken)
+    {
+        told.Add(newEvent);
+        return Task.CompletedTask;
     }
 }

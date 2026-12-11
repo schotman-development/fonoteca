@@ -43,17 +43,25 @@ internal sealed class FakeProvider : HttpMessageHandler
 
     internal sealed record PreparedTrackBody(string Id, string State, string? Reason, string? Extension, long? SizeBytes);
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>The body of each request to start a download, as the provider received it.</summary>
+    public List<string> StartBodies { get; } = [];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (request.Headers.Authorization is not { Scheme: "Bearer", Parameter: Token })
         {
             SawWrongToken = true;
-            return Task.FromResult(Refusal(HttpStatusCode.Unauthorized, "Bad token"));
+            return Refusal(HttpStatusCode.Unauthorized, "Bad token");
         }
 
         var path = request.RequestUri!.AbsolutePath;
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return Task.FromResult(Answer(request.Method, parts, request.RequestUri.Query));
+        if (request.Method == HttpMethod.Post && request.Content is not null)
+        {
+            StartBodies.Add(await request.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        return Answer(request.Method, parts, request.RequestUri.Query);
     }
 
     private HttpResponseMessage Answer(HttpMethod method, string[] parts, string query)
@@ -141,7 +149,7 @@ internal static class Albums1
         2,
         1,
         null,
-        new OfferedQuality(true, 16, 44100),
+        new OfferedQuality(true, 16, 44100, "flac"),
         [
             new OfferedTrack("t1", 1, 1, "Come Together", null, null, null, null, 259000, true),
             new OfferedTrack("t2", 1, 2, "Something", null, null, null, null, 183000, true),

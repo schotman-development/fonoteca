@@ -30,6 +30,11 @@ public sealed class DownloadEndpointTests(Postgres postgres)
         Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync("/api/downloads", new { providerId = "qobuz", albumId = "al-1" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync($"/api/downloads/{Job}/answer", new { fileAnyway = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await ann.DeleteAsync($"/api/downloads/{Job}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync("/api/downloads/pause", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync("/api/downloads/resume", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync($"/api/downloads/{Job}/pause", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync($"/api/downloads/{Job}/retry", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await ann.PostAsync("/api/downloads", new { providerId = "qobuz", albumId = "al-1", replacesAlbumId = "a1" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.OpenBrowser().GetAsync("/api/downloads")).StatusCode);
     }
 
@@ -50,6 +55,41 @@ public sealed class DownloadEndpointTests(Postgres postgres)
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/api/downloads/{Job}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync($"/api/downloads/{Job}/answer", new { fileAnyway = true })).StatusCode);
         Assert.Equal([true], api.Get<FakeDownloads>().Answers);
+    }
+
+    [Fact]
+    public async Task AReplacementIsStartedOrRefusedForItsReason()
+    {
+        var (api, admin) = await SignedInAdminAsync();
+        await using var _ = api;
+
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync("/api/downloads", new { providerId = "qobuz", albumId = "al-1", replacesAlbumId = "a1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync("/api/downloads", new { providerId = "qobuz", albumId = "al-1", replacesAlbumId = "cd" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync("/api/downloads", new { providerId = "qobuz", albumId = "al-1", replacesAlbumId = "locked" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync("/api/downloads", new { providerId = "qobuz", albumId = "al-1", replacesAlbumId = "gone" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/api/downloads", new { providerId = "qobuz", albumId = "al-1", replacesAlbumId = "a1", trackIds = new[] { "t1" } })).StatusCode);
+        Assert.Equal(["a1", "cd", "locked", "gone"], api.Get<FakeDownloads>().Replacements.Select(replacement => replacement.Replaces));
+    }
+
+    [Fact]
+    public async Task DownloadsArePausedResumedAndRetried()
+    {
+        var (api, admin) = await SignedInAdminAsync();
+        await using var _ = api;
+        var downloads = api.Get<FakeDownloads>();
+
+        Assert.Equal(2, (await Browser.ReadAsync(await admin.PostAsync("/api/downloads/pause", new { }))).GetProperty("count").GetInt32());
+        Assert.Equal(1, (await Browser.ReadAsync(await admin.PostAsync("/api/downloads/resume", new { }))).GetProperty("count").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/downloads/{Job}/pause", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync($"/api/downloads/{Guid.NewGuid()}/pause", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync($"/api/downloads/{Job}/resume", new { })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync($"/api/downloads/{Job}/retry", new { })).StatusCode);
+        downloads.Retried = RetryOutcome.NotFailed;
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/downloads/{Job}/retry", new { })).StatusCode);
+        downloads.Retried = RetryOutcome.AlreadyActive;
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/downloads/{Job}/retry", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync($"/api/downloads/{Guid.NewGuid()}/retry", new { })).StatusCode);
     }
 
     [Fact]

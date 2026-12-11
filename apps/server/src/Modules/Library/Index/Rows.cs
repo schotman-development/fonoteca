@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Scan;
 
@@ -31,7 +32,19 @@ internal sealed class SongRow : IRooted
     public required string TitleKey { get; init; }
 
     /// <summary>The recording's MusicBrainz id, which the database reads out of <see cref="Song"/>.</summary>
+    [JsonIgnore]
     public string? RecordingId { get; private set; }
+
+    /// <summary>What the file is, which the database reads out of <see cref="Facts"/> so a library is counted by it without reading every row.</summary>
+    [JsonIgnore]
+    public string? Codec { get; private set; }
+
+    [JsonIgnore]
+    public int? BitDepth { get; private set; }
+    [JsonIgnore]
+    public int? SamplingRate { get; private set; }
+    [JsonIgnore]
+    public int? BitRateKbps { get; private set; }
 
     public required string ArtistKey { get; init; }
     public required string SearchText { get; init; }
@@ -59,6 +72,13 @@ internal sealed class AlbumRow : IRooted
 
     /// <summary>The first song file with a picture of its own.</summary>
     public string? PicturePath { get; init; }
+
+    /// <summary>The album's MusicBrainz release id and whether it names a label, which the database reads out of <see cref="Summary"/>.</summary>
+    [JsonIgnore]
+    public string? MusicBrainzId { get; private set; }
+
+    [JsonIgnore]
+    public bool HasLabel { get; private set; }
 
     public required AlbumSummary Summary { get; init; }
 }
@@ -120,4 +140,42 @@ internal sealed class StateRow
 
     public int Id { get; init; } = OnlyId;
     public required DateTimeOffset LastChanged { get; init; }
+}
+
+/// <summary>
+/// A person's answer to one question of the Needs-you queues. Unlike every other row here a scan cannot
+/// read it again from the files, so nothing the scan does touches it.
+/// </summary>
+internal sealed class DecisionRow
+{
+    public required string Kind { get; init; }
+
+    /// <summary>What was asked about: a duplicate group, an album or a file.</summary>
+    public required string Subject { get; init; }
+
+    /// <summary>The copy kept, or the plain fact that the answer was given.</summary>
+    public required string Answer { get; init; }
+
+    /// <summary>What the library looked like when it was answered; the answer stands only while it still does.</summary>
+    public required string Basis { get; init; }
+
+    public required DateTimeOffset DecidedUtc { get; init; }
+}
+
+/// <summary>What decoding one file to its end said. Kept because a decode of a whole library takes hours.</summary>
+internal sealed class IntegrityRow
+{
+    /// <summary>The song row's key, the file's place.</summary>
+    public required string SongKey { get; init; }
+
+    /// <summary>The file as it was decoded: a different size or time means the answer is stale.</summary>
+    public required long Size { get; init; }
+
+    public required DateTimeOffset Modified { get; init; }
+    public required bool IsDamaged { get; init; }
+
+    /// <summary>What the decoder objected to; null for an intact file.</summary>
+    public string? Message { get; init; }
+
+    public required DateTimeOffset CheckedUtc { get; init; }
 }

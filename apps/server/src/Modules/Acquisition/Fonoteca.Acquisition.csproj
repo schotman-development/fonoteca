@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../Sdk/Fonoteca.Sdk.csproj" />
+    <ProjectReference Include="../../Kernel/Fonoteca.Kernel.csproj" />
   </ItemGroup>
 
   <ItemGroup>

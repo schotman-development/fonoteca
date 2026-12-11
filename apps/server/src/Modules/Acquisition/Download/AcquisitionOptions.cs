@@ -9,6 +9,12 @@ public sealed class AcquisitionOptions
     /// </summary>
     public string InboxPath { get; set; } = "";
 
+    /// <summary>
+    /// Where the files of an album a download replaces are put, a folder per download. It lies outside
+    /// every music root, or a scan would index what was replaced. Empty: replacing is refused.
+    /// </summary>
+    public string ReplacedPath { get; set; } = "";
+
     /// <summary>The music root albums are filed in; the first one where it is not set.</summary>
     public int? TargetRootId { get; set; }
 

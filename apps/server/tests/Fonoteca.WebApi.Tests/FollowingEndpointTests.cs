@@ -59,6 +59,29 @@ public sealed class FollowingEndpointTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task AWantIsAddedTakenBackAndItsOfferOpenedAsTheSignedInAccount()
+    {
+        await using var api = await WebApiUnderTest.StartAsync(postgres);
+        await api.AddAsync("ann", AccountRoles.Stream);
+        var ann = api.OpenBrowser();
+        await ann.SignInAsync("ann");
+        var following = api.Get<FakeFollowing>();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ann.PostAsync("/api/wanted/wants", new { artist = "Artist", title = "Title", year = 1999 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ann.PostAsync("/api/wanted/wants", new { artist = "", title = "Title" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await ann.PostAsync("/api/wanted/wants", new { artist = "Artist", title = "twice" })).StatusCode);
+        Assert.Equal(1999, following.Wants.Single(want => want.Want is { Artist: "Artist", Title: "Title" }).Want.Year);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ann.DeleteAsync("/api/wanted/wants?artist=Artist&title=Title")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ann.DeleteAsync("/api/wanted/wants?artist=Artist&title=Title")).StatusCode);
+
+        var offer = await Browser.ReadAsync(await ann.GetAsync("/api/wanted/offers/qobuz/al-1?heldAlbumId=held"));
+        Assert.True(offer.GetProperty("tracks")[0].GetProperty("held").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await ann.GetAsync("/api/wanted/offers/qobuz/nope")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadGateway, (await ann.GetAsync("/api/wanted/offers/qobuz/broken")).StatusCode);
+    }
+
+    [Fact]
     public async Task NobodyUnsignedMayAsk()
     {
         await using var api = await WebApiUnderTest.StartAsync(postgres);
@@ -66,5 +89,6 @@ public sealed class FollowingEndpointTests(Postgres postgres)
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync("/api/follows")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync("/api/wanted")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.PostAsync("/api/wanted/wants", new { artist = "A", title = "T" })).StatusCode);
     }
 }

@@ -14,7 +14,7 @@ internal static class PlaylistMapping
         Id = playlist.Id,
         Name = playlist.Name,
         Comment = playlist.Comment,
-        Owner = playlist.Owner,
+        Owner = playlist.Owner.Length == 0 ? null : playlist.Owner,
         Public = playlist.IsPublic,
         Readonly = !playlist.IsOwnedBy(caller.Username),
         SongCount = shown.Count,

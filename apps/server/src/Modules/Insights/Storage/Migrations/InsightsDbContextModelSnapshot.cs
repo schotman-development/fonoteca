@@ -60,6 +60,26 @@ namespace Fonoteca.Insights.Storage.Migrations
 
                     b.ToTable("artists", "insights");
                 });
+
+            modelBuilder.Entity("Fonoteca.Insights.Storage.MusicBrainzAnswerRow", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Id")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("AskedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Document")
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Kind", "Id");
+
+                    b.ToTable("musicbrainz_answers", "insights");
+                });
 #pragma warning restore 612, 618
         }
     }

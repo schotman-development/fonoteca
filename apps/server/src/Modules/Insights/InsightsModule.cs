@@ -1,6 +1,7 @@
 using Fonoteca.Insights.Sources;
 using Fonoteca.Insights.Storage;
 using Fonoteca.Sdk;
+using Fonoteca.Sdk.MusicBrainz;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,6 +35,10 @@ public static class InsightsModule
                 new Uri(options.WikipediaUrl)),
             [.. services.GetServices<IFactSource>()],
             services.GetRequiredService<ILogger<OutsideSources>>()));
+        services.AddSingleton(services => new MusicBrainzCatalogue(
+            services.GetRequiredService<OutsideHttp>(),
+            new Uri(options.MusicBrainzUrl)));
+        services.AddSingleton<IMusicBrainz, MusicBrainzStore>();
         services.AddSingleton<OutsideFactStore>();
         services.AddSingleton<IOutsideFacts>(services => services.GetRequiredService<OutsideFactStore>());
         services.AddSingleton<IOutsideFactsRefresh>(services => services.GetRequiredService<OutsideFactStore>());

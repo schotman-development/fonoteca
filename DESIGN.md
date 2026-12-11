@@ -424,8 +424,276 @@ Chosen without asking, for Chris to overrule:
   `ConnectionStrings:Plugins`); the Host wires what it finds into Acquisition and Insights.
 - Web API `/api/plugins`, admin only.
 
+## Shared contracts for the admin screens
+
+Built 2026-12-10, from Chris's decisions for the server admin UI. New project `Fonoteca.Kernel` (no
+packages) holds: a job contract (`JobProgress`, `IJobSource`, and `PassFlow`, the one flow Scan, Identify,
+Enrich, Attribute, Probe, Analyze, Write tags); `INeedsYouSource` with five kinds (unidentified, duplicates,
+incomplete, upgrades, damaged), summed with zero for a kind nobody reports; `LibraryEvent` (sentence,
+counts, follow-up `Show` or `Undo` with target ids, album or folder scope) with `IEventSource`; and
+`ISystemFacts`. The Host adds the sources up (`PassesFromModules`, `NeedsYouFromModules`,
+`EventsFromModules`) and answers `ISystemFacts` from `System:FileWritesAllowed` and the providers' secrets.
+
+Chosen without asking, for Chris to overrule:
+
+- A step no source reports is `NotAvailable`; only the scan reports so far (`ScanAsPass`, running or
+  idle, songs reached, no total, no start time, not cancellable). A report of a pass outside the seven is
+  dropped.
+- Needs-you counts are library-wide, not within an account's folders, and no module reports yet, so
+  every count is 0. Events have a contract and an aggregate but no endpoint and no store yet.
+- `GET /api/system` gives provider secret state to an administrator only. Nothing writes files yet, so
+  `fileWritesAllowed` gates nothing; whether it also gates upload, trash and replacement is open.
+- The web media route sends the original unless the account's bit rate limit is below the file's, then an
+  Opus transcode as `stream` would; it takes no `format`, `maxBitRate` or time offset.
+- OpenAPI is written by hand in `Surfaces/WebApi/OpenApi` (no package added). Left open: responses are
+  typed only for routes that say `Produces` (the new ones); older routes show an untyped 200; error
+  responses are not described; the document is public.
+
+## MusicBrainz source
+
+Built 2026-12-10 in `Modules/Insights` behind `Fonoteca.Sdk.MusicBrainz.IMusicBrainz`, for the
+Identify, Acquire (release dates and types) and artist-detail screens, which have no MusicBrainz client
+otherwise. Wikipedia biographies stay as they were (`IOutsideFacts`).
+
+Chosen without asking, for Chris to overrule:
+
+- A found answer is never asked again (rule 1 of the old server); "no such thing" is asked again after a
+  week; a failure throws and stores nothing. So a new release by a followed artist does not reach its
+  stored release-group list: left open, a refresh policy for artists is needed before monitoring relies on it.
+- An artist is a lookup plus a browse of its release groups, at most 20 pages of 100; one request a second,
+  so a first ask of a large discography takes several seconds.
+- Dates stay partial strings. Release search takes MusicBrainz's Lucene syntax and is not kept; a pasted
+  MBID is not special-cased, and the public server's search is what answers it.
+- No read endpoint under `/api/library/artists/{id}/musicbrainz`: no screen needs one. The Host adapts
+  `IMusicBrainz` where a module needs it.
+- Not built: recordings, labels, genres and cover art lookups; the fit rule that compares a folder with a
+  release's track lengths (Library Identify's, pure, not part of this piece).
+
+## Library catalogue API
+
+Built 2026-12-10: `/api/library/{artists,albums,songs,folders,files,search,summary}` over the Library module's
+`Catalogue/` (see its README for the rules). Chosen without asking, for Chris to overrule:
+
+- Upgrade status means lossy only; "lossless below what exists" needs a shop and stays on Acquire.
+- Duplicate means the same folded name and billing twice in the caller's folders.
+- Cover health counts a cover file or an embedded picture, not the archive.
+- Works come from the Song.Works and Song.Composer tags and have no id; no page opens one.
+- Wanted on a release group is by folded artist and title from the existing wanted list until the
+  per-account want keyed on release group exists.
+- The artist list is paged in memory over the caller's artists: fine to tens of thousands, not measured.
+- Open: other editions of an album need a release-group browse in `IMusicBrainz`; no per-file "edited
+  fields" yet; the downloads endpoints do not yet use the shared quality text.
+
+## Library: duplicates, incomplete albums, damaged files
+
+Built 2026-12-10 in `Modules/Library` as Needs-you sources, with `/api/needs-you/{kind}` queues (see the
+module READMEs). Library now references Kernel and reports `INeedsYouSource` and the Probe `IJobSource`.
+
+Chosen without asking, for Chris to overrule:
+
+- Duplicate: same recording id and folded album tag in two album folders; no recording id, never one.
+  Answering keeps the chosen copy and removes nothing (trash belongs to the file manager).
+- Incomplete: judged against the MusicBrainz release the files name, by disc and position, by count
+  where numbers are missing; no release or MusicBrainz down means not listed. Accept-as-is stands
+  while the album is as short as it was.
+- Damaged: one ffmpeg decode per file, kept with the size and time it was decoded at; started after
+  every scan, never on a timer; ffmpeg missing ends the pass marking nothing. Leaving a file out stands
+  while the file is unchanged.
+- Answers are in `library.Decisions` and `library.Integrity`, not rebuilt by a scan; the library schema
+  is no longer wholly droppable. Questions are library-wide; answering is an administrator's.
+- Left open: the incomplete count asks MusicBrainz per album on a first read; FLACs with a trailing ID3v1
+  tag read as damaged; two copies in one folder are not a duplicate; no "better copy" mark; undoing an
+  answer has no endpoint.
+
+## Library: identify
+
+Built 2026-12-10 in `Modules/Library/Identify` as the unidentified Needs-you queue, with
+`/api/needs-you/unidentified` (see the module README).
+
+Chosen without asking, for Chris to overrule:
+
+- Unidentified is the existing rule: a folder with songs held by no album. A person's answer (file, not an
+  album) is kept in `library.Decisions` and stands while the folder's count of such files is unchanged.
+- Skip keeps nothing and the folder stays open, as the screen says.
+- "Choose album, check files" are reads (candidates, compare, preview); only the decision writes, and it
+  keeps `{release, disc, leftOut}` without moving or tagging anything: no writing planner exists, so the
+  preview is the pure plan itself. When the writer is built it reads the kept answers.
+- A file's length fits within 2 s; an unknown length never fits. Files are seated by track tags when all
+  are distinct, else by order. A title is corrected on any character difference.
+- Filing is refused while a file has no track on the disc until a person leaves it out.
+- Left open: release cover, continuously numbered multi-disc rips, paging the open list, undo of an answer.
+
+## Library: writing and organise
+
+Built 2026-12-10 in `Modules/Library/{Writing,Organise}` with endpoints under `/api/library` (see the module
+READMEs). One planner (`TagPlanner`) makes the per-file diff for the album screen and for the filing of an
+unidentified folder; ATL writes on a hidden copy, reads it back and replaces the file only if it reads as meant;
+one journal (`library.Journal`) keyed by song id serves history and undo to here.
+
+Chosen without asking, for Chris to overrule:
+
+- `System:FileWritesAllowed` gates tag writes and filing (a recorded dry run when off). Rename, trash and upload
+  are not gated, as in the old server: one click on a named entry, reversible from the journal.
+- Rename and upload leave the index rows to the scan they start; trash deletes the rows at once. Playlists hold
+  song ids, so nothing is repointed; m3u8 playlist files do not exist yet.
+- Undo to here stops at the first entry it cannot step back and leaves the older ones. Tag undo is an
+  administrator's, as are rename and trash; tag edits are the cover art role's or an administrator's.
+- Filing writes the files before it keeps the answer, so a taken place leaves the question open; with files left
+  out the folder is tagged and not moved. Its journal entries are by `filing`.
+- Unreadable or unwritable files are named in the result and left alone; the others are written.
+- Trash needs `Library:TrashPath`, outside the music roots; a folder cannot be trashed across disks.
+- Test helpers now clear Npgsql pools on dispose: the suites ran out of PostgreSQL clients.
+
+Left open: ATL's date re-rendering is caught only by ATL's own read-back; a second copy of a song is never
+written; no per-file "edited" marks; no history across albums endpoint (the journal feeds the event list).
+
+## Acquisition: Wants, Upgrade and download details
+
+Built 2026-12-10 for the Wanted and Downloads screens. Chris chose: a want keyed on release group, stored beside
+follows and dismissed like the rest. Chosen without asking, for Chris to overrule:
+
+- A want is artist and title (folded) with a year and a MusicBrainz release group where known; the folded names are
+  its key, the id is kept for the screen. 500 an account. Listed as `Requested` with what providers offer of it;
+  one nobody offers is still listed, with no offers. A followed artist's album that is also wanted shows once, as wanted.
+  Dismissing hides a want too. Wants add their artists to a refresh, sharing the follows' day-old searches.
+- Upgrade: the library tells Acquisition each album's measured tier (`ILibraryHeldQuality`, adapted by the Host). Better is a
+  higher tier (lossy, CD, hi-res) and never fewer tracks. Lossy to lossy at a higher bit rate is not an upgrade. The
+  offered tier is the provider's claim. Matches are stored per held album and provider for a week, 25 albums per
+  refresh, shared by every account, so a big library fills over several refreshes; any signed-in account's refresh
+  asks them. Held albums whose title or artist were retagged since are rechecked at each read.
+- Replacement: admin, refused (409) unless file writes are allowed, `Acquisition:ReplacedPath` is set and the offer is
+  the same album and an upgrade; no track selection. Old files are archived under `ReplacedPath/<job>/<root>/` and the new
+  ones filed in the old folder; non-music files there stay. File writes switched off before filing fails the job with the
+  old files untouched. The archive is not measured against the new files (no probe in Acquisition): the claim is trusted.
+- Wanted rows carry `reason`, the offers' format text and `canDownload` (one provider info call per provider per read);
+  the track list with held marks is a separate read, one provider call per opened row, not per row. A mark is a title alike or
+  the same disc and number, so a track renumbered on the shop's side can be marked wrongly.
+- Downloads: pause is per job at the next track and keeps files and the provider's copy; pause all pauses queued and
+  fetching; resume puts them back in the queue. Retry resets the same job (tracks and replacement kept) and is refused while
+  another job of the album is active. "Open album" is found lazily after a scan; null until then.
+- The estimated size of a queued download assumes FLAC at 60% of PCM and stereo; it is shown as an estimate.
+- Left open: no paging of wanted rows (an all-lossy library lists every matched album); stored matches of albums the library
+  no longer holds are never pruned; upgrades are not yet a Needs-you kind; no live push of progress (clients poll);
+  the Acquisition test and Library test helpers clear Npgsql pools on dispose as the other suites do.
+
+## Release calendar and artist facts
+
+Built 2026-12-10 for the Home "Releases" list and the Artist biography tab (see the Library and Insights READMEs).
+`GET /api/library/releases?from=&to=` answers dated, typed releases with `isUpcoming`, `isHeld`, `isFollowing` and
+`isWanted`; Want is the existing `POST /api/wanted/wants`. Artist facts gained gender, birth place, IPI, rating, genres,
+tags, relationships with years and qualifiers (artists and labels) and links with an ended flag and the Concerts and
+Images kinds. `IMusicBrainz` gained `FindKeptArtistAsync` and `AskArtistAgainAsync`.
+
+Chosen without asking, for Chris to overrule:
+
+- The design shows rows without "Following", so the calendar covers every library artist with a MusicBrainz id and
+  marks the followed ones, not only the followed. A followed artist the library holds no song of has no id and is absent.
+- This is the refresh policy the MusicBrainz section left open, for the calendar only: kept artist answers older than a
+  week are asked again, three artists a read, never-asked first. Artist pages still read the kept answer for good.
+- Only a full date is on a day; "2026-12" is not placed. Kinds outside the six (Remix, Broadcast, Other) are left out.
+- Wanted on a row is by folded artist and title, as the discography does it, not by release group id.
+- Relationship wording is a small table by type and direction; types it does not know show their own name.
+- Left open: a first read of a big library is several reads before the calendar is whole; nothing warms the artists in
+  the background; stored artist answers from before this piece show no rating, IPI or tags until asked again.
+
 ## Open
 
 - Facts no tag holds today (other editions and their track lists, refusals, artist relations):
   each is written beside the music, fetched again when needed, or dropped.
 - What the plugin SDK offers and what a plugin may touch.
+
+## Activity and flow
+
+Built 2026-12-10 for the Activity screen (and the Passes widget, which already read `GET /api/passes`).
+
+- New module `Fonoteca.Activity`, schema `activity`, `ConnectionStrings:Activity` (must now be set): the
+  store behind the Kernel's event contract. Modules append through `IEventLog`; `GET /api/activity` reads it a
+  page of whole days at a time (`before` is the instant to continue from, `days` 1 to 14 and 3 by default,
+  `utcOffsetMinutes` so a day begins where the reader's does, `album` or `folder`); `POST /api/activity/{id}/undo`
+  (administrator) hands the event to the `IEventUndo` of the module that appended it.
+- Wired: the Library appends for tag writes, renames, trash and upload (the journal's sentence, scoped to
+  the album, `Undo` follow-up unless a dry run), each scan (`Library.Scan`, "nothing changed" included) and each
+  probe run that checked files; Acquisition appends a download filed or failed. The Library's journal is no
+  longer an `IEventSource`: one list, no duplicates.
+- Flow: `GET /api/passes/flow` (steps, whether the flow runs, last full run finished, `fileWritesAllowed`,
+  `runsAfterScan`) and `POST /api/passes/flow` (administrator; body `{ "pass": "Probe" }` for one step, none for
+  the whole chain; 202, 409 where the flow is running or the step has no module, 400 for a name that is not
+  one of the seven). `GET /api/passes` is unchanged.
+
+Chosen without asking, for Chris to overrule:
+
+- Only Scan and Probe are steps with a module behind them. Identify, Enrich, Attribute, Analyze and Write tags
+  report not available, are skipped by the chain and refused by hand. There is no library-wide tag-write pass
+  (writing is per album or folder), no enrichment pass and no attribution pass; Similarity's listening is a
+  long-running loop and was not made a step. Each lands by registering an `IJobSource` and an `IPassRunner`.
+- The flow runs after every scan that it did not start itself (`System:RunFlowAfterScan`, default true), from
+  Identify on. "Last full run finished" is the time of the newest `Flow` event, so it survives a restart. A run
+  where a step is skipped as not available still counts as a full run; a stopped run does not.
+- Undo of an event steps back its journal entry and every later one of the album, as the album's own undo
+  does, and is `Undone` only where its own entry was. Undoing from the album's history screen does not mark the
+  event; the event's next undo answers "already undone" and then marks it.
+- An event's `Show` follow-up is not produced by any module yet: no target ids are agreed (a scan's new folders
+  and a download's album are not known where the sentence is written).
+- A day is a day of the reader's offset, sent by the client; no time zone is stored for an account.
+- The log is not pruned. A scan every interval adds one row; prune by age when that matters.
+- `Cancel` of the flow as a whole is not built; a step's own cancel stays through `IPasses.CancelAsync` (the
+  probe only).
+- The OpenAPI generator now writes `DateOnly` as a `date` string (`Surfaces/WebApi/OpenApi/SchemaGenerator.cs`).
+
+## Playlists as files
+
+Built 2026-12-10 in `Modules/Library/Playlists` (see its README), `Surfaces/WebApi/Playlists` and two Host adapters.
+Chris chose: m3u8 files lead, in `Playlists/` of the library root, paths relative to the file. Chosen without
+asking, for Chris to overrule:
+
+- No table indexes the files: the song id and recording ride in the file as comments, so a line follows its song
+  after a scan, and the list is one batched lookup of every path. The Listening playlist table and store are
+  unused by the host and left in place; dropping them needs a migration.
+- A playlist has an owner and a public flag only where a header comment says so. Made on the web, it has none and
+  every account sees and changes it; made over OpenSubsonic it is private to its account. Deleting an account no longer
+  erases its playlists (they are files). `PlaylistAccess` now treats an empty owner as everybody's, and OpenSubsonic
+  answers no `owner` for one.
+- Writes need `System:FileWritesAllowed` and a mounted root (a root with only `Playlists` in it looks unmounted); with
+  writes off a change is refused (409), and saving smart rules is a dry run. Over OpenSubsonic a refused write is a
+  generic server error.
+- Smart rules are a tree with all/any and nested groups (the design draws only "all"), over the fields the index
+  holds as columns; no credits, moods, BPM or loudness fields. Random order is fixed by a seed in the rules. Text is
+  compared folded, a path without case. A song is in once, as its best copy.
+- Improve: a missing line is matched by folded title and artist (artist ignored where the line has none), not by
+  recording id; better quality is Acquisition's upgrade offers for the caller's account, suggested only; repeats
+  are one recording id or one title and artist, the first kept. A smart playlist has no Improve.
+- Delete moves the file to `Library:TrashPath`; none set refuses (409).
+- Left open: a playlist of the web's own has no owner, so there is no private web playlist; the `.m3u` of another
+  program stays `.m3u` when written; songs outside an account's folders are missing lines to it; no paging of the
+  list; a smart playlist is rewritten after every scan only where its text differs.
+
+## Accounts display and roles (2026-12-10)
+
+- An account has a display name, stored (`AccountRow.DisplayName`, migration `AccountDisplayName`) and null until
+  set; the API shows the username in its place, so no backfill. Set through the administrator's account save
+  (`displayName`, at most 100 characters, blank clears it).
+- The account view also carries `roleText`, the web's line: Admin, Settings, Upload, Download, Covers, Play in
+  that order, joined with ", ". Stream is "Play". The playlist role is always true so "Playlists" is not shown;
+  Comment has no label in the design and is not shown.
+- `GET /api/accounts` is administrator only (403 otherwise, the settings role does not open it). The web router
+  holds the Settings accounts page to the same rule.
+- Left open: a person cannot set their own display name; OpenSubsonic does not serve it.
+
+
+## Works and composers from tags
+
+Chris's decision: works and composers come from the `Song.Works` and `Song.Composer` tags first, MusicBrainz later.
+
+- `GET /api/library/works`, `/works/{id}`, `/composers`, `/composers/{id}`, in `WorkEndpoints`, shaped to `apps/admin/src/api/works.ts` and `artists.ts`.
+- A work is its tagged MusicBrainz work id, else its lower-case name (as search and Home count them); its id is `wk-` and a hash of that key. A kind ("Symphony") is read from the title only where the title states one; no tag names one.
+- A composer is an artist the index holds with the `composer` role and a song in scope whose composer tag spells the artist's name (folded). The id is the artist's, so the portrait is served under it. `born`/`died` are null until MusicBrainz is asked.
+- Writers on a work are the composers of its songs plus any `lyricist` credits. The scan reader does not yet surface a `lyricist` tag as a credit (ATL does not list it among the additional fields), so no lyricist shows today.
+- Lists read every named work once per request and filter, sort and page in memory, as the artist list does; not measured at 100,000 tracks.
+- Not built: "not in your library" works or composers. Tags only name what is held; the data waits for MusicBrainz.
+
+### Host start, settings pages and the smart-field kind
+
+- The host hung before listening because `ActivityLog` took every `IEventUndo` in its constructor, and the Library's undo is itself built on `IEventLog`: a singleton cycle that deadlocks rather than throws. The log now asks for its undoers when an undo is requested (`EventLogResolutionTests` guards it). `Acquisition:InboxPath` unset is refused at start with its name, where it had stopped the host from a background service.
+- `SmartValueKind` carries `JsonStringEnumConverter` as the other wire enums do, so `GET /api/playlists/smart/fields` says `"Number"`, which `apps/admin/src/api/playlists.ts` types.
+- Settings: API keys (the account's own, over `/api/account/api-keys`) and Appearance (the shell's theme, kept in the browser) are pages; Connections and Library say the server offers nothing there yet.
+- Known gap: the Downloads screen's "Uploading to Files" group needs upload state that is local to the Files component; nothing shares it, so the group is not shown.

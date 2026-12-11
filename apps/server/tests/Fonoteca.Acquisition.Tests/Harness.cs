@@ -1,6 +1,9 @@
 using Fonoteca.Acquisition.Download;
 using Fonoteca.Acquisition.Follow;
+using Fonoteca.Acquisition.Upgrade;
 using Fonoteca.Acquisition.Wanted;
+using Fonoteca.Kernel.Events;
+using Fonoteca.Kernel.Facts;
 using Fonoteca.Sdk.Downloads;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -35,6 +38,44 @@ internal sealed class StandInHeld : IHeldAlbums
         }
 
         return [.. Answer];
+    }
+}
+
+/// <summary>The library's measured albums, as tests set them.</summary>
+internal sealed class StandInQuality : IHeldQuality
+{
+    public Dictionary<string, HeldAlbum> Albums { get; } = [];
+    public Dictionary<string, List<HeldSong>> Songs { get; } = [];
+    public Dictionary<(int RootId, string Folder), string> Folders { get; } = [];
+
+    public Task<IReadOnlyList<string>> GetAlbumIdsBelowHiResAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>([.. Albums.Values.Where(album => album.Tier < HeldTier.HiRes).Select(album => album.AlbumId).Order()]);
+
+    public Task<IReadOnlyList<HeldAlbum>> FindAsync(IReadOnlyCollection<string> albumIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<HeldAlbum>>([.. albumIds.Where(Albums.ContainsKey).Select(id => Albums[id])]);
+
+    public Task<IReadOnlyList<HeldSong>> GetSongsAsync(string albumId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<HeldSong>>([.. Songs.GetValueOrDefault(albumId) ?? []]);
+
+    public Task<string?> FindAlbumIdInFolderAsync(int rootId, string folder, CancellationToken cancellationToken) =>
+        Task.FromResult(Folders.GetValueOrDefault((rootId, folder)));
+}
+
+internal sealed class StandInSystem : ISystemFacts
+{
+    public bool FileWritesAllowed { get; set; } = true;
+
+    public Task<SystemFacts> GetAsync(CancellationToken cancellationToken) => Task.FromResult(new SystemFacts(FileWritesAllowed, []));
+}
+
+internal sealed class StandInEvents : IEventLog
+{
+    public List<NewEvent> Told { get; } = [];
+
+    public Task AppendAsync(NewEvent newEvent, CancellationToken cancellationToken)
+    {
+        Told.Add(newEvent);
+        return Task.CompletedTask;
     }
 }
 
@@ -73,6 +114,7 @@ internal sealed class Harness : IAsyncDisposable
         {
             InboxPath = Inbox,
             PollInterval = TimeSpan.FromMilliseconds(10),
+            ReplacedPath = Path.Combine(folder, "replaced"),
         };
         options.Providers["qobuz"] = new ProviderOptions { Url = "http://provider.test", Token = FakeProvider.Token };
         options.InboxPath = inboxInRoot ? Path.Combine(Root, "inbox") : options.InboxPath;
@@ -82,7 +124,10 @@ internal sealed class Harness : IAsyncDisposable
             .AddSingleton<TimeProvider>(Time)
             .AddSingleton<IMusicRoots>(new StandInRoots(Root))
             .AddSingleton<IHeldAlbums>(Held)
+            .AddSingleton<IHeldQuality>(Quality)
+            .AddSingleton<ISystemFacts>(Writes)
             .AddSingleton<IMusicFiled>(Filed)
+            .AddSingleton<IEventLog>(Events)
             .AddSingleton<IEnumerable<NamedDownloadProvider>>(plugins)
             .AddAcquisition(options, postgres.NewDatabase())
             .BuildServiceProvider();
@@ -91,9 +136,13 @@ internal sealed class Harness : IAsyncDisposable
     public FakeProvider Provider { get; } = new();
     public ManualTime Time { get; } = new();
     public StandInHeld Held { get; } = new();
+    public StandInQuality Quality { get; } = new();
+    public StandInSystem Writes { get; } = new();
     public StandInFiled Filed { get; } = new();
+    public StandInEvents Events { get; } = new();
     public string Root { get; }
     public string Inbox { get; }
+    public string Replaced => Path.Combine(folder, "replaced");
     public IDownloads Downloads => services.GetRequiredService<IDownloads>();
     public IFollows Follows => services.GetRequiredService<IFollows>();
     public IWanted Wanted => services.GetRequiredService<IWanted>();
@@ -188,6 +237,7 @@ internal sealed class Harness : IAsyncDisposable
         }
 
         await services.DisposeAsync();
+        Npgsql.NpgsqlConnection.ClearAllPools();
         if (Directory.Exists(folder))
         {
             Directory.Delete(folder, recursive: true);

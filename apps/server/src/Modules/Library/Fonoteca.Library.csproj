@@ -8,6 +8,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../Sdk/Fonoteca.Sdk.csproj" />
+    <ProjectReference Include="../../Kernel/Fonoteca.Kernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Fonoteca.Library.Tests" />
   </ItemGroup>
 

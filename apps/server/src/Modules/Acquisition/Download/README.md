@@ -9,3 +9,10 @@ schema and may be dropped; the files are what counts.
 
 Configuration: `Acquisition:InboxPath`, `Acquisition:TargetRootId`, `Acquisition:Providers:<id>:Url`
 and `:Token`, `ConnectionStrings:Acquisition`. Tests: `dotnet run --project tests/Fonoteca.Acquisition.Tests`.
+
+A download keeps what a list row shows: cover, format claim, year, bytes done and total (an estimate from
+track lengths until the provider has prepared the files), seconds left by this run's speed, what it replaces, and the
+library's album once a scan has made one. A person may pause one (at the next track; its inbox files and the
+provider's copy stay), pause all, resume, and retry a failed one with the tracks it was asked for (a failure while
+filing goes back to filing). Only a cancel clears a download's files. `Acquisition:ReplacedPath` is where replaced
+albums go.

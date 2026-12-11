@@ -5,7 +5,9 @@ namespace Fonoteca.WebApi.Accounts;
 /// <summary>An account as the API shows it: no secret, roles by name, and null roots for all of them.</summary>
 internal sealed record AccountView(
     string Username,
+    string DisplayName,
     IReadOnlyList<string> Roles,
+    string RoleText,
     string? Email,
     int MaximumBitRateKbps,
     IReadOnlyList<int>? MusicRootIds)
@@ -21,10 +23,24 @@ internal sealed record AccountView(
         (AccountRoles.Comment, "comment"),
     ];
 
+    // The design's order. Stream is shown as Play, and the playlist role is always true so it has no label;
+    // Comment has none in the design.
+    private static readonly (AccountRoles Role, string Label)[] Labels =
+    [
+        (AccountRoles.Admin, "Admin"),
+        (AccountRoles.Settings, "Settings"),
+        (AccountRoles.Upload, "Upload"),
+        (AccountRoles.Download, "Download"),
+        (AccountRoles.CoverArt, "Covers"),
+        (AccountRoles.Stream, "Play"),
+    ];
+
     public static AccountView Of(Account account) =>
         new(
             account.Username,
+            string.IsNullOrWhiteSpace(account.DisplayName) ? account.Username : account.DisplayName,
             Names.Where(each => account.Roles.HasFlag(each.Role)).Select(each => each.Name).ToList(),
+            string.Join(", ", Labels.Where(each => account.Roles.HasFlag(each.Role)).Select(each => each.Label)),
             account.Email,
             account.MaximumBitRateKbps,
             account.MusicRootIds);

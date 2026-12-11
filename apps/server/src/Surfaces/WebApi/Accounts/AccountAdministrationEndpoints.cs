@@ -10,8 +10,12 @@ namespace Fonoteca.WebApi.Accounts;
 /// <summary>Every account, for an administrator. The one place an account is given all the music folders again.</summary>
 internal static class AccountAdministrationEndpoints
 {
+    private const int MaximumDisplayNameLength = 100;
+
     public static void MapAccountAdministrationEndpoints(this IEndpointRouteBuilder api)
     {
+        // Admin only, and the web router holds the Settings accounts page to the same rule: the settings role
+        // alone opens the page and is answered 403.
         api.MapGet("/accounts", ListAsync);
         api.MapPost("/accounts", AddAsync);
         api.MapPut("/accounts/{username}", SaveAsync);
@@ -20,14 +24,15 @@ internal static class AccountAdministrationEndpoints
     }
 
     /// <summary>
-    /// Everything that can be set. <see cref="MusicRootIds"/> null means all the folders, including any
+    /// Everything that can be set. A blank <see cref="DisplayName"/> goes back to showing the username. <see cref="MusicRootIds"/> null means all the folders, including any
     /// added later; a list means those and no others.
     /// </summary>
     internal sealed record AccountSettings(
         IReadOnlyList<string>? Roles,
         string? Email,
         int MaximumBitRateKbps,
-        IReadOnlyList<int>? MusicRootIds);
+        IReadOnlyList<int>? MusicRootIds,
+        string? DisplayName = null);
 
     internal sealed record NewAccount(string? Username, string? Password, AccountSettings? Settings);
 
@@ -120,6 +125,11 @@ internal static class AccountAdministrationEndpoints
             return (null, Problems.Refused(StatusCodes.Status400BadRequest, "Unknown role"));
         }
 
+        if (settings.DisplayName is { Length: > MaximumDisplayNameLength })
+        {
+            return (null, Problems.Refused(StatusCodes.Status400BadRequest, "A display name is at most 100 characters"));
+        }
+
         if (settings.MaximumBitRateKbps < 0)
         {
             return (null, Problems.Refused(StatusCodes.Status400BadRequest, "A bit rate limit is 0 or more"));
@@ -139,6 +149,7 @@ internal static class AccountAdministrationEndpoints
             {
                 Roles = roles,
                 Email = settings.Email,
+                DisplayName = string.IsNullOrWhiteSpace(settings.DisplayName) ? null : settings.DisplayName.Trim(),
                 MaximumBitRateKbps = settings.MaximumBitRateKbps,
                 MusicRootIds = settings.MusicRootIds?.Distinct().Order().ToList(),
             },

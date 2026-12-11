@@ -1,4 +1,5 @@
 using Fonoteca.Sdk;
+using Fonoteca.Sdk.MusicBrainz;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fonoteca.Insights.Tests;
@@ -27,6 +28,8 @@ internal sealed class TestInsights : IAsyncDisposable
     public FakeServices Services { get; } = new();
 
     public IOutsideFacts Facts => _services!.GetRequiredService<IOutsideFacts>();
+
+    public IMusicBrainz MusicBrainz => _services!.GetRequiredService<IMusicBrainz>();
 
     public IOutsideFactsRefresh Refresh => _services!.GetRequiredService<IOutsideFactsRefresh>();
 

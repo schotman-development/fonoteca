@@ -13,6 +13,7 @@
       "!**/dist",
       "!**/storybook-static",
       "!apps/api",
+      "!apps/server",
       "!packages/api-client/src/schema.d.ts",
       "!openapi.json"
     ]

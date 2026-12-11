@@ -343,6 +343,40 @@ public sealed class WebApiRefusalTests(Postgres postgres)
     }
 
     [Fact]
+    public async Task AnAccountShowsItsDisplayNameAndItsRolesInTheDesignsOrderWithoutPlaylistsOrComment()
+    {
+        await using var api = await WebApiUnderTest.StartAsync(postgres);
+        await api.AddAsync("boss", Everything);
+        await api.AddAsync("noor", AccountRoles.CoverArt | AccountRoles.Download | AccountRoles.Stream | AccountRoles.Comment);
+        var boss = api.OpenBrowser();
+        await boss.SignInAsync("boss");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await boss.PutAsync("/api/accounts/boss", new { roles = new[] { "admin", "settings", "stream", "download", "upload", "coverArt", "comment" }, displayName = " Chris " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await boss.PutAsync("/api/accounts/boss", new { roles = AdminRole, displayName = new string('n', 101) })).StatusCode);
+
+        var listed = System.Text.Json.JsonDocument.Parse(await (await boss.GetAsync("/api/accounts")).Content.ReadAsStringAsync(Cancel)).RootElement;
+        var byName = listed.EnumerateArray().ToDictionary(each => each.GetProperty("username").GetString()!);
+        Assert.Equal("Chris", byName["boss"].GetProperty("displayName").GetString());
+        Assert.Equal("Admin, Settings, Upload, Download, Covers, Play", byName["boss"].GetProperty("roleText").GetString());
+        Assert.Equal("noor", byName["noor"].GetProperty("displayName").GetString());
+        Assert.Equal("Download, Covers, Play", byName["noor"].GetProperty("roleText").GetString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await boss.PutAsync("/api/accounts/boss", new { roles = AdminRole, displayName = " " })).StatusCode);
+        Assert.Null((await api.Accounts.FindAsync("boss", Cancel))!.DisplayName);
+    }
+
+    [Fact]
+    public async Task TheAccountListIsForAdministratorsAloneEvenWithTheSettingsRole()
+    {
+        await using var api = await WebApiUnderTest.StartAsync(postgres);
+        await api.AddAsync("ann", AccountRoles.Settings | AccountRoles.Stream);
+        var ann = api.OpenBrowser();
+        await ann.SignInAsync("ann");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await ann.GetAsync("/api/accounts")).StatusCode);
+    }
+
+    [Fact]
     public async Task SettingAnotherAccountsPasswordEndsItsSessionsButNotTheAdministrators()
     {
         await using var api = await WebApiUnderTest.StartAsync(postgres);
