@@ -20,16 +20,7 @@ internal sealed partial class LibraryIntegrity(
     private const string PassName = "Probe";
     private const int SaveEvery = 50;
 
-    private readonly CancellationTokenSource _stopping = new();
-    private readonly Lock _lock = new();
-    private Task _run = Task.CompletedTask;
-    private CancellationTokenSource _runStop = new();
-    private DateTimeOffset? _started;
-    private DateTimeOffset? _finished;
-    private long _done;
-    private long _total;
-    private long _damaged;
-    private int _isDisposed;
+    private readonly PassRun _run = new(PassName);
 
     public void Wake() => RunAsync();
 
@@ -38,73 +29,23 @@ internal sealed partial class LibraryIntegrity(
     Task IPassRunner.RunAsync(CancellationToken cancellationToken) => RunAsync().WaitAsync(cancellationToken);
 
     /// <summary>The run that is under way, begun here where there was none.</summary>
-    internal Task RunAsync()
-    {
-        lock (_lock)
-        {
-            if (_run.IsCompleted)
-            {
-                _started = DateTimeOffset.UtcNow;
-                _finished = null;
-                _done = 0;
-                _total = 0;
-                _damaged = 0;
-                _runStop = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
-                var stop = _runStop.Token;
-                _run = Task.Run(() => RunAndReportAsync(stop));
-            }
+    internal Task RunAsync() => _run.Begin(RunAndReportAsync);
 
-            return _run;
-        }
-    }
+    public Task<IReadOnlyList<JobProgress>> GetProgressAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<JobProgress>>([_run.Progress()]);
 
-    public Task<IReadOnlyList<JobProgress>> GetProgressAsync(CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            var state = !_run.IsCompleted ? JobState.Running : _finished is null ? JobState.Idle : JobState.Finished;
-            return Task.FromResult<IReadOnlyList<JobProgress>>(
-                [new(PassName, state, _started, _finished, _done, _total, CanCancel: state == JobState.Running)]);
-        }
-    }
-
-    public Task<bool> CancelAsync(string pass, CancellationToken cancellationToken)
-    {
-        lock (_lock)
-        {
-            if (pass != PassName || _run.IsCompleted)
-            {
-                return Task.FromResult(false);
-            }
-
-            _runStop.Cancel();
-            return Task.FromResult(true);
-        }
-    }
+    public Task<bool> CancelAsync(string pass, CancellationToken cancellationToken) =>
+        Task.FromResult(_run.Cancel(pass));
 
     /// <summary>The container disposes an instance once for each service it is registered as.</summary>
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _isDisposed, 1) == 1)
-        {
-            return;
-        }
-
-        _stopping.Cancel();
-        _stopping.Dispose();
-        _runStop.Dispose();
-    }
+    public void Dispose() => _run.Dispose();
 
     private async Task RunAndReportAsync(CancellationToken cancellationToken)
     {
         try
         {
             await CheckPendingAsync(cancellationToken).ConfigureAwait(false);
-            lock (_lock)
-            {
-                _finished = DateTimeOffset.UtcNow;
-            }
-
+            _run.Finish();
             await TellAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (ProgramMissingException exception)
@@ -125,13 +66,7 @@ internal sealed partial class LibraryIntegrity(
 
     private Task TellAsync(CancellationToken cancellationToken)
     {
-        long checkedFiles;
-        long damaged;
-        lock (_lock)
-        {
-            checkedFiles = _done;
-            damaged = _damaged;
-        }
+        var (checkedFiles, damaged) = _run.Counts();
 
         // A run with nothing pending says nothing: it would add a line for every scan.
         return checkedFiles == 0
@@ -153,10 +88,7 @@ internal sealed partial class LibraryIntegrity(
             .ConfigureAwait(false);
         var before = await context.Integrity.AsNoTracking().ToDictionaryAsync(row => row.SongKey, cancellationToken).ConfigureAwait(false);
         var pending = songs.Where(song => IntegrityRule.IsStale(before.GetValueOrDefault(song.Key), song.Size, song.Modified)).ToList();
-        lock (_lock)
-        {
-            _total = pending.Count;
-        }
+        _run.SetTotal(pending.Count);
 
         foreach (var batch in pending.Chunk(SaveEvery))
         {
@@ -199,10 +131,10 @@ internal sealed partial class LibraryIntegrity(
                     Message = damage,
                     CheckedUtc = DateTimeOffset.UtcNow,
                 });
-                Interlocked.Increment(ref _done);
+                _run.CountDone();
                 if (damage is not null)
                 {
-                    Interlocked.Increment(ref _damaged);
+                    _run.CountFlagged();
                 }
             }).ConfigureAwait(false);
 

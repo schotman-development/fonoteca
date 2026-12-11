@@ -21,6 +21,7 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
     public DbSet<ArtistRow> Artists => Set<ArtistRow>();
     public DbSet<StateRow> State => Set<StateRow>();
     public DbSet<DecisionRow> Decisions => Set<DecisionRow>();
+    public DbSet<AnalysisRow> Analysis => Set<AnalysisRow>();
     public DbSet<IntegrityRow> Integrity => Set<IntegrityRow>();
     public DbSet<JournalRow> Journal => Set<JournalRow>();
 
@@ -67,6 +68,7 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
             AsJson(artist, row => row.Parts);
         });
         modelBuilder.Entity<DecisionRow>().HasKey(row => new { row.Kind, row.Subject });
+        modelBuilder.Entity<AnalysisRow>().HasKey(row => row.SongKey);
         modelBuilder.Entity<IntegrityRow>().HasKey(row => row.SongKey);
         modelBuilder.Entity<JournalRow>(entry =>
         {

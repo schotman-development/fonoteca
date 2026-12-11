@@ -13,6 +13,7 @@ using Fonoteca.Library.Needs;
 using Fonoteca.Library.Organise;
 using Fonoteca.Library.Playlists;
 using Fonoteca.Library.Quality;
+using Fonoteca.Library.Quality.Analysis;
 using Fonoteca.Library.Quality.Integrity;
 using Fonoteca.Library.Radio;
 using Fonoteca.Library.Retrieval;
@@ -73,6 +74,10 @@ public static class LibraryModule
         services.AddSingleton<LibraryIntegrity>();
         services.AddSingleton<ILibraryIntegrity>(provider => provider.GetRequiredService<LibraryIntegrity>());
         services.AddSingleton<IJobSource>(provider => provider.GetRequiredService<LibraryIntegrity>());
+        services.AddSingleton<IPassRunner>(provider => provider.GetRequiredService<LibraryIntegrity>());
+        services.AddSingleton<LibraryAnalysis>();
+        services.AddSingleton<IJobSource>(provider => provider.GetRequiredService<LibraryAnalysis>());
+        services.AddSingleton<IPassRunner>(provider => provider.GetRequiredService<LibraryAnalysis>());
         services.AddSingleton<INeedsYouSource, LibraryNeeds>();
         services.AddSingleton<IPictureScaler, PictureScaler>();
         AddPlaylists(services, options);

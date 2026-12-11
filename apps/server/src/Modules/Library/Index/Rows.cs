@@ -162,6 +162,25 @@ internal sealed class DecisionRow
     public required DateTimeOffset DecidedUtc { get; init; }
 }
 
+/// <summary>What the analysis filters measured of one file. Kept because measuring a whole library takes hours.</summary>
+internal sealed class AnalysisRow
+{
+    /// <summary>The song row's key, the file's place.</summary>
+    public required string SongKey { get; init; }
+
+    /// <summary>The file as it was measured: a different size or time means the answer is stale.</summary>
+    public required long Size { get; init; }
+
+    public required DateTimeOffset Modified { get; init; }
+
+    /// <summary>Null where the file gave no figure: silence, or audio ffmpeg could not decode. The row still says it was asked.</summary>
+    public double? IntegratedLufs { get; init; }
+
+    public double? PeakDb { get; init; }
+    public int? BitDepth { get; init; }
+    public required DateTimeOffset MeasuredUtc { get; init; }
+}
+
 /// <summary>What decoding one file to its end said. Kept because a decode of a whole library takes hours.</summary>
 internal sealed class IntegrityRow
 {

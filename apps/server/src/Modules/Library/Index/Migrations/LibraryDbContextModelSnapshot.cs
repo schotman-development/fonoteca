@@ -85,6 +85,34 @@ namespace Fonoteca.Library.Index.Migrations
                     b.ToTable("Albums", "library");
                 });
 
+            modelBuilder.Entity("Fonoteca.Library.Index.AnalysisRow", b =>
+                {
+                    b.Property<string>("SongKey")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("BitDepth")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("IntegratedLufs")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("MeasuredUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("Modified")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("PeakDb")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("SongKey");
+
+                    b.ToTable("Analysis", "library");
+                });
+
             modelBuilder.Entity("Fonoteca.Library.Index.ArtistRow", b =>
                 {
                     b.Property<string>("Id")
