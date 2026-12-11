@@ -1,0 +1,50 @@
+.root {
+  display: grid;
+  grid-template-columns: 160px 320px 16px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 40px;
+  font-family: var(--font-family-sans);
+}
+
+.what {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.before,
+.after {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.before {
+  color: var(--color-text-tertiary);
+}
+
+.after {
+  color: var(--color-text-primary);
+}
+
+.root[data-kind="path"] .before,
+.root[data-kind="path"] .after {
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.arrow {
+  color: var(--color-text-tertiary);
+}
+
+/* Names which side is which for a screen reader, since the arrow is decorative. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

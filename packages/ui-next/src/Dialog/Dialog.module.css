@@ -1,0 +1,66 @@
+.content {
+  flex-direction: column;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  margin: auto;
+  width: min(480px, calc(100vw - 2 * var(--space-16)));
+  max-height: calc(100dvh - 2 * var(--space-32));
+  padding: var(--space-20);
+}
+
+/* Only while open: a bare `display` would show the closed popover. */
+.content:popover-open {
+  display: flex;
+}
+
+.content[data-size="sm"] {
+  width: min(400px, calc(100vw - 2 * var(--space-16)));
+}
+
+.content[data-size="lg"] {
+  width: min(800px, calc(100vw - 2 * var(--space-16)));
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-snug);
+}
+
+.description {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-height: 0;
+  /* Room inside the scroller for a focus ring at its edge. */
+  margin: calc(-1 * var(--space-4));
+  padding: var(--space-4);
+  overflow-y: auto;
+  font-size: var(--font-size-md);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding-top: var(--space-8);
+}

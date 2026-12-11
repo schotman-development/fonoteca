@@ -1,0 +1,6 @@
+.root {
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-2xs);
+  line-height: 1.4;
+  color: var(--color-text-tertiary);
+}

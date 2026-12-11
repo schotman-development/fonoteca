@@ -1,0 +1,79 @@
+/* The columns repeat PlaylistTrackRow's, so a missing line sits in the same table as a held one. */
+.root {
+  display: grid;
+  grid-template-columns: 24px 32px minmax(0, 1fr) minmax(0, 220px) minmax(0, 300px) 48px 32px;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 56px;
+  padding: var(--space-4) var(--space-12);
+  border-radius: var(--radius-control);
+  font-family: var(--font-family-sans);
+}
+
+.root:hover,
+.root:focus-within {
+  background-color: var(--color-interactive-hover);
+}
+
+.position {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.title {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.file {
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  font-size: var(--font-size-sm);
+}
+
+.duration {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.remove {
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+}
+
+.root:hover .remove,
+.root:focus-within .remove {
+  opacity: 1;
+}

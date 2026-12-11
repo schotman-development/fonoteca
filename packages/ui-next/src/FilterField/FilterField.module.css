@@ -1,0 +1,31 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 240px;
+  height: 36px;
+  padding-inline: 10px var(--space-12);
+  border-radius: var(--radius-control);
+  background-color: var(--color-interactive-hover);
+  color: var(--color-text-tertiary);
+}
+
+.root:focus-within {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-md);
+}
+
+.input::placeholder {
+  color: var(--color-text-tertiary);
+}

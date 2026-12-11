@@ -1,0 +1,32 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding-inline: var(--space-12);
+  font-family: var(--font-family-sans);
+}
+
+.who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-lg);
+  line-height: 24px;
+}
+
+.caption {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}

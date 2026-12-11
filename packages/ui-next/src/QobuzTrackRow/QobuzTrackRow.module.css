@@ -1,0 +1,44 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  height: 48px;
+  font-family: var(--font-family-sans);
+}
+
+.number {
+  flex: none;
+  width: 20px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.held {
+  display: flex;
+  flex: none;
+  width: 16px;
+  color: var(--color-success-text);
+}
+
+.duration {
+  flex: none;
+  width: 44px;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

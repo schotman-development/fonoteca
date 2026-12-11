@@ -1,0 +1,26 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.root[data-size="28"] {
+  width: 28px;
+  height: 28px;
+  font-size: var(--font-size-2xs);
+}
+.root[data-size="32"] {
+  width: 32px;
+  height: 32px;
+  font-size: var(--font-size-xs);
+}
+.root[data-size="48"] {
+  width: 48px;
+  height: 48px;
+  font-size: 20px;
+}

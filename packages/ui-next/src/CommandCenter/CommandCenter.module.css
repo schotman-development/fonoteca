@@ -1,0 +1,65 @@
+.root {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 480px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  background-color: var(--color-interactive-hover);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.root:focus-within {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+}
+
+.trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trigger:focus-visible {
+  outline: none;
+}
+
+.text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.root[data-searching] .text {
+  color: var(--color-text-primary);
+}
+
+.clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 var(--space-12);
+  border: 0;
+  background: none;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+
+.clear:hover {
+  color: var(--color-text-primary);
+}

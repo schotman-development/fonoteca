@@ -1,0 +1,29 @@
+.root {
+  min-height: 48px;
+}
+
+.spacer {
+  width: 40px;
+  flex-shrink: 0;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-10, 10px);
+  min-width: 0;
+}
+
+.performer {
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  color: var(--color-text-secondary);
+}
+
+.state {
+  display: flex;
+  justify-content: flex-end;
+  width: 262px;
+  flex-shrink: 0;
+}

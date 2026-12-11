@@ -1,0 +1,15 @@
+.root {
+  min-height: 60px;
+}
+
+.year {
+  width: 64px;
+}
+
+.duration {
+  width: 56px;
+}
+
+.format {
+  width: 110px;
+}

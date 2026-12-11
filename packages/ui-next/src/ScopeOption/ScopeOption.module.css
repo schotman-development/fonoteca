@@ -1,0 +1,36 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding-inline: var(--space-12);
+  border-radius: var(--radius-control);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.root:hover {
+  background-color: var(--color-interactive-hover);
+}
+
+.root:has(:checked) {
+  background-color: var(--color-interactive-hover);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.root:has(:focus-visible) {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}

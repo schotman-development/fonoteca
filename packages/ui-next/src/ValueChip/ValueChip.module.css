@@ -1,0 +1,32 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 28px;
+  padding-inline: 10px var(--space-6);
+  border-radius: 6px;
+  background-color: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.remove {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.remove:hover {
+  background-color: var(--color-accent-subtle-hover);
+}
+
+.remove:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 1px;
+}

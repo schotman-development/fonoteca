@@ -1,0 +1,24 @@
+/* The surface, backdrop and fade shared by everything that floats over the page. */
+
+.surface {
+  border: var(--border-width-thin) solid var(--color-border-default);
+  border-radius: 10px;
+  background-color: var(--color-surface-raised);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  /* Paths and file names have no spaces, and a person must see all of one before agreeing. */
+  overflow-wrap: anywhere;
+  transition: opacity var(--duration-fast) var(--easing-standard);
+}
+
+.surface[data-starting-style],
+.surface[data-ending-style] {
+  opacity: 0;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: var(--color-surface-overlay);
+}

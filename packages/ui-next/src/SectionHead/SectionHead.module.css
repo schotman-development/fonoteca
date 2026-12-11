@@ -1,0 +1,41 @@
+.heading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.root {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  padding-inline: 10px var(--space-12);
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  text-align: start;
+  cursor: pointer;
+}
+
+.root:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: 22px;
+}
+
+.count {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-md);
+}
+
+.note {
+  margin-inline-start: auto;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+}

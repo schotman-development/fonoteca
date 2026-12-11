@@ -1,0 +1,16 @@
+.root {
+  min-height: 48px;
+  padding-inline: 0;
+}
+
+.role {
+  width: 176px;
+}
+
+.people {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-24);
+}

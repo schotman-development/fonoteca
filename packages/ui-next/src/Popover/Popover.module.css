@@ -1,0 +1,21 @@
+.content {
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 2 * var(--space-16)));
+  max-height: var(--available-height);
+  margin: 0;
+  padding: var(--space-16);
+  overflow-y: auto;
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+/* Focus lands on the panel itself when it holds no control. */
+.content:focus-visible {
+  outline: none;
+}
+
+.title {
+  margin: 0 0 var(--space-8);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}

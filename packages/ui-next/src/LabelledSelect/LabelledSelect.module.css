@@ -1,0 +1,48 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.label {
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+}
+
+.box:focus-within {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.select {
+  appearance: none;
+  height: 100%;
+  padding-inline: 10px 30px;
+  border: none;
+  outline: none;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.box > svg {
+  position: absolute;
+  right: var(--space-8);
+  pointer-events: none;
+}

@@ -1,0 +1,30 @@
+.root {
+  height: 32px;
+  padding-inline: var(--space-12);
+  border: none;
+  border-radius: var(--radius-full);
+  background-color: var(--color-interactive-chip);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.root:hover {
+  background-color: var(--color-interactive-active);
+}
+
+.root[data-active] {
+  background-color: var(--color-accent-subtle);
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.root[data-active]:hover {
+  background-color: var(--color-accent-subtle-hover);
+}
+
+.root:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}

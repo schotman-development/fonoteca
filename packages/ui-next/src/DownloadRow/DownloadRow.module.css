@@ -1,0 +1,130 @@
+.root {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 440px) 200px 96px;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 60px;
+  padding-inline: var(--space-12);
+  border-radius: var(--radius-control);
+  font-family: var(--font-family-sans);
+}
+
+.root:hover,
+.root:focus-within {
+  background-color: var(--color-interactive-hover);
+}
+
+.text,
+.landing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.title,
+.byline,
+.landingText,
+.folder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: 21px;
+}
+
+.byline,
+.folder {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 19px;
+}
+
+.landingText {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.root .meter {
+  height: 3px;
+}
+
+.caption,
+.note {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+  line-height: 18px;
+}
+
+.note {
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.reason {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-danger-solid);
+}
+
+.actions {
+  display: flex;
+  white-space: nowrap;
+  justify-content: flex-end;
+}
+
+.stoppers {
+  display: flex;
+  opacity: 0;
+}
+
+.root:hover .stoppers,
+.root:focus-within .stoppers {
+  opacity: 1;
+}
+
+.textAction {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--color-accent-text);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.textAction:hover {
+  text-decoration: underline;
+}
+
+.textAction:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}

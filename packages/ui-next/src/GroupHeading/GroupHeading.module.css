@@ -1,0 +1,18 @@
+.root {
+  margin: 0;
+  padding: var(--space-16) var(--space-12) var(--space-4);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 18px;
+}
+
+.root[data-kind="day"] {
+  padding-top: var(--space-12);
+}
+
+.root[data-kind="calendar-day"] {
+  padding-block: var(--space-8) var(--space-2);
+  color: var(--color-text-secondary);
+}

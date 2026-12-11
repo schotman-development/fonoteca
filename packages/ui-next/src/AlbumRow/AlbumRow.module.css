@@ -1,0 +1,42 @@
+.root {
+  min-height: 56px;
+}
+
+.title {
+  flex: 1;
+  overflow: hidden;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: 21px;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.root[data-folder] .title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+  line-height: 20px;
+}
+
+.artist {
+  width: 240px;
+}
+
+.year {
+  width: 56px;
+}
+
+.tracks {
+  width: 64px;
+}
+
+.format {
+  width: 112px;
+}
+
+.status {
+  display: flex;
+  width: 128px;
+  flex-shrink: 0;
+}

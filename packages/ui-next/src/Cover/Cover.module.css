@@ -1,0 +1,29 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--cover-size);
+  height: var(--cover-size);
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-interactive-chip);
+  color: var(--color-text-secondary);
+}
+
+.root[data-shape="round"] {
+  border-radius: var(--radius-full);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.monogram {
+  font-family: var(--font-family-sans);
+  font-size: calc(var(--cover-size) * 0.4);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1;
+}

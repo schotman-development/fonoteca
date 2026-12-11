@@ -1,0 +1,48 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  height: 56px;
+  padding-inline: var(--space-12);
+  border-radius: var(--radius-control);
+  font-family: var(--font-family-sans);
+}
+
+.root:hover {
+  background-color: var(--color-interactive-hover);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 220px;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.you {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.roles {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

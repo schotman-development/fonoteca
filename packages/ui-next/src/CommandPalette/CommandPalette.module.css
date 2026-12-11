@@ -1,0 +1,112 @@
+.content {
+  box-sizing: border-box;
+  width: min(640px, calc(100vw - 2 * var(--space-16)));
+  /* Pinned near the top, so the field does not move as the results change. */
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  margin: 12vh auto auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.command {
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-bottom: var(--border-width-thin) solid var(--color-border-default);
+  color: var(--color-text-secondary);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-md);
+  line-height: 24px;
+}
+
+.input:focus {
+  outline: none;
+}
+
+.field:focus-within {
+  border-bottom-color: var(--color-border-focus);
+}
+
+.list {
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+
+.groupLabel {
+  padding: var(--space-8) var(--space-12) var(--space-4);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  cursor: pointer;
+}
+
+.item[data-highlighted] {
+  background-color: var(--color-interactive-selected);
+}
+
+.item[hidden] {
+  display: none;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.empty {
+  padding: var(--space-16);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+}
+
+.empty:empty {
+  display: none;
+}

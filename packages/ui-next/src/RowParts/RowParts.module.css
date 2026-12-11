@@ -1,0 +1,223 @@
+/* Shared by every catalogue row: the row box, the stretched link, and the parts they all repeat. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding-inline: var(--space-12);
+  border-radius: var(--radius-control);
+  font-family: var(--font-family-sans);
+  color: var(--color-text-primary);
+}
+
+.interactive:hover,
+.row[data-active] {
+  background-color: var(--color-interactive-hover);
+}
+
+/* The one real link or button of a row; its pseudo-element covers the whole row so trailing actions need not nest inside it. */
+.link {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  color: inherit;
+  box-sizing: border-box;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+}
+
+.link:focus-visible::after {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.above {
+  position: relative;
+  z-index: 1;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  display: block;
+  overflow: hidden;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: 21px;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  line-height: 19px;
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta[data-strong] {
+  color: var(--color-text-secondary);
+}
+
+.reveal {
+  opacity: 0;
+}
+
+.row:hover .reveal,
+.row:focus-within .reveal {
+  opacity: 1;
+}
+
+/* A text-styled button standing in for the design's Link atom, which is an anchor. */
+.textButton {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  box-sizing: border-box;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+  color: var(--color-accent-text);
+  border-radius: var(--radius-xs);
+}
+
+.textButton:hover {
+  text-decoration: underline;
+}
+
+.textButton:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.cover {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-interactive-chip);
+  color: var(--color-text-tertiary);
+}
+
+.cover[data-size="28"] {
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+}
+
+.cover[data-size="48"] {
+  width: 48px;
+  height: 48px;
+}
+
+.cover[data-shape="round"] {
+  border-radius: var(--radius-full);
+}
+
+.cover > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.listen {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background-color: rgb(0 0 0 / 45%);
+  color: white;
+  opacity: 0;
+}
+
+.row:hover .listen,
+.listen:focus-visible {
+  opacity: 1;
+}
+
+.listen:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.chevron {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+}
+
+/* Number cell that turns into a play icon while the row is hovered or focused. */
+.number {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 32px;
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  color: var(--color-text-tertiary);
+}
+
+.number > svg {
+  display: none;
+}
+
+.row:hover .number[data-swap] > span,
+.row:focus-within .number[data-swap] > span {
+  display: none;
+}
+
+.row:hover .number[data-swap] > svg,
+.row:focus-within .number[data-swap] > svg {
+  display: block;
+}

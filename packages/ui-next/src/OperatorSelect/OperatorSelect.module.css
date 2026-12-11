@@ -1,0 +1,30 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.root:focus-within {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.select {
+  appearance: none;
+  padding: 0 18px 0 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-md);
+  cursor: pointer;
+}
+
+.root > svg {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+}

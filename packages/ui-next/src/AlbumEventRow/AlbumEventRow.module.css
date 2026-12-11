@@ -1,0 +1,17 @@
+.root {
+  min-height: 64px;
+}
+
+.when {
+  display: flex;
+  gap: var(--space-8);
+  width: 112px;
+  flex-shrink: 0;
+}
+
+.state {
+  display: flex;
+  justify-content: flex-end;
+  width: 120px;
+  flex-shrink: 0;
+}

@@ -1,0 +1,75 @@
+.root {
+  min-height: 48px;
+}
+
+.root :global(svg) {
+  flex-shrink: 0;
+}
+
+.title,
+.input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title[data-listening] {
+  font-weight: var(--font-weight-semibold);
+}
+
+.input {
+  box-sizing: border-box;
+  height: 36px;
+  padding-inline: 10px;
+  border: var(--border-width-thick) solid var(--color-border-focus);
+  border-radius: 6px;
+  background-color: var(--color-surface-field);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  outline: none;
+}
+
+.artist {
+  width: 240px;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileName {
+  width: 260px;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  line-height: 18px;
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editable {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
+  cursor: text;
+}
+
+.editable:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}

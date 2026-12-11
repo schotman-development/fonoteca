@@ -1,0 +1,98 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding-inline: var(--space-12);
+  min-height: 40px;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+}
+
+.cell {
+  flex-shrink: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cell[data-grow] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The widths below repeat the row each header sits over, so a column lines up with its values. */
+.cell[data-column="cover"] {
+  width: 40px;
+}
+
+.cell[data-column="number"] {
+  width: 32px;
+}
+
+.cell[data-column="artist"] {
+  width: 240px;
+}
+
+.cell[data-column="year"] {
+  width: 56px;
+}
+
+.cell[data-column="tracks"] {
+  width: 64px;
+}
+
+.cell[data-column="format"] {
+  width: 112px;
+}
+
+.cell[data-column="status"] {
+  width: 128px;
+}
+
+.cell[data-column="chevron"] {
+  width: 16px;
+}
+
+.cell[data-column="fileName"] {
+  width: 260px;
+}
+
+/* The playlist tables are grids, so their columns are the rows' own widths. */
+.cell[data-column="position"] {
+  width: 24px;
+}
+
+.cell[data-column="art"] {
+  width: 32px;
+}
+
+.cell[data-column="playlistArtist"] {
+  width: 220px;
+}
+
+.cell[data-column="playlistAlbum"] {
+  width: 300px;
+}
+
+.cell[data-column="length"] {
+  width: 48px;
+  text-align: right;
+}
+
+.cell[data-column="action"] {
+  width: 32px;
+}
+
+.cell[data-column="smartArtist"] {
+  width: 300px;
+}
+
+.cell[data-column="smartAlbum"] {
+  width: 240px;
+}
+
+.cell[data-column="smartFormat"] {
+  width: 96px;
+}

@@ -1,0 +1,86 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 48px;
+  padding-right: var(--space-8);
+  border-radius: var(--radius-control);
+  font-family: var(--font-family-sans);
+}
+
+.root:hover,
+.root:focus-within {
+  background-color: var(--color-interactive-hover);
+}
+
+.field {
+  flex: none;
+  width: 168px;
+}
+
+.operator {
+  flex: none;
+  width: 120px;
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+}
+
+.remove {
+  display: flex;
+  flex: none;
+  width: 32px;
+  justify-content: center;
+  opacity: 0;
+}
+
+.root:hover .remove,
+.root:focus-within .remove {
+  opacity: 1;
+}
+
+/* Native controls placed in the slots; components that bring their own styling are untouched by these. */
+.field > select,
+.operator > select,
+.value > input,
+.value > select {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--density-control);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+}
+
+.field > select {
+  padding-inline: var(--space-12);
+  border: var(--border-width-thin) solid var(--color-border-strong);
+  background-color: var(--color-surface-field);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.operator > select {
+  padding-inline: var(--space-4);
+  border: 0;
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+
+.value > input,
+.value > select {
+  padding-inline: var(--space-12);
+  border: var(--border-width-thin) solid var(--color-border-default);
+  background-color: var(--color-surface-field);
+  color: var(--color-text-primary);
+}
+
+.field > select:focus-visible,
+.operator > select:focus-visible,
+.value > input:focus-visible,
+.value > select:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 0;
+}

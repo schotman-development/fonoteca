@@ -1,0 +1,19 @@
+/* The same columns as CompareRow. */
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px 16px 24px minmax(0, 1fr) 36px;
+  gap: var(--space-8);
+  padding-inline: var(--space-8);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.folder {
+  grid-column: 1 / 5;
+}
+
+.album {
+  grid-column: 5 / 7;
+}

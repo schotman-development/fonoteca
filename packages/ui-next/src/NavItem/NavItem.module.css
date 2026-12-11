@@ -1,0 +1,39 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding-inline: 10px;
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  text-decoration: none;
+}
+
+.root:hover {
+  background-color: var(--color-interactive-hover);
+}
+
+.root[aria-current="page"] {
+  background-color: var(--color-interactive-selected);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.root:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: -2px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+}
+
+.count {
+  color: var(--color-accent-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}

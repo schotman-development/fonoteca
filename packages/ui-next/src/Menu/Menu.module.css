@@ -1,0 +1,86 @@
+/* The design's "improve menu": 6px padding, 2px between options. */
+.content {
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: min(440px, calc(100vw - 2 * var(--space-16)));
+  max-height: var(--available-height);
+  margin: 0;
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+
+/* The highlighted option shows where focus is; a ring round the panel adds nothing. */
+.content:focus-visible {
+  outline: none;
+}
+
+.content:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: 10px var(--space-12);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  cursor: pointer;
+}
+
+.item[data-highlighted] {
+  background-color: var(--color-interactive-hover);
+}
+
+.item[data-tone="danger"] {
+  color: var(--color-danger-text);
+}
+
+.item[data-disabled] {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.detail {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.count {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* A row with a second line is a finding, so its name carries the weight. */
+.item:has(.detail) .label {
+  font-weight: var(--font-weight-semibold);
+}
+
+.item[data-empty] .label,
+.item[data-empty] .count {
+  color: var(--color-text-tertiary);
+  font-weight: var(--font-weight-regular);
+}
+
+.separator {
+  height: var(--border-width-thin);
+  margin: var(--space-4) 0;
+  background-color: var(--color-border-default);
+}

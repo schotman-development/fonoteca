@@ -1,0 +1,42 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-family: var(--font-family-sans);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  text-decoration: none;
+}
+
+/* The arrow is the hover cue, so it is hidden until the link is pointed at or focused. */
+.link > svg {
+  display: none;
+}
+
+.link:hover,
+.link:focus-visible {
+  color: var(--color-accent-text);
+}
+
+.link:hover > svg,
+.link:focus-visible > svg {
+  display: block;
+}
+
+.link:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.note {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}

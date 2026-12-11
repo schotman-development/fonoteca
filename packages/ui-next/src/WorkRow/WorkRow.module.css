@@ -1,0 +1,13 @@
+.root {
+  min-height: 60px;
+}
+
+.albums {
+  display: flex;
+  gap: var(--space-6);
+  flex-shrink: 0;
+}
+
+.recordings {
+  width: 120px;
+}

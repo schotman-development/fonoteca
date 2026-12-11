@@ -1,0 +1,19 @@
+.root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: 36px;
+}
+
+.count {
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-md);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}

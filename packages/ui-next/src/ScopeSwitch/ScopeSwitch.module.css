@@ -1,0 +1,6 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-20) var(--space-8);
+}

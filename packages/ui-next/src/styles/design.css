@@ -1,0 +1,183 @@
+/*
+ * The design file's Color variable collection (Light and Dark modes), laid over
+ * @fonoteca/tokens, which still supplies the scales. Loaded after tokens.css,
+ * with the same three theme states: data-theme light, dark, and none (system).
+ */
+
+:root {
+  --radius-control: 8px;
+
+  --color-surface-base: #f7f7f8;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #ebebee;
+  --color-surface-inset: #ededf0;
+  --color-surface-sidebar: #f0f0f2;
+  --color-surface-field: #ffffff;
+  --color-surface-overlay: rgba(24, 24, 27, 0.4);
+  --color-border-subtle: #e4e4e8;
+  --color-border-default: #e4e4e8;
+  --color-border-strong: #cfcfd6;
+  --color-border-focus: #2f5bd3;
+  --color-text-primary: #18181b;
+  --color-text-secondary: #52525b;
+  --color-text-tertiary: #686872;
+  --color-text-disabled: #a1a1aa;
+  --color-text-inverse: #f7f7f8;
+  --color-text-link: #2a51bd;
+  --color-accent-subtle: #eaf0fd;
+  --color-accent-subtle-hover: #e6ecfb;
+  --color-accent-solid: #2f5bd3;
+  --color-accent-solid-hover: #2a51bd;
+  --color-accent-solid-active: #2546a3;
+  --color-accent-border: #c5d3f6;
+  --color-accent-text: #2a51bd;
+  --color-accent-on-solid: #ffffff;
+  --color-success-subtle: #e3f3e9;
+  --color-success-solid: #1d7146;
+  --color-success-border: #b5dcc3;
+  --color-success-text: #1d7146;
+  --color-success-on-solid: #ffffff;
+  --color-warning-subtle: #fbf0d9;
+  --color-warning-solid: #8a5300;
+  --color-warning-border: #ecd29b;
+  --color-warning-text: #8a5300;
+  --color-warning-on-solid: #ffffff;
+  --color-danger-subtle: #fbe4e1;
+  --color-danger-solid: #b3261e;
+  --color-danger-border: #f0bdb8;
+  --color-danger-text: #b3261e;
+  --color-danger-on-solid: #ffffff;
+  --color-info-subtle: #eaf0fd;
+  --color-info-solid: #2f5bd3;
+  --color-info-border: #c5d3f6;
+  --color-info-text: #2a51bd;
+  --color-info-on-solid: #ffffff;
+  --color-interactive-hover: #f1f1f4;
+  --color-interactive-active: #e4e4e8;
+  --color-interactive-selected: #e6ecfb;
+  --color-interactive-selected-hover: #dbe4f9;
+  --color-interactive-disabled-surface: #ededf0;
+  --color-interactive-chip: #ededf0;
+  --color-interactive-edited: #fff4d6;
+  --shadow-sm: 0 1px 3px rgba(24, 24, 27, 0.06);
+  --shadow-md: 0 4px 16px rgba(24, 24, 27, 0.07), 0 1px 3px rgba(24, 24, 27, 0.05);
+  --shadow-lg: 0 12px 40px rgba(24, 24, 27, 0.12), 0 2px 8px rgba(24, 24, 27, 0.06);
+}
+
+:root[data-theme="dark"] {
+  --color-surface-base: #111113;
+  --color-surface-raised: #18181b;
+  --color-surface-sunken: #09090b;
+  --color-surface-inset: #232327;
+  --color-surface-sidebar: #0c0c0e;
+  --color-surface-field: #111113;
+  --color-surface-overlay: rgba(0, 0, 0, 0.6);
+  --color-border-subtle: #27272a;
+  --color-border-default: #27272a;
+  --color-border-strong: #3f3f46;
+  --color-border-focus: #7b9bf5;
+  --color-text-primary: #f4f4f5;
+  --color-text-secondary: #a1a1aa;
+  --color-text-tertiary: #8b8b95;
+  --color-text-disabled: #52525b;
+  --color-text-inverse: #111113;
+  --color-text-link: #93acf7;
+  --color-accent-subtle: #18213d;
+  --color-accent-subtle-hover: #1b2440;
+  --color-accent-solid: #6f8ff3;
+  --color-accent-solid-hover: #839fff;
+  --color-accent-solid-active: #93acf7;
+  --color-accent-border: #2c3a66;
+  --color-accent-text: #93acf7;
+  --color-accent-on-solid: #0b1430;
+  --color-success-subtle: #12271b;
+  --color-success-solid: #5ccb8a;
+  --color-success-border: #1f4a31;
+  --color-success-text: #5ccb8a;
+  --color-success-on-solid: #09090b;
+  --color-warning-subtle: #2b2212;
+  --color-warning-solid: #edb956;
+  --color-warning-border: #4d3b17;
+  --color-warning-text: #edb956;
+  --color-warning-on-solid: #09090b;
+  --color-danger-subtle: #2e1715;
+  --color-danger-solid: #f0756c;
+  --color-danger-border: #5a2a26;
+  --color-danger-text: #f0756c;
+  --color-danger-on-solid: #09090b;
+  --color-info-subtle: #18213d;
+  --color-info-solid: #6f8ff3;
+  --color-info-border: #2c3a66;
+  --color-info-text: #93acf7;
+  --color-info-on-solid: #0b1430;
+  --color-interactive-hover: #1f1f23;
+  --color-interactive-active: #27272a;
+  --color-interactive-selected: #1b2440;
+  --color-interactive-selected-hover: #212c50;
+  --color-interactive-disabled-surface: #232327;
+  --color-interactive-chip: #232327;
+  --color-interactive-edited: #2e2612;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-surface-base: #111113;
+    --color-surface-raised: #18181b;
+    --color-surface-sunken: #09090b;
+    --color-surface-inset: #232327;
+    --color-surface-sidebar: #0c0c0e;
+    --color-surface-field: #111113;
+    --color-surface-overlay: rgba(0, 0, 0, 0.6);
+    --color-border-subtle: #27272a;
+    --color-border-default: #27272a;
+    --color-border-strong: #3f3f46;
+    --color-border-focus: #7b9bf5;
+    --color-text-primary: #f4f4f5;
+    --color-text-secondary: #a1a1aa;
+    --color-text-tertiary: #8b8b95;
+    --color-text-disabled: #52525b;
+    --color-text-inverse: #111113;
+    --color-text-link: #93acf7;
+    --color-accent-subtle: #18213d;
+    --color-accent-subtle-hover: #1b2440;
+    --color-accent-solid: #6f8ff3;
+    --color-accent-solid-hover: #839fff;
+    --color-accent-solid-active: #93acf7;
+    --color-accent-border: #2c3a66;
+    --color-accent-text: #93acf7;
+    --color-accent-on-solid: #0b1430;
+    --color-success-subtle: #12271b;
+    --color-success-solid: #5ccb8a;
+    --color-success-border: #1f4a31;
+    --color-success-text: #5ccb8a;
+    --color-success-on-solid: #09090b;
+    --color-warning-subtle: #2b2212;
+    --color-warning-solid: #edb956;
+    --color-warning-border: #4d3b17;
+    --color-warning-text: #edb956;
+    --color-warning-on-solid: #09090b;
+    --color-danger-subtle: #2e1715;
+    --color-danger-solid: #f0756c;
+    --color-danger-border: #5a2a26;
+    --color-danger-text: #f0756c;
+    --color-danger-on-solid: #09090b;
+    --color-info-subtle: #18213d;
+    --color-info-solid: #6f8ff3;
+    --color-info-border: #2c3a66;
+    --color-info-text: #93acf7;
+    --color-info-on-solid: #0b1430;
+    --color-interactive-hover: #1f1f23;
+    --color-interactive-active: #27272a;
+    --color-interactive-selected: #1b2440;
+    --color-interactive-selected-hover: #212c50;
+    --color-interactive-disabled-surface: #232327;
+    --color-interactive-chip: #232327;
+    --color-interactive-edited: #2e2612;
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+}

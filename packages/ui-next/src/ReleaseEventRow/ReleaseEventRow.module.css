@@ -1,0 +1,27 @@
+.root {
+  gap: var(--space-12);
+  padding-block: var(--space-4);
+}
+
+.bar {
+  width: 3px;
+  align-self: stretch;
+  border-radius: 1.5px;
+  background-color: var(--color-accent-solid);
+}
+
+.root[data-held] .bar {
+  background-color: var(--color-text-tertiary);
+}
+
+.following {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
+.state {
+  display: flex;
+  justify-content: flex-end;
+  width: 88px;
+  flex-shrink: 0;
+}

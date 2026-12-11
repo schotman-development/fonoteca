@@ -1,0 +1,22 @@
+.root {
+  color: var(--color-accent-text);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  border-radius: var(--radius-xs);
+}
+
+.root[data-size="md"] {
+  font-size: var(--font-size-md);
+}
+.root[data-size="sm"] {
+  font-size: var(--font-size-sm);
+}
+
+.root:hover {
+  text-decoration: underline;
+}
+
+.root:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}

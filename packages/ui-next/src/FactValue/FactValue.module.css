@@ -1,0 +1,17 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-family: var(--font-family-sans);
+  line-height: 22px;
+}
+
+.value {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+}
+
+.note {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+}

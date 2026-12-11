@@ -1,0 +1,13 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+  line-height: 22px;
+}
+
+.ended,
+.dot {
+  color: var(--color-text-tertiary);
+}

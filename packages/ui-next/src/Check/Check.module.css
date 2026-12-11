@@ -1,0 +1,60 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.input {
+  appearance: none;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface-field);
+  display: grid;
+  place-content: center;
+  cursor: inherit;
+}
+
+/* The tick is two borders of a box turned a quarter-turn and a little more. */
+.input::before {
+  content: "";
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid var(--color-accent-on-solid);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+}
+
+.input:checked {
+  border-color: var(--color-accent-solid);
+  background-color: var(--color-accent-solid);
+}
+
+.input:checked::before {
+  transform: rotate(45deg) scale(1);
+}
+
+.input:focus-visible {
+  outline: var(--border-width-thick) solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.input:checked + .label {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
+}

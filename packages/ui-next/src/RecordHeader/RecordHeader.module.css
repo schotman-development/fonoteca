@@ -1,0 +1,86 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  padding: var(--space-12) var(--space-32) 0;
+  border-bottom: var(--border-width-thin) solid var(--color-border-default);
+  font-family: var(--font-family-sans);
+}
+
+.root[data-kind="artist"] {
+  gap: var(--space-24);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.root[data-kind="artist"] .identity {
+  gap: var(--space-20);
+}
+
+.cover {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-xs);
+  background-color: var(--color-interactive-chip);
+  overflow: hidden;
+}
+
+.root[data-kind="artist"] .cover {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-full);
+}
+
+.root[data-kind="playlist"] .cover {
+  width: 64px;
+  height: 64px;
+}
+
+.names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.root[data-kind="artist"] .names {
+  gap: var(--space-4);
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  line-height: 28px;
+}
+
+.root[data-kind="artist"] .title {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+.facts {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}

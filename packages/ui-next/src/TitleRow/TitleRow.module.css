@@ -1,0 +1,46 @@
+.root {
+  display: grid;
+  grid-template-columns: 32px 288px 16px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-16);
+  min-height: 32px;
+  padding-left: 176px;
+  font-family: var(--font-family-sans);
+}
+
+.number {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.before,
+.after {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-md);
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.before,
+.arrow,
+.after {
+  color: var(--color-text-tertiary);
+}
+
+.root[data-corrected] .before {
+  color: var(--color-text-secondary);
+}
+
+.root[data-corrected] .after {
+  color: var(--color-text-primary);
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}

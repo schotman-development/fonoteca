@@ -1,0 +1,12 @@
+.root {
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--color-border-default);
+  overflow: hidden;
+}
+
+.bar {
+  height: 100%;
+  border-radius: 2px;
+  background-color: var(--color-accent-solid);
+}
