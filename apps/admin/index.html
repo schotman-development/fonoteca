@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fonoteca admin</title>
+    <!-- Paints the right background before React mounts, mirroring the three theme states. -->
+    <style>
+      :root { color-scheme: light; background-color: #f7f7f8; }
+      :root[data-theme='dark'] { color-scheme: dark; background-color: #121416; }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) { color-scheme: dark; background-color: #121416; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

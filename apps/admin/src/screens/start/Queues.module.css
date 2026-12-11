@@ -1,0 +1,54 @@
+.lead {
+  margin: 0 0 var(--space-16);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.copies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.facts {
+  padding-inline-start: var(--space-32);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.position {
+  display: inline-block;
+  inline-size: 32px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}

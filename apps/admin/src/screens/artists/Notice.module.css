@@ -1,0 +1,22 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-48) var(--space-32);
+  font-family: var(--font-family-sans);
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.detail {
+  margin: 0 0 var(--space-8);
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-md);
+}

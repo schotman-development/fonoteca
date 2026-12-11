@@ -1,0 +1,59 @@
+.frame {
+  /* The page draws its own gutters, so it takes the shell's padding back. */
+  margin: calc(-1 * var(--space-24));
+  min-block-size: calc(100% + 2 * var(--space-24));
+  display: flex;
+  flex-direction: column;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-32);
+}
+
+.options {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.structure {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+}
+
+.summary {
+  margin: 0;
+  padding: var(--space-12) var(--space-32) var(--space-4);
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.songs {
+  flex: 1;
+  padding-inline: var(--space-20);
+}
+
+.more {
+  margin: 0;
+  padding: var(--space-12);
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+}
+
+.bar {
+  position: sticky;
+  inset-block-end: 0;
+  margin-block-start: auto;
+}

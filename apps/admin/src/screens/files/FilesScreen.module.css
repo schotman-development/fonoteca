@@ -1,0 +1,79 @@
+.frame {
+  /* The page draws its own gutters, so it takes the shell's padding back. */
+  display: flex;
+  margin: calc(-1 * var(--space-24));
+  min-block-size: calc(100% + 2 * var(--space-24));
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.list {
+  padding-inline: var(--space-20);
+  padding-block-end: var(--space-16);
+}
+
+.uploads {
+  padding-inline: var(--space-20);
+}
+
+.side {
+  flex: none;
+  position: sticky;
+  inset-block-start: 0;
+  align-self: flex-start;
+  /* The shell's header above is 64px; the panel fills what is left of the window. */
+  block-size: calc(100vh - 64px);
+  overflow: auto;
+}
+
+.hidden {
+  display: none;
+}
+
+.problem {
+  margin: 0;
+  padding: var(--space-8) var(--space-32);
+  color: var(--color-danger-text);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+}
+
+.offline {
+  margin: 0;
+  padding: var(--space-8) var(--space-32);
+  color: var(--color-warning-text);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.quality {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-sm);
+}
+
+.bar {
+  position: sticky;
+  inset-block-end: 0;
+  margin-block-start: auto;
+  border-block-start: var(--border-width-thin) solid var(--color-border-default);
+}

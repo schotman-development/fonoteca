@@ -1,0 +1,10 @@
+.frame {
+  /* The page draws its own gutters, so it takes the shell's padding back. */
+  margin: calc(-1 * var(--space-24));
+  min-block-size: calc(100% + 2 * var(--space-24));
+  padding-block-end: var(--space-24);
+}
+
+.rows {
+  padding-inline: var(--space-20);
+}

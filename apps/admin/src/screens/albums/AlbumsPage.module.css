@@ -1,0 +1,26 @@
+.frame {
+  /* The page draws its own gutters, so it takes the shell's padding back. */
+  margin: calc(-1 * var(--space-24));
+  min-block-size: calc(100% + 2 * var(--space-24));
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: 0 var(--space-32) var(--space-8);
+}
+
+.list {
+  padding-inline: var(--space-20);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-16);
+}
+
+.field {
+  inline-size: 240px;
+}

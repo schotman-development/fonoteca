@@ -1,0 +1,10 @@
+.intro {
+  margin: var(--space-24) 0 var(--space-32);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}
+
+.list {
+  max-inline-size: 840px;
+}

@@ -1,0 +1,4 @@
+.failed {
+  color: var(--color-text-danger, var(--color-text-tertiary));
+  font-size: var(--font-size-sm);
+}

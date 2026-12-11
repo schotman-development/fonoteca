@@ -3,6 +3,7 @@
 # the two halves is packages/api-client, generated from the API's OpenAPI document.
 packages:
   - apps/web
+  - apps/admin
   - packages/*
   # Build-time tooling that must pin its own dependency versions, isolated so
   # those pins never reach application code. See tools/openapi-codegen/README.md.

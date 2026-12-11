@@ -1,0 +1,27 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-24) var(--space-32) var(--space-32);
+}
+
+.section {
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface-raised);
+}
+
+.releases {
+  columns: 4 260px;
+  column-gap: var(--space-12);
+  padding: var(--space-4) var(--space-8) var(--space-16);
+}
+
+.releases > * {
+  break-inside: avoid;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-md);
+}

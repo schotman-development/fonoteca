@@ -1,0 +1,17 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: 0 var(--space-32) var(--space-32);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--space-16);
+}

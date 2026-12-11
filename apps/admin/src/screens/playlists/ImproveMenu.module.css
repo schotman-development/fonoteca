@@ -1,0 +1,22 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 48px;
+  font-family: var(--font-family-sans);
+}
+
+.sentence {
+  flex: 1;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-md);
+  line-height: 21px;
+}

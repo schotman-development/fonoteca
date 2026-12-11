@@ -1,0 +1,11 @@
+/* The application owns the viewport: the shell is a fixed frame and only its main column scrolls. */
+html,
+body,
+#root {
+  block-size: 100%;
+}
+
+body {
+  min-block-size: 0;
+  overflow: hidden;
+}

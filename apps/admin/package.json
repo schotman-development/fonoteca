@@ -1,0 +1,41 @@
+{
+  "name": "@fonoteca/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fonoteca's server admin UI, built on the new design system.",
+  "scripts": {
+    "predev": "pnpm --filter @fonoteca/tokens build",
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "test": "node --test 'src/**/*.test.ts' && vitest run",
+    "storybook": "storybook dev -p 6008 --no-open",
+    "preview": "vite preview",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@fonoteca/tokens": "workspace:*",
+    "@fonoteca/ui-next": "workspace:*",
+    "@tanstack/react-router": "1.170.23",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@fonoteca/tsconfig": "workspace:*",
+    "@storybook/addon-a11y": "10.5.7",
+    "@storybook/addon-docs": "10.5.7",
+    "@storybook/addon-vitest": "10.5.7",
+    "@storybook/react-vite": "10.5.7",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.4",
+    "@vitejs/plugin-react": "6.0.5",
+    "@vitest/browser": "4.1.10",
+    "@vitest/browser-playwright": "4.1.10",
+    "playwright": "1.62.1",
+    "storybook": "10.5.7",
+    "typescript": "7.0.2",
+    "vite": "8.2.1",
+    "vitest": "4.1.10"
+  }
+}
