@@ -1,4 +1,5 @@
 import { request } from './http.ts'
+import type { WorkEntry } from './works.ts'
 
 export type ArtistSummary = {
   readonly id: string
@@ -167,6 +168,7 @@ export type ComposerEntry = {
 
 export type ComposerView = {
   readonly entry: ComposerEntry
+  readonly works: readonly WorkEntry[]
   readonly albums: readonly AlbumListEntry[]
 }
 

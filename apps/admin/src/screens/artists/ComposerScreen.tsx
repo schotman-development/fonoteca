@@ -1,6 +1,15 @@
-import { AlbumRow, Cover, PageHead, RecordHeader, SectionHeading } from '@fonoteca/ui-next'
+import {
+  AlbumRow,
+  Cover,
+  PageHead,
+  RecordHeader,
+  SectionHeading,
+  WorkRow,
+} from '@fonoteca/ui-next'
 
 import { composers } from '../../api/artists.ts'
+import { recordingsText } from '../works/workSearch.ts'
+import { workPath } from '../works/WorksScreen.tsx'
 import styles from './ComposerScreen.module.css'
 import { InternalLinks } from './InternalLinks.tsx'
 import { counted, lifeSpan } from './listSearch.ts'
@@ -34,7 +43,7 @@ export function ComposerScreen({ id }: { readonly id: string }) {
 }
 
 function Record({ view }: { readonly view: Awaited<ReturnType<typeof composers.find>> }) {
-  const { entry, albums } = view
+  const { entry, works, albums } = view
   const portrait = portraitOf(entry.id, entry.hasCover, PORTRAIT_SIZE * 2)
   const facts = [
     lifeSpan(entry.born, entry.died),
@@ -53,6 +62,20 @@ function Record({ view }: { readonly view: Awaited<ReturnType<typeof composers.f
         facts={facts}
       />
       <div className={styles.body}>
+        <SectionHeading note={counted(works.length, 'work')}>Works</SectionHeading>
+        {works.length === 0 ? (
+          <Notice title="No works">No song names a work by this composer.</Notice>
+        ) : null}
+        {works.map((work) => (
+          <WorkRow
+            key={work.id}
+            href={workPath(work.id)}
+            title={work.title}
+            writers={work.writers.join(', ')}
+            recordings={recordingsText(work.recordingCount)}
+            covers={[]}
+          />
+        ))}
         <SectionHeading note={counted(albums.length, 'album')}>Albums</SectionHeading>
         {albums.length === 0 ? (
           <Notice title="No albums">No album of the library holds this composer's music.</Notice>
