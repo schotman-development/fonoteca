@@ -23,6 +23,43 @@ namespace Fonoteca.Library.Index.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Fonoteca.Library.Attribution.AttributionRow", b =>
+                {
+                    b.Property<string>("FolderId")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("AlbumGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AskedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("EditionsProven")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Files")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Order")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("ProposedGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("FolderId");
+
+                    b.ToTable("Attribution", "library");
+                });
+
             modelBuilder.Entity("Fonoteca.Library.Index.AlbumRow", b =>
                 {
                     b.Property<string>("Id")
@@ -216,6 +253,35 @@ namespace Fonoteca.Library.Index.Migrations
                     b.HasIndex("ParentId");
 
                     b.ToTable("Folders", "library");
+                });
+
+            modelBuilder.Entity("Fonoteca.Library.Index.IdentificationRow", b =>
+                {
+                    b.Property<string>("SongKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CheckedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("Modified")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RecordingId")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("Score")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("SongKey");
+
+                    b.ToTable("Identification", "library");
                 });
 
             modelBuilder.Entity("Fonoteca.Library.Index.IntegrityRow", b =>

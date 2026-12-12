@@ -12,11 +12,16 @@ internal static class AtlTags
 {
     private static readonly TimeSpan DurationTolerance = TimeSpan.FromMilliseconds(100);
 
-    private static readonly Dictionary<TagField, string> IdKeys = new()
+    /// <summary>The fields ATL has no property for, by the name each is written under where the file has none.</summary>
+    private static readonly Dictionary<TagField, string> ExtraKeys = new()
     {
-        [TagField.ReleaseId] = "musicbrainzalbumid",
-        [TagField.RecordingId] = "musicbrainztrackid",
+        [TagField.ReleaseId] = "MUSICBRAINZALBUMID",
+        [TagField.RecordingId] = "MUSICBRAINZTRACKID",
+        [TagField.ReplayGainTrackGain] = "REPLAYGAIN_TRACK_GAIN",
+        [TagField.ReplayGainTrackPeak] = "REPLAYGAIN_TRACK_PEAK",
     };
+
+    private static readonly HashSet<string> ExtraReadNames = [.. ExtraKeys.Values.Select(Reduced)];
 
     static AtlTags() => Settings.DisplayValueSeparator = TagPlanner.ValueSeparator;
 
@@ -95,14 +100,14 @@ internal static class AtlTags
             case TagField.Track: track.TrackNumber = values.Count == 0 ? null : int.Parse(text, CultureInfo.InvariantCulture); break;
             case TagField.Disc: track.DiscNumber = values.Count == 0 ? null : int.Parse(text, CultureInfo.InvariantCulture); break;
             case TagField.Date: track.Date = values.Count == 0 ? null : ParseDate(text); break;
-            default: SetId(track, field, values); break;
+            default: SetExtra(track, field, values); break;
         }
     }
 
-    private static void SetId(Track track, TagField field, IReadOnlyList<string> values)
+    private static void SetExtra(Track track, TagField field, IReadOnlyList<string> values)
     {
-        var key = track.AdditionalFields.Keys.FirstOrDefault(each => Reduced(each) == IdKeys[field])
-            ?? IdKeys[field].ToUpperInvariant();
+        var key = track.AdditionalFields.Keys.FirstOrDefault(each => Reduced(each) == Reduced(ExtraKeys[field]))
+            ?? ExtraKeys[field];
         if (values.Count == 0)
         {
             track.AdditionalFields.Remove(key);
@@ -140,13 +145,13 @@ internal static class AtlTags
                 [TagField.Disc] = Number(track.DiscNumber),
                 [TagField.Date] = DateOf(track.Date),
             };
-            foreach (var (field, name) in IdKeys)
+            foreach (var (field, written) in ExtraKeys)
             {
-                fields[field] = Split(track.AdditionalFields.FirstOrDefault(each => Reduced(each.Key) == name).Value);
+                fields[field] = Split(track.AdditionalFields.FirstOrDefault(each => Reduced(each.Key) == Reduced(written)).Value);
             }
 
             var carried = track.AdditionalFields
-                .Where(each => !IdKeys.ContainsValue(Reduced(each.Key)))
+                .Where(each => !ExtraReadNames.Contains(Reduced(each.Key)))
                 .ToDictionary(each => each.Key, each => each.Value, StringComparer.Ordinal);
             return new Reading(new TagSet(fields), carried, track.EmbeddedPictures.Count, TimeSpan.FromMilliseconds(track.DurationMs));
         }
@@ -159,7 +164,7 @@ internal static class AtlTags
     }
 
     /// <summary>Everything in the file that is not meant to change must read back as it was.</summary>
-    private static void Verify(Reading before, Reading after, IReadOnlyList<FieldChange> changes)
+    internal static void Verify(Reading before, Reading after, IReadOnlyList<FieldChange> changes)
     {
         var meant = changes.ToDictionary(change => change.Field, change => change.To);
         foreach (var field in Enum.GetValues<TagField>())
@@ -201,5 +206,5 @@ internal static class AtlTags
             ? []
             : [day is { Month: 1, Day: 1 } ? day.Year.ToString("0000", CultureInfo.InvariantCulture) : day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)];
 
-    private sealed record Reading(TagSet Fields, Dictionary<string, string> Carried, int Pictures, TimeSpan Duration);
+    internal sealed record Reading(TagSet Fields, Dictionary<string, string> Carried, int Pictures, TimeSpan Duration);
 }

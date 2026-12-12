@@ -16,6 +16,15 @@ public sealed class LibraryOptions
 
     public string FfmpegPath { get; set; } = "ffmpeg";
     public string FfprobePath { get; set; } = "ffprobe";
+    public string FpcalcPath { get; set; } = "fpcalc";
+
+    /// <summary>The AcoustID application key, <c>Fonoteca:AcoustIdApiKey</c>; empty means the identify pass asks nothing.</summary>
+    public string? AcoustIdApiKey { get; set; }
+
+    internal string AcoustIdUrl { get; set; } = "https://api.acoustid.org/v2/";
+
+    /// <summary>AcoustID allows three requests a second; this is the wait after each.</summary>
+    internal TimeSpan AcoustIdInterval { get; set; } = TimeSpan.FromMilliseconds(340);
 
     /// <summary>How often a scan starts by itself; never again after the first where it is not set.</summary>
     public TimeSpan? ScanInterval { get; set; }

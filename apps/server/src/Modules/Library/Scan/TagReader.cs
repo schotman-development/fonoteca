@@ -55,7 +55,7 @@ internal static class TagReader
             AlbumArtist = Printed(Split(track.AlbumArtist)),
             AlbumArtists = albumArtists,
             Composers = composers,
-            Credits = ReadCredits(tags, composers),
+            Credits = ReadCredits(track, tags, composers),
             TitleSort = Clean(track.SortTitle) ?? tags.First("titlesort"),
             AlbumSort = Clean(track.SortAlbum) ?? tags.First("albumsort"),
             ArtistSort = Clean(track.SortArtist) ?? tags.First("artistsort"),
@@ -152,9 +152,13 @@ internal static class TagReader
         return names.Select((name, at) => new NamedArtist(name, ids.Count == names.Count ? ids[at] : null)).ToList();
     }
 
-    private static List<NamedCredit> ReadCredits(Tags tags, List<string> composers)
+    private static List<NamedCredit> ReadCredits(Track track, Tags tags, List<string> composers)
     {
         var credits = composers.Select(name => new NamedCredit("composer", name)).ToList();
+
+        // ATL reads these two into properties of their own, so they are never among its additional fields.
+        credits.AddRange(Split(track.Lyricist).Select(name => new NamedCredit("lyricist", name)));
+        credits.AddRange(Split(track.Conductor).Select(name => new NamedCredit("conductor", name)));
         foreach (var role in CreditRoles)
         {
             credits.AddRange(tags.All(role).Select(name => new NamedCredit(role, name)));

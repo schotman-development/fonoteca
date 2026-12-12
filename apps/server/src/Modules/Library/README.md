@@ -79,4 +79,4 @@ from `IBetterQualityOffers`, which the host answers.
 
 ## Works
 
-`Works/`: `ILibraryWorks` and `ILibraryComposers` read the `Song.Works` and `Song.Composer` tags (works keyed on MusicBrainz id else lower-case name, id `wk-`+hash; a composer is the artist with the composer role, id the artist's). Kind comes from the title (`WorkKind`). Nothing outside the scope is listed or opened. Lyricists wait for the scan reader to surface that tag. See DESIGN.md, "Works and composers from tags".
+`Works/`: `ILibraryWorks` and `ILibraryComposers` read the `Song.Works` and `Song.Composer` tags (works keyed on MusicBrainz id else lower-case name, id `wk-`+hash; a composer is the artist with the composer role, id the artist's). Kind comes from the title (`WorkKind`). Nothing outside the scope is listed or opened. A work's lyricists are the songs' `lyricist` credits; they are searched, listed as writers and shown as a "Lyricist" credit. Both lists read every song's JSON per request (8 to 11 s at 100,000 songs, `ListTimingTests`); stored columns written by the scan would fix it. See DESIGN.md, "Works and composers from tags".

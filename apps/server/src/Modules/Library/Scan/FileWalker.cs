@@ -112,7 +112,8 @@ internal static class FileWalker
     }
 
     /// <summary>PostgreSQL keeps microseconds, so a finer time would never compare equal again.</summary>
-    private static DateTimeOffset ToStored(DateTime utc) =>
+    /// <summary>A time as the index keeps it: PostgreSQL holds microseconds, a file system 100 ns ticks.</summary>
+    internal static DateTimeOffset ToStored(DateTime utc) =>
         new(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond), TimeSpan.Zero);
 }
 

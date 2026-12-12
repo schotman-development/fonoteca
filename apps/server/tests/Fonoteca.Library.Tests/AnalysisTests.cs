@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Fonoteca.Kernel.Jobs;
 using Fonoteca.Library.Index;
 using Fonoteca.Library.Quality.Analysis;
@@ -84,5 +85,57 @@ public sealed class AnalysisTests(Postgres postgres)
         var progress = Assert.Single(await source.GetProgressAsync(Cancel));
         Assert.Equal(("Analyze", JobState.Finished, 1L), (progress.Pass, progress.State, progress.ItemsDone));
         Assert.Contains(library.Told, told => told.Source == "Library.Analyze");
+    }
+
+    [Fact]
+    public async Task AFileFfmpegCannotDecodeGetsARowWithNoFigures()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        var file = library.Add(1, "Hurt/01 one.flac", 300, "title=One", "album=Hurt", "artist=Them");
+        await library.ScanAsync();
+        await File.WriteAllTextAsync(file, "not audio at all", Cancel);
+
+        await AnalyseAsync(library);
+
+        var row = Assert.Single(await RowsAsync(library));
+        Assert.Null(row.IntegratedLufs);
+        Assert.Null(row.PeakDb);
+        Assert.Null(row.BitDepth);
+    }
+
+    [Fact]
+    public async Task AFileThatReachesFullScaleIsCountedAsClipped()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        var clipped = library.Add(1, "Hurt/01 one.flac", 300, "title=One", "album=Hurt", "artist=Them");
+        library.Add(1, "Hurt/02 two.flac", 310, "title=Two", "album=Hurt", "artist=Them");
+        await library.ScanAsync();
+        using (var process = Process.Start("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=3*sin(440*2*PI*t):d=1", clipped]))
+        {
+            await process!.WaitForExitAsync(Cancel);
+        }
+
+        await AnalyseAsync(library);
+
+        var told = Assert.Single(library.Told, each => each.Source == "Library.Analyze");
+        Assert.Equal(1, told.Counts["clipped"]);
+        Assert.Equal(2, told.Counts["files"]);
+    }
+
+    [Fact]
+    public async Task RowsOfSongsTheIndexDroppedAreDeleted()
+    {
+        await using var library = await TestLibrary.CreateAsync(postgres);
+        var gone = library.Add(1, "Hurt/01 one.flac", 300, "title=One", "album=Hurt", "artist=Them");
+        library.Add(1, "Hurt/02 two.flac", 310, "title=Two", "album=Hurt", "artist=Them");
+        await library.ScanAsync();
+        await AnalyseAsync(library);
+        Assert.Equal(2, (await RowsAsync(library)).Count);
+
+        File.Delete(gone);
+        await library.ScanAsync();
+        await AnalyseAsync(library);
+
+        Assert.Single(await RowsAsync(library));
     }
 }

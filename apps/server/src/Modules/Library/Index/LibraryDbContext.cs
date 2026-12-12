@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Fonoteca.Library.Attribution;
 using Fonoteca.Library.Browsing;
 using Fonoteca.Library.Writing;
 using Microsoft.EntityFrameworkCore;
@@ -22,8 +23,10 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
     public DbSet<StateRow> State => Set<StateRow>();
     public DbSet<DecisionRow> Decisions => Set<DecisionRow>();
     public DbSet<AnalysisRow> Analysis => Set<AnalysisRow>();
+    public DbSet<IdentificationRow> Identification => Set<IdentificationRow>();
     public DbSet<IntegrityRow> Integrity => Set<IntegrityRow>();
     public DbSet<JournalRow> Journal => Set<JournalRow>();
+    public DbSet<AttributionRow> Attribution => Set<AttributionRow>();
 
     public static DbContextOptionsBuilder Configure(DbContextOptionsBuilder builder, string connectionString) =>
         builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__migrations", Schema));
@@ -70,6 +73,17 @@ internal sealed class LibraryDbContext(DbContextOptions<LibraryDbContext> option
         modelBuilder.Entity<DecisionRow>().HasKey(row => new { row.Kind, row.Subject });
         modelBuilder.Entity<AnalysisRow>().HasKey(row => row.SongKey);
         modelBuilder.Entity<IntegrityRow>().HasKey(row => row.SongKey);
+        modelBuilder.Entity<IdentificationRow>(row =>
+        {
+            row.HasKey(each => each.SongKey);
+            row.Property(each => each.Outcome).HasConversion<string>();
+        });
+        modelBuilder.Entity<AttributionRow>(attribution =>
+        {
+            attribution.HasKey(row => row.FolderId);
+            attribution.Property(row => row.Order).HasConversion<string>();
+            AsJson(attribution, row => row.Files);
+        });
         modelBuilder.Entity<JournalRow>(entry =>
         {
             entry.Property(row => row.Kind).HasConversion<string>();

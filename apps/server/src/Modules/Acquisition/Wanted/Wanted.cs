@@ -132,9 +132,15 @@ internal sealed class Wanted(
 
     private async Task AskAsync(string artist, string key, string providerId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // A plugin provider can be switched off between listing the ids and asking; it is asked again once it is back.
+        if (providers.Find(providerId) is not { } provider)
+        {
+            return;
+        }
+
         try
         {
-            var offered = await providers.Find(providerId)!.SearchAsync(artist, SearchResults, cancellationToken).ConfigureAwait(false);
+            var offered = await provider.SearchAsync(artist, SearchResults, cancellationToken).ConfigureAwait(false);
             var json = JsonSerializer.Serialize(offered.Take(SearchResults), ProviderJson.Options);
             await store.SaveAnswerAsync(key, providerId, now, json, cancellationToken).ConfigureAwait(false);
         }

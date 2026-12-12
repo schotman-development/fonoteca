@@ -40,6 +40,8 @@ public static partial class TagPlanner
                 {
                     TagField.Track or TagField.Disc => $"{field} is a number from 1 to {MostNumber}",
                     TagField.Date => "Date is a year or a day, such as 2022 or 2022-05-17",
+                    TagField.ReplayGainTrackGain => "ReplayGainTrackGain is a figure in decibels, such as -6.23 dB",
+                    TagField.ReplayGainTrackPeak => "ReplayGainTrackPeak is an amplitude of 0 or more, such as 0.988553",
                     _ => $"{field} is not an id",
                 };
             }
@@ -83,12 +85,17 @@ public static partial class TagPlanner
                 && number is >= 1 and <= MostNumber,
             TagField.Date => IsDate(value),
             TagField.ReleaseId or TagField.RecordingId => Guid.TryParse(value, out _),
+            TagField.ReplayGainTrackGain => Gain().IsMatch(value),
+            TagField.ReplayGainTrackPeak => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var peak) && peak >= 0,
             _ => true,
         };
 
     private static bool IsDate(string value) =>
         Year().IsMatch(value) && int.Parse(value, CultureInfo.InvariantCulture) > 0
         || DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
+    [GeneratedRegex(@"^-?\d+(\.\d+)? dB$")]
+    private static partial Regex Gain();
 
     [GeneratedRegex(@"^\d{4}$")]
     private static partial Regex Year();

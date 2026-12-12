@@ -14,7 +14,7 @@ public sealed class WorkCatalogueTests(Postgres postgres)
     {
         var library = await TestLibrary.CreateAsync(postgres, roots: 2);
         library.Add(1, "Kingfish/Suite/01.flac", 200, "title=Part One", "album=Suite", "artist=Kingfish", "album_artist=Kingfish",
-            "composer=Randy Newman", "work=Kingfish Suite", "date=1998");
+            "composer=Randy Newman", "lyricist=Paul Williams", "work=Kingfish Suite", "date=1998");
         library.Add(1, "Kingfish/Suite/02.flac", 210, "title=Part Two", "album=Suite", "artist=Kingfish", "album_artist=Kingfish",
             "composer=Randy Newman", "work=KINGFISH SUITE");
         library.Add(1, "Other/Live/01.flac", 220, "title=Part One Live", "album=Live", "artist=Other", "album_artist=Other",
@@ -41,7 +41,7 @@ public sealed class WorkCatalogueTests(Postgres postgres)
         Assert.Equal(3, page.Total);
         var kingfish = page.Items.Single(work => work.Title == "Kingfish Suite");
         Assert.Equal(3, kingfish.RecordingCount);
-        Assert.Equal(["Randy Newman"], kingfish.Writers);
+        Assert.Equal(["Randy Newman", "Paul Williams"], kingfish.Writers);
         Assert.Null(kingfish.MusicBrainzId);
         Assert.Equal(WorkId, page.Items.Single(work => work.Title == "Symphony No. 5").MusicBrainzId);
     }
@@ -66,10 +66,12 @@ public sealed class WorkCatalogueTests(Postgres postgres)
         var scope = new MusicScope([1]);
 
         var byWriter = await works.GetListAsync(new WorkListQuery(scope) { Text = "lee morgan" }, Cancel);
+        var byLyricist = await works.GetListAsync(new WorkListQuery(scope) { Text = "paul williams" }, Cancel);
         var byRecordings = await works.GetListAsync(new WorkListQuery(scope) { Sort = WorkSort.MostRecordings }, Cancel);
         var second = await works.GetListAsync(new WorkListQuery(scope) { Offset = 1, Count = 1 }, Cancel);
 
         Assert.Equal(["Autumn Leaves", "Symphony No. 5"], byWriter.Items.Select(work => work.Title));
+        Assert.Equal(["Kingfish Suite"], byLyricist.Items.Select(work => work.Title));
         Assert.Equal("Kingfish Suite", byRecordings.Items[0].Title);
         Assert.Equal(["Kingfish Suite"], second.Items.Select(work => work.Title));
         Assert.Equal(3, second.Total);
@@ -98,7 +100,7 @@ public sealed class WorkCatalogueTests(Postgres postgres)
 
         var record = (await works.FindAsync(id, MusicScope.Everything, Cancel))!;
 
-        Assert.Equal([("Composer", "Randy Newman")], record.Credits.Select(credit => (credit.Role, credit.Name)));
+        Assert.Equal([("Composer", "Randy Newman"), ("Lyricist", "Paul Williams")], record.Credits.Select(credit => (credit.Role, credit.Name)));
         Assert.Equal(["Part One", "Part One Live", "Part Two"], record.Recordings.Select(recording => recording.Title));
         Assert.Equal(["Suite", "Live", "Suite"], record.Recordings.Select(recording => recording.Album));
         Assert.Equal(["Kingfish", "Other", "Kingfish"], record.Recordings.Select(recording => recording.Performer));

@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Fonoteca.Library.Browsing;
+using Fonoteca.Library.Identify.Recognition;
 using Fonoteca.Library.Scan;
 
 namespace Fonoteca.Library.Index;
@@ -196,5 +197,24 @@ internal sealed class IntegrityRow
     /// <summary>What the decoder objected to; null for an intact file.</summary>
     public string? Message { get; init; }
 
+    public required DateTimeOffset CheckedUtc { get; init; }
+}
+
+/// <summary>What AcoustID said of one file. Kept because asking about a whole library takes hours at its rate limit.</summary>
+internal sealed class IdentificationRow
+{
+    /// <summary>The song row's key, the file's place.</summary>
+    public required string SongKey { get; init; }
+
+    /// <summary>The file as it was asked about: a different size or time means the answer is stale.</summary>
+    public required long Size { get; init; }
+
+    public required DateTimeOffset Modified { get; init; }
+    public required IdentificationOutcome Outcome { get; init; }
+
+    /// <summary>The MusicBrainz recording; null unless identified. The row says "we asked" either way.</summary>
+    public string? RecordingId { get; init; }
+
+    public double? Score { get; init; }
     public required DateTimeOffset CheckedUtc { get; init; }
 }

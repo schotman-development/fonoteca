@@ -25,6 +25,12 @@ public enum TagField
     Comment,
     ReleaseId,
     RecordingId,
+
+    /// <summary>"-6.23 dB": what brings the track to ReplayGain 2.0's reference loudness.</summary>
+    ReplayGainTrackGain,
+
+    /// <summary>The highest sample as a linear amplitude: "0.988553".</summary>
+    ReplayGainTrackPeak,
 }
 
 /// <summary>
