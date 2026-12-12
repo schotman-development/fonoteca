@@ -1,15 +1,8 @@
-import {
-  AlbumRow,
-  Cover,
-  PageHead,
-  RecordHeader,
-  SectionHeading,
-  WorkRow,
-} from '@fonoteca/ui-next'
+import { AlbumRow, Cover, PageHead, RecordHeader, SectionHeading, WorkRow } from '@fonoteca/ui-next'
 
 import { composers } from '../../api/artists.ts'
-import { recordingsText } from '../works/workSearch.ts'
 import { workPath } from '../works/WorksScreen.tsx'
+import { recordingsText } from '../works/workSearch.ts'
 import styles from './ComposerScreen.module.css'
 import { InternalLinks } from './InternalLinks.tsx'
 import { counted, lifeSpan } from './listSearch.ts'

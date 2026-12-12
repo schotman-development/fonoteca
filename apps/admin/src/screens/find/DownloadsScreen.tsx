@@ -1,8 +1,10 @@
-import { Button, Cover, DownloadRow, GroupHeading, PageHead } from '@fonoteca/ui-next'
-import { useState } from 'react'
+import { Button, Cover, DownloadRow, GroupHeading, PageHead, UploadRow } from '@fonoteca/ui-next'
+import { useState, useSyncExternalStore } from 'react'
 
 import { type DownloadJob, downloads } from '../../api/find.ts'
 import { ApiError } from '../../api/http.ts'
+import { type UploadBatch, uploadBatches } from '../files/uploadBatches.ts'
+import { uploadQueue } from '../files/uploadQueue.ts'
 import styles from './find.module.css'
 import { downloadState, finishedNote, formatBytes, formatEta, landingFolder } from './findText.ts'
 import { useRead } from './useRead.ts'
@@ -38,6 +40,7 @@ export function DownloadsScreen() {
   const jobs = useRead(downloads.list, 'downloads', POLL_MS)
   const providers = useRead(downloads.providers, 'providers')
   const [refused, setRefused] = useState<string | null>(null)
+  const uploads = uploadBatches(useSyncExternalStore(uploadQueue.subscribe, uploadQueue.snapshot))
 
   const act = (run: () => Promise<unknown>) => async () => {
     setRefused(null)
@@ -114,7 +117,7 @@ export function DownloadsScreen() {
             Try again
           </Button>
         </p>
-      ) : all.length === 0 ? (
+      ) : all.length === 0 && uploads.length === 0 ? (
         <p className={styles.note}>No downloads. Start one from Wanted.</p>
       ) : null}
 
@@ -235,7 +238,36 @@ export function DownloadsScreen() {
           />
         )}
       </Group>
+      <UploadGroup batches={uploads} />
     </div>
+  )
+}
+
+function uploadCaption(batch: UploadBatch): string {
+  return `${formatBytes(batch.bytesSent)} of ${formatBytes(batch.bytesTotal)}`
+}
+
+/** What is being sent into Files from this browser, a row per pick. */
+function UploadGroup({ batches }: { readonly batches: readonly UploadBatch[] }) {
+  if (batches.length === 0) return null
+  return (
+    <section aria-label="Uploading to Files">
+      <GroupHeading>Uploading to Files</GroupHeading>
+      {batches.map((batch) => (
+        <UploadRow
+          key={batch.batch}
+          state={batch.isSending ? 'sending' : 'waiting'}
+          name={batch.name}
+          destination={`Into ${batch.destination} · ${batch.filesSent} of ${batch.filesTotal} files`}
+          value={batch.bytesTotal === 0 ? 0 : batch.bytesSent / batch.bytesTotal}
+          caption={uploadCaption(batch)}
+          note={`Waiting · ${formatBytes(batch.bytesTotal)}`}
+          onCancel={() => {
+            for (const key of batch.keys) uploadQueue.cancel(key)
+          }}
+        />
+      ))}
+    </section>
   )
 }
 

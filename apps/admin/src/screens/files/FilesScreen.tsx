@@ -84,7 +84,7 @@ function Folder({
   const writesAllowed = system.state === 'ready' ? system.data.fileWritesAllowed : undefined
 
   const preview = usePreview()
-  const uploads = useUploads(page.id, onChanged)
+  const uploads = useUploads(page.id, page.name, onChanged)
   const picker = useRef<HTMLInputElement>(null)
   const [selectedName, setSelectedName] = useState<string>()
   const [renaming, setRenaming] = useState<Renaming>()

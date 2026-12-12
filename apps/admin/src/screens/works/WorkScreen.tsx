@@ -17,6 +17,7 @@ import { InternalLinks } from '../artists/InternalLinks.tsx'
 import { FailedNotice, Loading, Notice } from '../artists/Notice.tsx'
 import { useRemote } from '../artists/useRemote.ts'
 import styles from './WorkScreen.module.css'
+import { creditLines } from './workCredits.ts'
 
 const COVER_SIZE = 40
 const PLAY_ALL = 'play-all'
@@ -64,9 +65,9 @@ function Record({ view }: { readonly view: WorkView }) {
       <div className={styles.body}>
         {credits.length > 0 ? (
           <div className={styles.credits}>
-            {credits.map((credit) => (
-              <FactRow key={`${credit.role}|${credit.name}`} label={credit.role}>
-                {credit.name}
+            {creditLines(credits).map((line) => (
+              <FactRow key={line.role} label={line.role}>
+                {line.names}
               </FactRow>
             ))}
           </div>
