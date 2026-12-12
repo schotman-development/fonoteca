@@ -11,6 +11,7 @@
   <Project Path="src/Modules/Listening/Fonoteca.Listening.csproj" />
   <Project Path="src/Surfaces/OpenSubsonic/Fonoteca.OpenSubsonic.csproj" />
   <Project Path="src/Surfaces/WebApi/Fonoteca.WebApi.csproj" />
+  <Project Path="src/Surfaces/Mcp/Fonoteca.Mcp.csproj" />
   <Project Path="tests/Fonoteca.Acquisition.Tests/Fonoteca.Acquisition.Tests.csproj" />
   <Project Path="tests/Fonoteca.Activity.Tests/Fonoteca.Activity.Tests.csproj" />
   <Project Path="tests/Fonoteca.Host.Tests/Fonoteca.Host.Tests.csproj" />
@@ -23,4 +24,5 @@
   <Project Path="tests/Fonoteca.Similarity.Tests/Fonoteca.Similarity.Tests.csproj" />
   <Project Path="tests/Fonoteca.OpenSubsonic.Tests/Fonoteca.OpenSubsonic.Tests.csproj" />
   <Project Path="tests/Fonoteca.WebApi.Tests/Fonoteca.WebApi.Tests.csproj" />
+  <Project Path="tests/Fonoteca.Mcp.Tests/Fonoteca.Mcp.Tests.csproj" />
 </Solution>

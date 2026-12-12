@@ -9,6 +9,7 @@
     <ProjectReference Include="../Modules/Similarity/Fonoteca.Similarity.csproj" />
     <ProjectReference Include="../Surfaces/OpenSubsonic/Fonoteca.OpenSubsonic.csproj" />
     <ProjectReference Include="../Surfaces/WebApi/Fonoteca.WebApi.csproj" />
+    <ProjectReference Include="../Surfaces/Mcp/Fonoteca.Mcp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
